@@ -102,6 +102,11 @@ static func nom_de(type_unite: String, specialite_unite: String) -> String:
 
 
 var type: String                   # rôle : "colon", "soldat", "pionnier", "caravelle"…
+## À qui appartient l'unité : "" = le joueur, sinon une nation rivale ("angleterre"…).
+var proprietaire := ""
+## Pour l'IA des rivaux : ce que l'unité cherche à faire, par exemple
+## { "action": "fonder", "case": Vector2i(…) } ; vide si elle n'a pas encore d'objectif.
+var objectif := {}
 var case: Vector2i                 # position sur la carte, en cases
 var couleur_nation: Color
 var mouvements_restants: int       # en tiers de point (voir MP)
@@ -112,6 +117,9 @@ var outils := 0
 ## Travail en cours d'un pionnier : "" (aucun), "defricher", "labourer" ou "route".
 var travail := ""
 var tours_travail := 0
+## Fortifiée (touche F) : meilleure défense (×1,5) ; l'unité reste en place et n'est
+## plus proposée à chaque tour, jusqu'à ce qu'on la déplace.
+var fortifie := false
 
 ## TRANSPORT : un navire a une « cargaison » (les unités à son bord) ;
 ## une unité embarquée connaît son « transporteur ». Les deux liens vont ensemble.
@@ -285,9 +293,10 @@ func _draw() -> void:
 	draw_rect(fanion.grow(1), Color(0.06, 0.05, 0.04))
 	draw_rect(fanion, couleur)
 	draw_rect(Rect2(1, 1, 7, 1), couleur.lightened(0.35))   # reflet sur le haut
-	# Pendant un travail, un « T » blanc sur le fanion (comme dans l'original).
-	if travail != "":
-		draw_string(ThemeDB.fallback_font, Vector2(1.5, 9), "T", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
+	# Une lettre blanche sur le fanion, comme dans l'original : T = au travail, F = fortifiée.
+	var lettre := "T" if travail != "" else ("F" if fortifie else "")
+	if lettre != "":
+		draw_string(ThemeDB.fallback_font, Vector2(1.5, 9), lettre, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
 
 	# Navire : un petit carré par cale occupée, en haut à droite :
 	# blanc pour un passager, brun pour une marchandise.
@@ -303,6 +312,7 @@ func _draw() -> void:
 ## qui a encore des points peut toujours avancer, même si le terrain coûte plus cher.
 func deplacer_vers(nouvelle_case: Vector2i, cout := MP) -> void:
 	case = nouvelle_case
+	fortifie = false
 	mouvements_restants = maxi(0, mouvements_restants - cout)
 	if _tween:
 		_tween.kill()

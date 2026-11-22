@@ -35,6 +35,10 @@ carte = {
     "foret": [1 if monde["forest"][y][x] else 0 for y in range(H) for x in range(W)],
     "relief": [monde["relief"][y][x] for y in range(H) for x in range(W)],
     "depart": list(monde["start"]),
+    # Région de départ de chaque nation rivale (case visée ; la colonie sera fondée
+    # sur la côte la plus proche de ce point).
+    "cibles_rivaux": {k: [round(v) for v in nm.ll_to_xy(*nm.NATION_TARGETS[k])]
+                      for k in ("angleterre", "espagne", "hollande")},
 }
 sortie = os.path.join(ICI, "..", "data", "carte_test.json")
 with open(sortie, "w", encoding="utf-8") as f:

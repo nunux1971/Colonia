@@ -75,11 +75,34 @@ const PROJETS := {
 }
 const ORDRE_PROJETS := ["docks", "entrepot", "armurerie", "palissade", "imprimerie"]
 
-## Règles militaires à venir (notées ici pour ne pas les oublier) :
-##   - une défaite fait reculer d'un cran : dragon → soldat → colon (Unite.retrograder) ;
+## COMBAT : [attaque, défense] de base de chaque type d'unité (voir combat.gd).
+const COMBAT := {
+	"colon": [0, 1], "pionnier": [0, 1], "eclaireur": [1, 1], "soldat": [2, 2], "dragon": [3, 3],
+}
+## Règles militaires (voir combat.gd et Unite.retrograder) :
+##   - une défaite fait reculer d'un cran : dragon → soldat → colon ;
 ##     le vétéran perd alors sa spécialité, sauf s'il est capturé par des Européens ;
-##   - après la déclaration d'indépendance, les vétérans FORTIFIÉS dans une colonie
-##     sont promus au niveau supérieur (armée continentale).
+##   - À VENIR : après la déclaration d'indépendance, les vétérans FORTIFIÉS dans une
+##     colonie seront promus au niveau supérieur (armée continentale).
+
+## Les NATIONS européennes rivales (le joueur est la France).
+## « couleur » : fanions et toits des colonies.
+const NATIONS := {
+	"angleterre": {"nom": "Angleterre", "peuple": "Anglais", "adjectif": "anglaise",
+			"couleur": Color(0.769, 0.157, 0.157)},
+	"espagne": {"nom": "Espagne", "peuple": "Espagnols", "adjectif": "espagnole",
+			"couleur": Color(0.910, 0.745, 0.157)},
+	"hollande": {"nom": "Hollande", "peuple": "Hollandais", "adjectif": "hollandaise",
+			"couleur": Color(0.925, 0.471, 0.118)},
+}
+const NOMS_COLONIES_RIVALES := {
+	"angleterre": ["Jamestown", "Plymouth", "Boston", "Charleston", "Salem", "Hartford", "Providence",
+			"Baltimore", "Savannah", "Richmond"],
+	"espagne": ["San Agustín", "Santa Fe", "Veracruz", "La Habana", "Cartagena", "San Juan", "Panamá",
+			"Santo Domingo", "Campeche", "Pensacola"],
+	"hollande": ["Nieuw Amsterdam", "Fort Oranje", "Breukelen", "Haarlem", "Wiltwijck", "Beverwijck",
+			"Zwaanendael", "Vlissingen", "Rensselaer", "Middelburg"],
+}
 
 ## Travaux des pionniers : durée en tours (un pionnier expert va deux fois plus vite).
 const DUREE_TRAVAUX := {"defricher": 6, "labourer": 4, "route": 3}

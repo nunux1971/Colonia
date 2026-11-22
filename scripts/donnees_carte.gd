@@ -25,6 +25,8 @@ var relief: PackedByteArray = PackedByteArray()     # 0 = plat, 1 = collines, 2 
 var laboure: PackedByteArray = PackedByteArray()
 var route: PackedByteArray = PackedByteArray()
 var depart: Vector2i = Vector2i.ZERO                # case d'arrivée de la caravelle
+## Pour chaque nation rivale, la région où elle s'installe : { "angleterre": Vector2i, … }
+var cibles_rivaux := {}
 
 
 ## Charge une carte depuis un fichier JSON (produit par outils/exporter_carte.py).
@@ -49,6 +51,9 @@ static func charger(chemin: String) -> DonneesCarte:
 	for v in json["relief"]:
 		c.relief.append(int(v))
 	c.depart = Vector2i(int(json["depart"][0]), int(json["depart"][1]))
+	var cibles: Dictionary = json.get("cibles_rivaux", {})
+	for nation in cibles:
+		c.cibles_rivaux[nation] = Vector2i(int(cibles[nation][0]), int(cibles[nation][1]))
 	# Au début, rien n'est aménagé : deux tableaux remplis de zéros.
 	c.laboure.resize(c.largeur * c.hauteur)
 	c.route.resize(c.largeur * c.hauteur)

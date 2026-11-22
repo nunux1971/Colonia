@@ -45,3 +45,14 @@ func reveler(centre: Vector2i, rayon: int) -> void:
 	if change:
 		# On renvoie l'image modifiée à la carte graphique (même taille, même format).
 		_texture.update(_image)
+
+
+## Les octets de l'image d'exploration (pour la sauvegarde).
+func donnees() -> PackedByteArray:
+	return _image.get_data()
+
+
+## Remet une exploration sauvegardée (même taille de carte).
+func restaurer(octets: PackedByteArray) -> void:
+	_image = Image.create_from_data(_image.get_width(), _image.get_height(), false, Image.FORMAT_L8, octets)
+	_texture.update(_image)

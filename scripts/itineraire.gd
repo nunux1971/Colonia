@@ -14,8 +14,9 @@ extends RefCounted
 ## Le chemin de « depart » à « arrivee », sans la case de départ.
 ## « ports » : les cases de nos colonies (un navire peut y entrer).
 ## Renvoie un tableau vide s'il n'existe aucun chemin.
+## « bloquees » : cases interdites en plus (colonies et unités des rivaux).
 static func chemin(carte: DonneesCarte, navire: bool, ports: Array[Vector2i],
-		depart: Vector2i, arrivee: Vector2i) -> Array[Vector2i]:
+		depart: Vector2i, arrivee: Vector2i, bloquees: Array[Vector2i] = []) -> Array[Vector2i]:
 	var grille := AStarGrid2D.new()
 	grille.region = Rect2i(0, 0, carte.largeur, carte.hauteur)
 	grille.cell_size = Vector2(1, 1)
@@ -36,6 +37,8 @@ static func chemin(carte: DonneesCarte, navire: bool, ports: Array[Vector2i],
 				grille.set_point_solid(c, true)
 			else:
 				grille.set_point_weight_scale(c, _poids_terre(carte, c, ports))
+	for c in bloquees:
+		grille.set_point_solid(c, true)
 	# La case de départ ne doit jamais être bloquée (un navire au port, par exemple).
 	grille.set_point_solid(depart, false)
 	if grille.is_point_solid(arrivee):

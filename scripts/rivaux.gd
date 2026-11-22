@@ -1,0 +1,462 @@
+## Les PUISSANCES RIVALES (Angleterre, Espagne, Hollande) et leur intelligence artificielle.
+##
+## Reprise du comportement de la version Python, volontairement simple :
+##   - chaque nation fonde une première colonie dans sa région historique ;
+##   - ses colonies grandissent avec le temps, des immigrants arrivent ;
+##   - ses colons partent fonder de nouvelles colonies (ou rejoignent une colonie existante) ;
+##   - ses soldats gardent les colonies ;
+##   - la TENSION avec le joueur monte quand ses colonies sont proches des nôtres,
+##     jusqu'à la déclaration de guerre (les combats viendront à l'étape suivante).
+##
+## Les rivaux ne gèrent pas d'économie détaillée : c'est une IA « de façade », suffisante
+## pour peupler le continent et créer de la concurrence.
+class_name Rivaux
+extends RefCounted
+
+## Ce que l'on sait de chaque nation : { "angleterre": { "posture": "paix", … }, … }
+var etat := {}
+## Les nations rencontrées depuis le dernier tour : le jeu affiche une fenêtre pour chacune.
+var rencontres_a_annoncer: Array[String] = []
+## Les nations qui viennent de déclarer la guerre, ou qui proposent la paix (fenêtres).
+var guerres_a_annoncer: Array[String] = []
+var paix_proposees: Array[String] = []
+
+var jeu: Jeu
+var _hasard := RandomNumberGenerator.new()
+
+
+func _init(le_jeu: Jeu) -> void:
+	jeu = le_jeu
+	_hasard.randomize()
+	for nation in Regles.NATIONS:
+		etat[nation] = {
+			"posture": "paix",       # "paix" ou "guerre"
+			"rencontre": false,      # le joueur les a-t-il déjà croisés ?
+			"tension": 10.0,         # de 0 à 100 : à partir de 55, la guerre menace
+			"tours_guerre": 0,
+			"noms": 0,               # nombre de colonies déjà nommées
+			"immigration": 0,        # tours depuis le dernier immigrant
+			"elimine": false,
+		}
+
+
+func nom_peuple(nation: String) -> String:
+	return Regles.NATIONS[nation]["peuple"]
+
+
+func colonies_de(nation: String) -> Array[Colonie]:
+	var liste: Array[Colonie] = []
+	for c in jeu.colonies_rivales:
+		if c.proprietaire == nation:
+			liste.append(c)
+	return liste
+
+
+func unites_de(nation: String) -> Array[Unite]:
+	var liste: Array[Unite] = []
+	for u in jeu.unites_rivales:
+		if u.proprietaire == nation:
+			liste.append(u)
+	return liste
+
+
+# ================================================================== début de partie
+
+## Chaque nation fonde sa première colonie sur la côte la plus proche de sa région,
+## à au moins 6 cases des autres colonies de départ. Un soldat et un colon l'accompagnent.
+func installer() -> void:
+	var carte := jeu.carte
+	var cotes: Array[Vector2i] = []
+	for y in range(4, carte.hauteur - 4):
+		for x in carte.largeur:
+			if _site_possible(Vector2i(x, y)) and _au_bord_de_l_eau(Vector2i(x, y)):
+				cotes.append(Vector2i(x, y))
+	var pris: Array[Vector2i] = [carte.depart]
+	for nation in Regles.NATIONS:
+		var cible: Vector2i = carte.cibles_rivaux.get(nation, Vector2i(_hasard.randi_range(0, carte.largeur - 1),
+				_hasard.randi_range(0, carte.hauteur - 1)))
+		var meilleure := Vector2i(-1, -1)
+		var meilleure_distance := INF
+		for c in cotes:
+			if _distance_min(c, pris) < 6:
+				continue
+			var d := Vector2(c - cible).length()
+			if d < meilleure_distance:
+				meilleure = c
+				meilleure_distance = d
+		if meilleure == Vector2i(-1, -1):
+			etat[nation]["elimine"] = true
+			continue
+		pris.append(meilleure)
+		var colonie := fonder(nation, meilleure)
+		ajouter_habitant(colonie)
+		jeu.creer_unite_rivale("soldat", meilleure, nation)
+		jeu.creer_unite_rivale("colon", meilleure, nation)
+
+
+# ================================================================== un tour
+
+## Le tour des rivaux. Renvoie les messages à afficher au joueur.
+func tour() -> Array[String]:
+	var messages: Array[String] = []
+	for nation in Regles.NATIONS:
+		var e: Dictionary = etat[nation]
+		if e["elimine"]:
+			continue
+		var cols := colonies_de(nation)
+		var unites := unites_de(nation)
+		if cols.is_empty() and unites.is_empty():
+			e["elimine"] = true
+			if e["rencontre"]:
+				messages.append("Les %s ont été chassés du Nouveau Monde !" % nom_peuple(nation))
+			continue
+		if e["posture"] == "guerre":
+			e["tours_guerre"] += 1
+		_croissance(nation, cols)
+		_recrutement(nation, cols, unites)
+		# Le comportement de chaque unité (on reprend la liste : il a pu en arriver).
+		for u in unites_de(nation):
+			# Une unité tuée pendant ce tour (contre-attaque…) n'est plus dans la liste.
+			if not u in jeu.unites_rivales:
+				continue
+			u.nouveau_tour()
+			if u.est_militaire():
+				var compte_rendu := _ia_militaire(u, nation)
+				if compte_rendu != "":
+					messages.append("%s : %s" % [nom_peuple(nation), compte_rendu])
+			elif u.type == "colon":
+				_ia_colon(u, nation)
+		var message := _diplomatie(nation)
+		if message != "":
+			messages.append(message)
+		_verifier_contact(nation)
+	return messages
+
+
+## Les colonies grandissent avec le temps (sans économie détaillée).
+func _croissance(nation: String, cols: Array[Colonie]) -> void:
+	var e: Dictionary = etat[nation]
+	for c in cols:
+		c.minuteur += 1
+		if c.minuteur >= 14 + 3 * c.population() and c.population() < 9:
+			c.minuteur = 0
+			ajouter_habitant(c)
+		if c.population() >= 3 and not "palissade" in c.construits and _hasard.randf() < 0.04:
+			c.construits.append("palissade")
+	# Un immigrant arrive d'Europe tous les 12 tours environ.
+	e["immigration"] += 1
+	if not cols.is_empty() and e["immigration"] >= 12:
+		e["immigration"] = 0
+		jeu.creer_unite_rivale("colon", cols[0].case, nation)
+
+
+## Quelques soldats pour garder les colonies (davantage en temps de guerre).
+func _recrutement(nation: String, cols: Array[Colonie], unites: Array[Unite]) -> void:
+	if cols.is_empty():
+		return
+	var guerre: bool = etat[nation]["posture"] == "guerre"
+	var militaires := 0
+	for u in unites:
+		if u.est_militaire():
+			militaires += 1
+	var objectif := 2 * cols.size() + 1 if guerre else cols.size()
+	if militaires < objectif and _hasard.randf() < (0.25 if guerre else 0.06):
+		var c: Colonie = cols[_hasard.randi_range(0, cols.size() - 1)]
+		var type := "soldat"
+		if guerre and _hasard.randf() < 0.3:
+			type = "dragon"
+		jeu.creer_unite_rivale(type, c.case, nation)
+
+
+# ------------------------------------------------------------------ comportement des unités
+
+## Un soldat. En paix : il rentre à la colonie la plus proche et s'y fortifie.
+## En guerre : il attaque les unités et les colonies du joueur à 9 cases ou moins
+## (en gardant au moins un défenseur dans chaque colonie). Renvoie un compte rendu, ou "".
+func _ia_militaire(u: Unite, nation: String) -> String:
+	var ici := jeu.colonie_quelconque_en(u.case)
+	if etat[nation]["posture"] == "guerre":
+		var cible := _cible_la_plus_proche(u)
+		var garnison := 0
+		for o in unites_de(nation):
+			if o.case == u.case and o.est_militaire():
+				garnison += 1
+		var garder := ici != null and garnison <= 1
+		if cible != Vector2i(-1, -1) and _distance(cible, u.case) <= 9 \
+				and not (garder and _distance(cible, u.case) > 1):
+			if _distance(cible, u.case) > 1:
+				_marcher_vers(u, cible)
+			if _distance(cible, u.case) == 1 and u.mouvements_restants > 0:
+				return Combat.combattre(jeu, u, cible)
+			return ""
+	if ici != null:
+		u.fortifie = true
+		u.queue_redraw()
+		return ""
+	var cols := colonies_de(nation)
+	if cols.is_empty():
+		return ""
+	var proche := cols[0]
+	for c in cols:
+		if _distance(c.case, u.case) < _distance(proche.case, u.case):
+			proche = c
+	_marcher_vers(u, proche.case)
+	return ""
+
+
+## La case la plus proche occupée par le joueur (unité à terre ou colonie).
+func _cible_la_plus_proche(u: Unite) -> Vector2i:
+	var meilleure := Vector2i(-1, -1)
+	var cases: Array[Vector2i] = []
+	for p in jeu.unites:
+		if not p.est_a_bord() and not p.est_navire():
+			cases.append(p.case)
+	for c in jeu.colonies:
+		cases.append(c.case)
+	for c in cases:
+		if meilleure == Vector2i(-1, -1) or _distance(c, u.case) < _distance(meilleure, u.case):
+			meilleure = c
+	return meilleure
+
+
+## Un colon cherche un bon emplacement pour fonder une colonie, ou rejoint une colonie.
+func _ia_colon(u: Unite, nation: String) -> void:
+	var cols := colonies_de(nation)
+	if u.objectif.is_empty():
+		var site := _choisir_site(nation) if cols.size() < 8 else Vector2i(-1, -1)
+		if site != Vector2i(-1, -1):
+			u.objectif = {"action": "fonder", "case": site}
+		elif not cols.is_empty():
+			var choix := cols[0]
+			for c in cols:
+				if c.population() < 9 and _distance(c.case, u.case) < _distance(choix.case, u.case):
+					choix = c
+			u.objectif = {"action": "rejoindre", "case": choix.case}
+		else:
+			return
+	var cible: Vector2i = u.objectif["case"]
+	if not _marcher_vers(u, cible) and _hasard.randf() < 0.3:
+		u.objectif = {}          # bloqué : il choisira un autre objectif au prochain tour
+		return
+	if u.case != cible:
+		return
+	# Arrivé : il fonde ou rejoint.
+	var ici := jeu.colonie_quelconque_en(cible)
+	if u.objectif["action"] == "rejoindre" and ici != null and ici.proprietaire == nation:
+		ici.accueillir(u, jeu.carte, null, jeu.cases_occupees(ici))
+		jeu.retirer_unite_rivale(u)
+	elif u.objectif["action"] == "fonder" and ici == null and _site_libre(cible, nation):
+		var c := fonder(nation, cible)
+		c.accueillir(u, jeu.carte, null, jeu.cases_occupees(c))
+		jeu.retirer_unite_rivale(u)
+	else:
+		u.objectif = {}
+
+
+## Avance pas à pas vers une case, en choisissant à chaque fois la case voisine qui
+## rapproche le plus (méthode « gloutonne », simple et suffisante ici).
+## Renvoie false si l'unité est bloquée.
+func _marcher_vers(u: Unite, cible: Vector2i) -> bool:
+	var pas := 0
+	# (On s'arrête à côté de la cible si elle est occupée : on ne peut pas y entrer.)
+	while u.mouvements_restants > 0 and u.case != cible and pas < 6 \
+			and not (_distance(u.case, cible) == 1 and not _praticable(u, cible)):
+		pas += 1
+		var d0 := _distance(u.case, cible)
+		var meilleure := Vector2i(-1, -1)
+		var meilleur_score := INF
+		for dy in [-1, 0, 1]:
+			for dx in [-1, 0, 1]:
+				var v := u.case + Vector2i(dx, dy)
+				if v == u.case or not _praticable(u, v):
+					continue
+				var cout := jeu.cout_deplacement(u, u.case, v)
+				var score := _distance(v, cible) + cout / 30.0 + _hasard.randf() * 0.01
+				if score < d0 + 0.5 and score < meilleur_score:
+					meilleure = v
+					meilleur_score = score
+		if meilleure == Vector2i(-1, -1):
+			return false
+		u.deplacer_vers(meilleure, jeu.cout_deplacement(u, u.case, meilleure))
+	return true
+
+
+## Une unité rivale peut-elle entrer sur cette case ?
+func _praticable(u: Unite, v: Vector2i) -> bool:
+	var carte := jeu.carte
+	if not carte.dans_la_carte(v.x, v.y) or carte.est_eau(v.x, v.y):
+		return false
+	var c := jeu.colonie_quelconque_en(v)
+	if c != null and c.proprietaire != u.proprietaire:
+		return false
+	for autre in jeu.unites:
+		if autre.case == v and not autre.est_a_bord() and not autre.est_navire():
+			return false
+	for autre in jeu.unites_rivales:
+		if autre.case == v and autre.proprietaire != u.proprietaire:
+			return false
+	return true
+
+
+# ------------------------------------------------------------------ nouvelles colonies
+
+func fonder(nation: String, case: Vector2i) -> Colonie:
+	var e: Dictionary = etat[nation]
+	var noms: Array = Regles.NOMS_COLONIES_RIVALES[nation]
+	var nom: String = noms[e["noms"] % noms.size()]
+	e["noms"] += 1
+	return jeu.creer_colonie_rivale(nom, case, nation)
+
+
+## Un nouvel habitant (immigration, naissance) s'installe dans une colonie rivale.
+func ajouter_habitant(c: Colonie) -> void:
+	var h := Habitant.new()
+	c.habitants.append(h)
+	c.placement_automatique(h, jeu.carte, null, jeu.cases_occupees(c))
+	c.queue_redraw()
+
+
+## Cherche, autour des colonies de la nation, un bon emplacement : beaucoup de nourriture
+## autour, au bord de l'eau si possible, pas trop loin. Renvoie (-1, -1) si rien ne convient.
+func _choisir_site(nation: String) -> Vector2i:
+	var meilleur := Vector2i(-1, -1)
+	var meilleur_score := -INF
+	for c in colonies_de(nation):
+		for _essai in 25:
+			var v := c.case + Vector2i(_hasard.randi_range(-6, 6), _hasard.randi_range(-6, 6))
+			if v.y < 2 or v.y >= jeu.carte.hauteur - 2 or not _site_possible(v) or not _site_libre(v, nation):
+				continue
+			var nourriture := 0
+			for d in Colonie.VOISINES:
+				var w: Vector2i = v + d
+				if jeu.carte.dans_la_carte(w.x, w.y):
+					nourriture += int(Regles.rendement_case(jeu.carte, w.x, w.y).get("Nourriture", 0))
+			var score := nourriture + (6 if _au_bord_de_l_eau(v) else 0) - _distance(c.case, v) + _hasard.randf() * 3
+			if score > meilleur_score:
+				meilleur = v
+				meilleur_score = score
+	return meilleur
+
+
+## Terrain où l'on peut fonder : la terre, ni banquise ni montagne.
+func _site_possible(v: Vector2i) -> bool:
+	var carte := jeu.carte
+	return carte.dans_la_carte(v.x, v.y) and not carte.est_eau(v.x, v.y) \
+			and carte.terrain_en(v.x, v.y) != "arctique" and carte.relief_en(v.x, v.y) < 2
+
+
+## Assez loin des autres colonies (2 cases des rivales, 3 de celles du joueur).
+func _site_libre(v: Vector2i, _nation: String) -> bool:
+	for c in jeu.colonies_rivales:
+		if _distance(c.case, v) < 2:
+			return false
+	for c in jeu.colonies:
+		if _distance(c.case, v) < 3:
+			return false
+	return true
+
+
+func _au_bord_de_l_eau(v: Vector2i) -> bool:
+	for d in Colonie.VOISINES:
+		var w: Vector2i = v + d
+		if jeu.carte.dans_la_carte(w.x, w.y) and jeu.carte.est_eau(w.x, w.y):
+			return true
+	return false
+
+
+## Distance « du roi aux échecs » : le plus grand des deux écarts.
+static func _distance(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+func _distance_min(v: Vector2i, cases: Array[Vector2i]) -> int:
+	var d := 1 << 30
+	for c in cases:
+		d = mini(d, _distance(v, c))
+	return d
+
+
+# ================================================================== diplomatie
+
+## La tension monte quand les colonies rivales sont proches des nôtres ; au-delà de 55,
+## la nation peut déclarer la guerre. Renvoie un message, ou "".
+func _diplomatie(nation: String) -> String:
+	var e: Dictionary = etat[nation]
+	if not e["rencontre"]:
+		return ""
+	var voisines := 0
+	for c in jeu.colonies:
+		for o in colonies_de(nation):
+			if _distance(c.case, o.case) <= 8:
+				voisines += 1
+	e["tension"] = clampf(e["tension"] + mini(voisines, 3) * 0.5 + 0.15 - 0.3, 0.0, 100.0)
+	if e["posture"] == "paix" and e["tension"] >= 55 and _hasard.randf() < 0.03:
+		declarer_guerre(nation)
+		guerres_a_annoncer.append(nation)
+		return "Les %s vous déclarent la guerre !" % nom_peuple(nation)
+	# Après une longue guerre, ils finissent par proposer la paix.
+	if e["posture"] == "guerre" and e["tours_guerre"] > 12 and _hasard.randf() < 0.03 \
+			and not nation in paix_proposees:
+		paix_proposees.append(nation)
+	return ""
+
+
+func declarer_guerre(nation: String) -> void:
+	etat[nation]["posture"] = "guerre"
+	etat[nation]["tours_guerre"] = 0
+
+
+func faire_la_paix(nation: String) -> void:
+	etat[nation]["posture"] = "paix"
+	etat[nation]["tension"] = 25.0
+	etat[nation]["tours_guerre"] = 0
+
+
+## Première rencontre : une unité ou une colonie rivale à 2 cases ou moins des nôtres,
+## ou une colonie rivale sur une case déjà explorée.
+func _verifier_contact(nation: String) -> void:
+	if etat[nation]["rencontre"]:
+		return
+	var leurs: Array[Vector2i] = []
+	for c in colonies_de(nation):
+		if jeu.brouillard.est_explore(c.case):
+			rencontrer(nation)
+			return
+		leurs.append(c.case)
+	for u in unites_de(nation):
+		leurs.append(u.case)
+	var nos: Array[Vector2i] = []
+	for u in jeu.unites:
+		nos.append(u.case)
+	for c in jeu.colonies:
+		nos.append(c.case)
+	for a in leurs:
+		if _distance_min(a, nos) <= 2:
+			rencontrer(nation)
+			return
+
+
+func rencontrer(nation: String) -> void:
+	if etat[nation]["rencontre"]:
+		return
+	etat[nation]["rencontre"] = true
+	rencontres_a_annoncer.append(nation)
+
+
+## Le texte du rapport diplomatique (touche D).
+func rapport() -> String:
+	var lignes := PackedStringArray()
+	for nation in Regles.NATIONS:
+		var e: Dictionary = etat[nation]
+		var peuple := nom_peuple(nation)
+		if not e["rencontre"]:
+			lignes.append("%s : pas encore rencontrés." % peuple)
+		elif e["elimine"]:
+			lignes.append("%s : chassés du Nouveau Monde." % peuple)
+		else:
+			var tension: float = e["tension"]
+			var humeur := "cordiale" if tension < 30 else ("tendue" if tension < 55 else "hostile")
+			lignes.append("%s : %s, relations %s (tension %d %%), %d colonie(s)." % [peuple,
+					"EN GUERRE" if e["posture"] == "guerre" else "en paix", humeur, int(tension),
+					colonies_de(nation).size()])
+	return "\n".join(lignes)

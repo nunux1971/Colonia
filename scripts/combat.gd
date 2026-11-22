@@ -1,0 +1,152 @@
+## Les COMBATS terrestres entre le joueur et les nations rivales.
+##
+## Règles reprises de la version Python :
+##   - force de base : (attaque, défense) selon le type d'unité (Regles.COMBAT) ;
+##   - vétéran : ×1,5 ; l'attaquant : ×1,5 ; défenseur fortifié : ×1,5 ;
+##   - le défenseur profite du terrain : forêt ou colline ×1,5, montagne ×2 ;
+##     dans une colonie : palissade ×2 pour les militaires ;
+##   - on gagne avec la probabilité  attaque / (attaque + défense) ;
+##   - le perdant RECULE d'un cran (dragon → soldat → colon) ; une unité désarmée meurt ;
+##   - le vainqueur (soldat ou dragon sans spécialité) peut devenir vétéran (1 chance sur 5) ;
+##   - s'il n'y a plus de défenseur armé : les unités désarmées sont CAPTURÉES (elles
+##     gardent leur spécialité) et une colonie est PRISE.
+##
+## Ce sont des fonctions « static » qui reçoivent le jeu en paramètre : la logique est
+## regroupée ici, et le jeu garde la gestion des listes d'unités et de colonies.
+class_name Combat
+extends RefCounted
+
+
+## Force d'une unité, en attaque ou en défense, sur la case « case ».
+static func puissance(jeu: Jeu, u: Unite, attaque: bool, case: Vector2i) -> float:
+	var valeurs: Array = Regles.COMBAT.get(u.type, [0, 1])
+	var p := float(valeurs[0] if attaque else valeurs[1])
+	if p == 0.0:
+		return 0.0
+	if u.specialite == "veteran" and u.est_militaire():
+		p *= 1.5
+	if attaque:
+		return p * 1.5                     # avantage de l'attaquant
+	if u.fortifie:
+		p *= 1.5
+	var colonie := jeu.colonie_quelconque_en(case)
+	if colonie:
+		if "palissade" in colonie.construits and u.est_militaire():
+			p *= 2.0
+	elif jeu.carte.relief_en(case.x, case.y) == 2:
+		p *= 2.0
+	elif jeu.carte.relief_en(case.x, case.y) == 1 or jeu.carte.foret_en(case.x, case.y):
+		p *= 1.5
+	return p
+
+
+## Les unités d'un camp sur une case ("" = le joueur ; à terre seulement).
+static func unites_du_camp(jeu: Jeu, camp: String, case: Vector2i) -> Array[Unite]:
+	var liste: Array[Unite] = []
+	var source := jeu.unites if camp == "" else jeu.unites_rivales
+	for u in source:
+		if u.case == case and u.proprietaire == camp and not u.est_a_bord() and not u.est_navire():
+			liste.append(u)
+	return liste
+
+
+## Le camp qui occupe une case (colonie ou unités), ou null s'il n'y a personne.
+static func camp_sur(jeu: Jeu, case: Vector2i) -> Variant:
+	var c := jeu.colonie_quelconque_en(case)
+	if c:
+		return c.proprietaire
+	var r := jeu.unite_rivale_en(case)
+	if r:
+		return r.proprietaire
+	if not unites_du_camp(jeu, "", case).is_empty():
+		return ""
+	return null
+
+
+## L'attaquant attaque ce qui occupe la case « cible ». Renvoie un compte rendu.
+static func combattre(jeu: Jeu, attaquant: Unite, cible: Vector2i) -> String:
+	var camp = camp_sur(jeu, cible)
+	if camp == null:
+		return "Il n'y a rien à attaquer ici."
+	var colonie := jeu.colonie_quelconque_en(cible)
+	var defenseurs := unites_du_camp(jeu, camp, cible)
+
+	# Le meilleur défenseur se présente.
+	var defenseur: Unite = null
+	var d := 0.0
+	for u in defenseurs:
+		var p := puissance(jeu, u, false, cible)
+		if defenseur == null or p > d:
+			defenseur = u
+			d = p
+	var nom_defense := ""
+	if defenseur != null and (defenseur.est_militaire() or colonie == null):
+		nom_defense = defenseur.nom()
+	elif colonie != null:
+		# Pas de militaire dans la colonie : les habitants se défendent comme ils peuvent.
+		defenseur = null
+		d = 1.0 * (2.0 if "palissade" in colonie.construits else 1.0) * (1.5 if colonie.population() >= 6 else 1.0)
+		nom_defense = "les habitants de %s" % colonie.nom
+	else:
+		return "Il n'y a rien à attaquer ici."
+
+	var a := puissance(jeu, attaquant, true, attaquant.case)
+	if a <= 0.0:
+		return "%s ne peut pas attaquer." % attaquant.nom()
+	attaquant.mouvements_restants = 0
+	attaquant.fortifie = false
+	attaquant.queue_redraw()
+	var debut := "%s (%.1f) attaque %s (%.1f) : " % [attaquant.nom(), a, nom_defense, d]
+
+	# Le hasard décide : plus l'attaque est forte par rapport à la défense, plus on a de chances.
+	if randf() >= a / (a + d):
+		return debut + "défaite ! " + vaincu(jeu, attaquant)
+
+	var texte := debut + "victoire ! "
+	# Promotion : un soldat ou un dragon sans spécialité peut devenir vétéran.
+	if attaquant.est_militaire() and attaquant.specialite == "" and randf() < 0.2:
+		attaquant.specialite = "veteran"
+		attaquant.queue_redraw()
+		texte += "(Il gagne ses galons de vétéran !) "
+	if defenseur != null and defenseur.est_militaire():
+		return texte + vaincu(jeu, defenseur)
+
+	# Plus de défenseur armé : on capture les unités désarmées, et la colonie.
+	var captures := 0
+	for u in unites_du_camp(jeu, camp, cible):
+		jeu.transferer_unite(u, attaquant.proprietaire)
+		captures += 1
+	if colonie != null:
+		jeu.capturer_colonie(colonie, attaquant.proprietaire, attaquant)
+		return texte + "%s est prise !" % colonie.nom
+	return texte + "%d unité(s) capturée(s)." % captures
+
+
+## Le perdant d'un combat recule d'un cran, ou meurt s'il était désarmé.
+## Renvoie la fin de la phrase du compte rendu.
+static func vaincu(jeu: Jeu, u: Unite) -> String:
+	if u.type in ["dragon", "soldat", "eclaireur"]:
+		var avant := u.nom()
+		u.retrograder()
+		u.fortifie = false
+		return "%s recule : c'est maintenant un %s." % [avant, u.nom().to_lower()]
+	var nom := u.nom()
+	if u.proprietaire == "":
+		jeu.retirer_unite(u)
+	else:
+		jeu.retirer_unite_rivale(u)
+	return "%s est tué." % nom
+
+
+## Chance que la paix soit acceptée quand le joueur la propose.
+static func chance_de_paix(jeu: Jeu, nation: String) -> float:
+	var nos := 0
+	for u in jeu.unites:
+		if u.est_militaire():
+			nos += 1
+	var leurs := 0
+	for u in jeu.unites_rivales:
+		if u.proprietaire == nation and u.est_militaire():
+			leurs += 1
+	var tours_guerre: int = jeu.rivaux.etat[nation]["tours_guerre"]
+	return minf(0.85, 0.15 + 0.02 * tours_guerre + (0.25 if nos > leurs else 0.0))

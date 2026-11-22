@@ -16,6 +16,7 @@
 ##
 ## L'ordre des enfants compte : ils sont dessinés de haut en bas, donc le brouillard
 ## (après Carte et Unites) passe par-dessus.
+class_name Jeu      # nom de classe : rivaux.gd peut ainsi garder une référence typée vers le jeu
 extends Node2D
 
 ## Fichier de la carte à charger (modifiable dans l'inspecteur).
@@ -42,12 +43,20 @@ const DIRECTIONS_TOUCHES := {
 @onready var label_infos: Label = $Interface/Infos
 @onready var label_message: Label = $Interface/Message
 
+## Partie à reconstruire au prochain démarrage de la scène (touche F9 : on relance la
+## scène). « static » : la variable appartient à la classe, elle survit au rechargement.
+static var partie_a_charger := {}
+
 var carte: DonneesCarte
 var rendu: RenduCarte              # gardé pour redessiner des cases en cours de partie
 var image_carte: Image             # les pixels de la carte…
 var texture_carte: ImageTexture    # … et leur copie dans la carte graphique
 var unites: Array[Unite] = []
 var colonies: Array[Colonie] = []
+## Les unités et colonies des nations rivales (gérées par l'IA, voir rivaux.gd).
+var unites_rivales: Array[Unite] = []
+var colonies_rivales: Array[Colonie] = []
+var rivaux: Rivaux
 var ecran_colonie: EcranColonie
 var ecran_europe: EcranEurope
 ## L'Europe : trésor, marché, quais, navires en mer (voir europe.gd).
@@ -62,7 +71,13 @@ var trajet: Trajet
 
 ## _ready est appelé une fois, quand la scène est chargée et que tous les nœuds existent.
 func _ready() -> void:
-	carte = DonneesCarte.charger(fichier_carte)
+	# Partie sauvegardée à reprendre, ou nouvelle partie ?
+	var sauvegarde := partie_a_charger
+	partie_a_charger = {}
+	if sauvegarde.is_empty():
+		carte = DonneesCarte.charger(fichier_carte)
+	else:
+		carte = Sauvegarde.carte_depuis(sauvegarde["carte"])
 	if carte == null:
 		return
 
@@ -100,6 +115,18 @@ func _ready() -> void:
 	couche.add_child(ecran_europe)
 	ecran_europe.ferme.connect(_sur_ecran_ferme)
 
+	rivaux = Rivaux.new(self)
+	if sauvegarde.is_empty():
+		nouvelle_partie()
+	else:
+		restaurer_partie(sauvegarde)
+
+
+## Début d'une nouvelle partie : les rivaux s'installent, la caravelle arrive.
+func nouvelle_partie() -> void:
+	# --- les nations rivales s'installent sur le continent
+	rivaux.installer()
+
 	# --- les premières unités : la caravelle, avec un soldat et un pionnier à bord
 	var caravelle := creer_unite("caravelle", carte.depart)
 	# Comme dans l'original : le soldat du départ est un VÉTÉRAN (habit bleu).
@@ -112,6 +139,46 @@ func _ready() -> void:
 	afficher_message("%d : votre caravelle aperçoit les côtes du Nouveau Monde. Dirigez-la vers la terre pour débarquer." % annee())
 
 
+# ------------------------------------------------------------------ sauvegarde
+
+## Touche F9 : on relance la scène, qui reconstruira la partie sauvegardée (voir _ready).
+func charger_partie() -> void:
+	var donnees := Sauvegarde.lire()
+	if donnees.is_empty():
+		afficher_message("Aucune sauvegarde à charger (F5 pour enregistrer).")
+		return
+	partie_a_charger = donnees
+	get_tree().reload_current_scene()
+
+
+## Reconstruit une partie sauvegardée (appelée par _ready après le rechargement).
+func restaurer_partie(d: Dictionary) -> void:
+	tour = int(d["tour"])
+	brouillard.restaurer(Marshalls.base64_to_raw(d["explore"]))
+	Sauvegarde.rivaux_depuis(d["rivaux"], rivaux)
+	Sauvegarde.europe_depuis(d["europe"], europe, self)
+	for cd in d["colonies"]:
+		var c := Sauvegarde.colonie_depuis(cd, self)
+		conteneur_colonies.add_child(c)
+		if c.proprietaire == "":
+			colonies.append(c)
+		else:
+			colonies_rivales.append(c)
+	for ud in d["unites"]:
+		var u := Sauvegarde.unite_depuis(ud, self)
+		# L'unité et ses éventuels passagers entrent dans la scène et dans les listes.
+		for v in [u] + u.cargaison:
+			conteneur_unites.add_child(v)
+			if v.proprietaire == "":
+				unites.append(v)
+			else:
+				unites_rivales.append(v)
+	camera.position = Vector2(float(d["camera"][0]), float(d["camera"][1]))
+	camera.limiter()
+	selectionner(unite_suivante())
+	afficher_message("Partie chargée : nous sommes en %d." % annee())
+
+
 # ------------------------------------------------------------------ unités
 
 func creer_unite(type: String, case: Vector2i, specialite := "") -> Unite:
@@ -120,6 +187,52 @@ func creer_unite(type: String, case: Vector2i, specialite := "") -> Unite:
 	unites.append(u)
 	brouillard.reveler(case, u.portee_vue())
 	return u
+
+
+## Une unité d'une nation rivale (elle n'entre pas dans la liste des unités du joueur).
+func creer_unite_rivale(type: String, case: Vector2i, nation: String) -> Unite:
+	var u := Unite.new(type, case, Regles.NATIONS[nation]["couleur"])
+	u.proprietaire = nation
+	conteneur_unites.add_child(u)
+	unites_rivales.append(u)
+	actualiser_visibilite()
+	return u
+
+
+func retirer_unite_rivale(u: Unite) -> void:
+	unites_rivales.erase(u)
+	u.queue_free()
+
+
+## Une colonie d'une nation rivale : la case est défrichée et compte comme une route.
+func creer_colonie_rivale(nom: String, case: Vector2i, nation: String) -> Colonie:
+	var c := Colonie.new(nom, case, Regles.NATIONS[nation]["couleur"], tour)
+	c.proprietaire = nation
+	conteneur_colonies.add_child(c)
+	colonies_rivales.append(c)
+	carte.retirer_foret(case.x, case.y)
+	carte.poser_route(case.x, case.y)
+	redessiner_case(case)
+	return c
+
+
+## Une colonie, à nous ou à un rival, sur cette case (ou null).
+func colonie_quelconque_en(case: Vector2i) -> Colonie:
+	var c := colonie_en(case)
+	if c:
+		return c
+	for r in colonies_rivales:
+		if r.case == case:
+			return r
+	return null
+
+
+## Une unité rivale sur cette case (ou null).
+func unite_rivale_en(case: Vector2i) -> Unite:
+	for u in unites_rivales:
+		if u.case == case:
+			return u
+	return null
 
 
 func selectionner(u: Unite) -> void:
@@ -145,13 +258,16 @@ func actualiser_visibilite() -> void:
 			u.visible = false
 		else:
 			u.visible = u == unite_active or colonie_en(u.case) == null
+	for u in unites_rivales:
+		u.visible = colonie_quelconque_en(u.case) == null
 
 
 ## Première unité qui peut encore bouger ce tour-ci (ou null s'il n'y en a plus).
 ## Les unités à bord d'un navire ne comptent pas : elles attendent le débarquement.
 func unite_suivante() -> Unite:
 	for u in unites:
-		if u.mouvements_restants > 0 and not u.est_a_bord() and u.travail == "" and u.chemin.is_empty():
+		if u.mouvements_restants > 0 and not u.est_a_bord() and u.travail == "" and u.chemin.is_empty() \
+				and not u.fortifie:
 			return u
 	return null
 
@@ -180,6 +296,7 @@ func deplacer_unite_active(direction: Vector2i) -> void:
 	unite_active.chemin.clear()
 	unite_active.vers_europe = false
 	deplacer_unite(unite_active, direction, true)
+	annoncer_rencontres()
 
 
 ## Essaie de déplacer une unité d'une case dans la direction donnée. Renvoie true si
@@ -191,6 +308,23 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 	var cible := u.case + direction
 	if not carte.dans_la_carte(cible.x, cible.y):
 		return false
+	# Une colonie ou une unité d'une nation rivale : on l'ATTAQUE (si on le peut).
+	var camp = Combat.camp_sur(self, cible)
+	if camp != null and camp != "":
+		rivaux.rencontrer(camp)
+		if not manuel:
+			return false                 # un trajet automatique n'attaque jamais
+		if u.est_navire():
+			afficher_message("Un navire ne peut pas attaquer à terre.")
+			return false
+		if Combat.puissance(self, u, true, u.case) <= 0.0:
+			afficher_message("%s ne peut pas attaquer : il faut un soldat, un dragon ou un éclaireur." % u.nom())
+			return false
+		if rivaux.etat[camp]["posture"] != "guerre":
+			_proposer_guerre(u, cible, camp)
+			return false
+		attaquer(u, cible)
+		return true
 	# Un navire qui « avance » vers la terre : il entre au port si c'est une de nos colonies
 	# (on continue alors comme un déplacement normal), sinon ses passagers débarquent.
 	if u.est_navire() and not carte.est_eau(cible.x, cible.y) and colonie_en(cible) == null:
@@ -235,6 +369,97 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 	return true
 
 
+## Une unité attaque la case « cible » (voir combat.gd).
+func attaquer(u: Unite, cible: Vector2i) -> void:
+	afficher_message(Combat.combattre(self, u, cible))
+	actualiser_visibilite()
+	if unite_active == u and (u.mouvements_restants <= 0 or not u in unites):
+		selectionner(unite_suivante())
+	mettre_a_jour_infos()
+
+
+## Attaquer une nation avec qui l'on est en paix : on demande confirmation.
+func _proposer_guerre(u: Unite, cible: Vector2i, nation: String) -> void:
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = "Déclarer la guerre ?"
+	fenetre.dialog_text = "Nous sommes en paix avec les %s.\nDéclarer la guerre et attaquer ?" % rivaux.nom_peuple(nation)
+	fenetre.ok_button_text = "Aux armes !"
+	fenetre.cancel_button_text = "Garder la paix"
+	fenetre.confirmed.connect(_declarer_guerre_et_attaquer.bind(u, cible, nation))
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
+
+
+func _declarer_guerre_et_attaquer(u: Unite, cible: Vector2i, nation: String) -> void:
+	rivaux.declarer_guerre(nation)
+	attaquer(u, cible)
+
+
+## Une unité change de camp (capturée). Elle garde sa spécialité (règle de l'original),
+## mais perd ses armes : un militaire capturé redevient colon.
+func transferer_unite(u: Unite, nouveau: String) -> void:
+	if u.proprietaire == "":
+		unites.erase(u)
+		if unite_active == u:
+			unite_active = null
+	else:
+		unites_rivales.erase(u)
+	u.proprietaire = nouveau
+	u.couleur_nation = couleur_joueur if nouveau == "" else Regles.NATIONS[nouveau]["couleur"]
+	u.mouvements_restants = 0
+	u.chemin.clear()
+	u.travail = ""
+	u.objectif = {}
+	u.fortifie = false
+	if u.est_militaire():
+		u.changer_type("colon")
+	if nouveau == "":
+		unites.append(u)
+	else:
+		unites_rivales.append(u)
+	u.queue_redraw()
+
+
+## Une colonie est prise. « attaquant » entre dans la colonie et s'y fortifie.
+func capturer_colonie(c: Colonie, nouveau: String, attaquant: Unite) -> void:
+	if c.proprietaire == "":
+		# Nous perdons la colonie : elle passe chez le rival.
+		colonies.erase(c)
+		colonies_rivales.append(c)
+		if ecran_colonie.visible and ecran_colonie.colonie == c:
+			ecran_colonie.fermer()
+		# Les navires au port s'enfuient vers une case d'eau voisine (ou sont perdus).
+		for navire in navires_en(c.case):
+			var refuge := Vector2i(-1, -1)
+			for d in Colonie.VOISINES:
+				var v: Vector2i = c.case + d
+				if carte.dans_la_carte(v.x, v.y) and carte.est_eau(v.x, v.y):
+					refuge = v
+					break
+			if refuge == Vector2i(-1, -1):
+				for p in navire.cargaison.duplicate():
+					retirer_unite(p)
+				retirer_unite(navire)
+			else:
+				navire.deplacer_vers(refuge, 0)
+	else:
+		# Nous prenons la colonie.
+		colonies_rivales.erase(c)
+		colonies.append(c)
+		brouillard.reveler(c.case, 2)
+		if c.projet == "" and not c.projets_possibles().is_empty():
+			c.projet = c.projets_possibles()[0]
+	c.proprietaire = nouveau
+	c.couleur_nation = couleur_joueur if nouveau == "" else Regles.NATIONS[nouveau]["couleur"]
+	c.minuteur = 0
+	c.queue_redraw()
+	attaquant.deplacer_vers(c.case, 0)
+	attaquant.fortifie = true
+	actualiser_visibilite()
+
+
 ## Fenêtre « Faire voile vers l'Europe ? » (ConfirmationDialog : deux boutons).
 func _proposer_europe(navire: Unite) -> void:
 	var fenetre := ConfirmationDialog.new()
@@ -257,7 +482,7 @@ func cout_deplacement(u: Unite, depuis: Vector2i, vers: Vector2i) -> int:
 		return Unite.MP
 	if carte.route_en(depuis.x, depuis.y) and carte.route_en(vers.x, vers.y):
 		return 1
-	if colonie_en(vers):
+	if colonie_quelconque_en(vers):
 		return Unite.MP
 	if carte.relief_en(vers.x, vers.y) == 2:
 		return 3 * Unite.MP
@@ -305,7 +530,7 @@ func colonie_en(case: Vector2i) -> Colonie:
 ## avec le nom de la colonie qui les occupe : { Vector2i: "Port-Royal", … }
 func cases_occupees(sauf: Colonie) -> Dictionary:
 	var prises := {}
-	for c in colonies:
+	for c in colonies + colonies_rivales:
 		if c == sauf:
 			continue
 		prises[c.case] = c.nom
@@ -343,7 +568,12 @@ func cases_des_colonies() -> Array[Vector2i]:
 
 ## Calcule le chemin d'une unité vers une case (vide s'il n'y en a pas).
 func calculer_chemin(u: Unite, cible: Vector2i) -> Array[Vector2i]:
-	return Itineraire.chemin(carte, u.est_navire(), cases_des_colonies(), u.case, cible)
+	var bloquees: Array[Vector2i] = []
+	for c in colonies_rivales:
+		bloquees.append(c.case)
+	for r in unites_rivales:
+		bloquees.append(r.case)
+	return Itineraire.chemin(carte, u.est_navire(), cases_des_colonies(), u.case, cible, bloquees)
 
 
 ## Donne à une unité l'ordre d'aller sur une case ; « europe » : en arrivant (en haute mer),
@@ -512,6 +742,9 @@ func raison_refus_fondation(u: Unite) -> String:
 		var distance := maxi(absi(c.case.x - u.case.x), absi(c.case.y - u.case.y))
 		if distance == 1:
 			return "Trop près de %s : éloignez-vous d'au moins une case." % c.nom
+	for c in colonies_rivales:
+		if maxi(absi(c.case.x - u.case.x), absi(c.case.y - u.case.y)) < 2:
+			return "Trop près de la colonie %s de %s." % [Regles.NATIONS[c.proprietaire]["adjectif"], c.nom]
 	return ""
 
 
@@ -567,11 +800,11 @@ func retirer_unite(u: Unite) -> void:
 
 
 ## Petite fenêtre d'annonce avec un bouton OK (AcceptDialog est fourni par Godot).
-func _annoncer(titre: String, texte: String) -> void:
+func _annoncer(titre: String, texte: String, bouton := "Vive la colonie !") -> void:
 	var fenetre := AcceptDialog.new()
 	fenetre.title = titre
 	fenetre.dialog_text = texte
-	fenetre.ok_button_text = "Vive la colonie !"
+	fenetre.ok_button_text = bouton
 	# Quand on la ferme, on la détruit (sinon elle resterait cachée en mémoire).
 	fenetre.confirmed.connect(fenetre.queue_free)
 	fenetre.canceled.connect(fenetre.queue_free)
@@ -697,6 +930,9 @@ func fin_du_tour() -> void:
 		remettre_sur_carte(navire)
 	for texte in traversees["messages"]:
 		nouvelles.append(texte)
+	# Les nations rivales jouent.
+	for texte in rivaux.tour():
+		nouvelles.append(texte)
 	tour += 1
 	for u in unites:
 		u.nouveau_tour()
@@ -713,6 +949,84 @@ func fin_du_tour() -> void:
 	selectionner(unite_suivante())
 	nouvelles.insert(0, "Nous sommes en %d." % annee())
 	afficher_message("   ·   ".join(nouvelles))
+	annoncer_rencontres()
+	annoncer_diplomatie()
+
+
+## Fenêtre de première rencontre avec une nation rivale.
+func annoncer_rencontres() -> void:
+	while not rivaux.rencontres_a_annoncer.is_empty():
+		var nation: String = rivaux.rencontres_a_annoncer.pop_front()
+		var noms := PackedStringArray()
+		for c in rivaux.colonies_de(nation):
+			if brouillard.est_explore(c.case):
+				noms.append(c.nom)
+		var texte := "Vos hommes rencontrent des colons %s. Pour l'instant, nos deux couronnes sont en paix." \
+				% String(Regles.NATIONS[nation]["peuple"]).to_lower()
+		if not noms.is_empty():
+			texte += "\nLeurs colonies connues : %s." % ", ".join(noms)
+		texte += "\n\nLa touche D ouvre le rapport diplomatique."
+		_annoncer("Les %s" % Regles.NATIONS[nation]["peuple"], texte, "Saluer")
+
+
+## Touche D : le rapport diplomatique, avec un bouton par nation rencontrée
+## (déclarer la guerre, ou proposer la paix).
+func ouvrir_diplomatie() -> void:
+	var fenetre := AcceptDialog.new()
+	fenetre.title = "Rapport diplomatique"
+	fenetre.dialog_text = rivaux.rapport()
+	fenetre.ok_button_text = "Fermer"
+	for nation in Regles.NATIONS:
+		var e: Dictionary = rivaux.etat[nation]
+		if not e["rencontre"] or e["elimine"]:
+			continue
+		# add_button(texte, à droite ?, action) : le clic émet le signal custom_action(action).
+		if e["posture"] == "guerre":
+			fenetre.add_button("Proposer la paix aux %s" % rivaux.nom_peuple(nation), false, "paix:" + nation)
+		else:
+			fenetre.add_button("Déclarer la guerre aux %s" % rivaux.nom_peuple(nation), false, "guerre:" + nation)
+	fenetre.custom_action.connect(_sur_action_diplomatie.bind(fenetre))
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
+
+
+func _sur_action_diplomatie(action: StringName, fenetre: AcceptDialog) -> void:
+	fenetre.queue_free()
+	var morceaux := String(action).split(":")
+	var nation := morceaux[1]
+	if morceaux[0] == "guerre":
+		rivaux.declarer_guerre(nation)
+		afficher_message("Vous déclarez la guerre aux %s !" % rivaux.nom_peuple(nation))
+	elif randf() < Combat.chance_de_paix(self, nation):
+		rivaux.faire_la_paix(nation)
+		_annoncer("Paix", "Les %s acceptent la paix." % rivaux.nom_peuple(nation), "Bien")
+	else:
+		rivaux.etat[nation]["tours_guerre"] = maxi(0, rivaux.etat[nation]["tours_guerre"] - 3)
+		_annoncer("Refus", "Les %s rejettent votre proposition." % rivaux.nom_peuple(nation), "Tant pis")
+
+
+## Après le tour des rivaux : déclarations de guerre et propositions de paix.
+func annoncer_diplomatie() -> void:
+	while not rivaux.guerres_a_annoncer.is_empty():
+		var nation: String = rivaux.guerres_a_annoncer.pop_front()
+		_annoncer("Guerre !", "Les %s vous déclarent la guerre !\nFortifiez vos colonies (touche F) et armez vos colons."
+				% rivaux.nom_peuple(nation), "Aux armes !")
+	while not rivaux.paix_proposees.is_empty():
+		var nation: String = rivaux.paix_proposees.pop_front()
+		if rivaux.etat[nation]["posture"] != "guerre":
+			continue
+		var fenetre := ConfirmationDialog.new()
+		fenetre.title = "Proposition de paix"
+		fenetre.dialog_text = "Les %s proposent de signer la paix." % rivaux.nom_peuple(nation)
+		fenetre.ok_button_text = "Accepter"
+		fenetre.cancel_button_text = "Refuser"
+		fenetre.confirmed.connect(rivaux.faire_la_paix.bind(nation))
+		fenetre.confirmed.connect(fenetre.queue_free)
+		fenetre.canceled.connect(fenetre.queue_free)
+		add_child(fenetre)
+		fenetre.popup_centered()
 
 
 # ------------------------------------------------------------------ entrées
@@ -741,6 +1055,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			ouvrir_menu_destinations()
 		elif event.keycode == KEY_E:
 			ouvrir_europe()
+		elif event.keycode == KEY_D:
+			ouvrir_diplomatie()
+		elif event.keycode == KEY_F5:
+			afficher_message(Sauvegarde.enregistrer(self))
+		elif event.keycode == KEY_F9:
+			charger_partie()
+		elif event.keycode == KEY_F and unite_active and not unite_active.est_navire() \
+				and not unite_active.est_a_bord():
+			# F : l'unité se fortifie (meilleure défense) et n'est plus proposée à chaque tour.
+			unite_active.fortifie = true
+			unite_active.mouvements_restants = 0
+			unite_active.queue_redraw()
+			afficher_message("%s se fortifie." % unite_active.nom())
+			selectionner(unite_suivante())
 		elif event.keycode in [KEY_P, KEY_L]:
 			commencer_travail(false)
 		elif event.keycode == KEY_R:
@@ -791,6 +1119,19 @@ func clic_sur_case(case: Vector2i) -> void:
 	var c := colonie_en(case)
 	if c:
 		ouvrir_colonie(c)
+		return
+	# Une colonie ou une unité rivale : on affiche simplement ce que c'est.
+	if not brouillard.est_explore(case):
+		return
+	var cr := colonie_quelconque_en(case)
+	if cr:
+		var e: Dictionary = rivaux.etat[cr.proprietaire]
+		afficher_message("%s : colonie %s, %d habitant(s). %s" % [cr.nom, Regles.NATIONS[cr.proprietaire]["adjectif"],
+				cr.population(), "Nous sommes EN GUERRE." if e["posture"] == "guerre" else "Nous sommes en paix."])
+		return
+	var ur := unite_rivale_en(case)
+	if ur:
+		afficher_message("%s %s." % [ur.nom(), Regles.NATIONS[ur.proprietaire]["adjectif"]])
 		return
 	var ici := unites_en(case)
 	if ici.is_empty():

@@ -21,6 +21,10 @@ const NOMS := [
 static var _planche: Texture2D
 
 var nom: String
+## À qui appartient la colonie : "" = le joueur, sinon une nation rivale.
+var proprietaire := ""
+## Pour les colonies rivales : compte les tours jusqu'à l'arrivée d'un nouvel habitant.
+var minuteur := 0
 var case: Vector2i
 var couleur_nation: Color
 var tour_fondation: int
@@ -197,7 +201,8 @@ func statut_case(d: Vector2i, carte: DonneesCarte, brouillard: Brouillard, occup
 	var c: Vector2i = case + d
 	if not carte.dans_la_carte(c.x, c.y):
 		return "hors de la carte"
-	if not brouillard.est_explore(c):
+	# (Pour les colonies rivales, gérées par l'ordinateur, il n'y a pas de brouillard : null.)
+	if brouillard != null and not brouillard.est_explore(c):
 		return "case inconnue"
 	if occupees.has(c):
 		return "exploitée par %s" % occupees[c]
