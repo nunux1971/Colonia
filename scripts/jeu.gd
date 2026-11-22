@@ -49,8 +49,15 @@ var texture_carte: ImageTexture    # … et leur copie dans la carte graphique
 var unites: Array[Unite] = []
 var colonies: Array[Colonie] = []
 var ecran_colonie: EcranColonie
+var ecran_europe: EcranEurope
+## L'Europe : trésor, marché, quais, navires en mer (voir europe.gd).
+var europe := Europe.new()
 var unite_active: Unite = null
 var tour := 0
+## Glisser-déposer d'une unité sur la carte : case de départ, ou (-1, -1) si aucun.
+var _glisse_depuis := Vector2i(-1, -1)
+## Le trajet affiché en pointillés pendant le glisser (voir la classe Trajet en bas).
+var trajet: Trajet
 
 
 ## _ready est appelé une fois, quand la scène est chargée et que tous les nœuds existent.
@@ -74,6 +81,11 @@ func _ready() -> void:
 	# --- la caméra
 	camera.taille_carte = Vector2(image_carte.get_size())
 
+	# --- le trajet en pointillés, dessiné au-dessus de tout le reste de la carte
+	trajet = Trajet.new()
+	trajet.z_index = 20
+	add_child(trajet)
+
 	# --- l'écran de colonie, sur sa propre couche (CanvasLayer) au-dessus de tout le reste
 	var couche := CanvasLayer.new()
 	couche.layer = 10
@@ -84,6 +96,9 @@ func _ready() -> void:
 	ecran_colonie.habitant_sorti.connect(_sur_habitant_sorti)
 	ecran_colonie.ferme.connect(_sur_ecran_ferme)
 	ecran_colonie.unite_integree.connect(retirer_unite)
+	ecran_europe = EcranEurope.new()
+	couche.add_child(ecran_europe)
+	ecran_europe.ferme.connect(_sur_ecran_ferme)
 
 	# --- les premières unités : la caravelle, avec un soldat et un pionnier à bord
 	var caravelle := creer_unite("caravelle", carte.depart)
@@ -136,7 +151,7 @@ func actualiser_visibilite() -> void:
 ## Les unités à bord d'un navire ne comptent pas : elles attendent le débarquement.
 func unite_suivante() -> Unite:
 	for u in unites:
-		if u.mouvements_restants > 0 and not u.est_a_bord() and u.travail == "":
+		if u.mouvements_restants > 0 and not u.est_a_bord() and u.travail == "" and u.chemin.is_empty():
 			return u
 	return null
 
@@ -158,21 +173,32 @@ func unites_en(case: Vector2i) -> Array[Unite]:
 	return liste
 
 
-## Essaie de déplacer l'unité active d'une case dans la direction donnée.
+## Touches de direction : l'unité active avance d'une case (et oublie son « aller à »).
 func deplacer_unite_active(direction: Vector2i) -> void:
-	var u := unite_active
-	if u == null or u.mouvements_restants <= 0:
+	if unite_active == null:
 		return
+	unite_active.chemin.clear()
+	unite_active.vers_europe = false
+	deplacer_unite(unite_active, direction, true)
+
+
+## Essaie de déplacer une unité d'une case dans la direction donnée. Renvoie true si
+## l'unité a bougé. « manuel » : ordre du joueur (sinon : trajet automatique « aller à »).
+func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
+	if u == null or u.mouvements_restants <= 0:
+		return false
+	var depart := u.case
 	var cible := u.case + direction
 	if not carte.dans_la_carte(cible.x, cible.y):
-		return
-	# Un navire qui « avance » vers la terre : ses passagers débarquent.
-	if u.est_navire() and not carte.est_eau(cible.x, cible.y):
+		return false
+	# Un navire qui « avance » vers la terre : il entre au port si c'est une de nos colonies
+	# (on continue alors comme un déplacement normal), sinon ses passagers débarquent.
+	if u.est_navire() and not carte.est_eau(cible.x, cible.y) and colonie_en(cible) == null:
 		if u.cargaison.is_empty():
 			afficher_message("Un navire ne peut pas aller sur la terre ferme.")
-		else:
-			debarquer_tout(u, cible)
-		return
+			return false
+		debarquer_tout(u, cible)
+		return true
 	# Une unité terrestre qui « avance » vers l'eau : elle monte à bord, s'il y a un navire.
 	if not u.est_navire() and carte.est_eau(cible.x, cible.y):
 		var navire := navire_avec_place(cible)
@@ -180,9 +206,9 @@ func deplacer_unite_active(direction: Vector2i) -> void:
 			navire.embarquer(u)
 			afficher_message("%s monte à bord." % u.nom())
 			selectionner(unite_suivante())
-		else:
-			afficher_message("Vos hommes ne savent pas marcher sur l'eau !")
-		return
+			return true
+		afficher_message("Vos hommes ne savent pas marcher sur l'eau !")
+		return false
 
 	# Avant de révéler : y a-t-il autour de la cible une terre qu'on n'a jamais vue ?
 	var nouvelle_terre := _terre_inconnue_autour(cible, u.portee_vue())
@@ -191,12 +217,37 @@ func deplacer_unite_active(direction: Vector2i) -> void:
 	camera.suivre(Vector2(cible * RenduCarte.TAILLE) + Vector2(RenduCarte.TAILLE, RenduCarte.TAILLE) / 2.0)
 	if nouvelle_terre and u.est_navire():
 		afficher_message("Terre en vue !")
+	if u.est_navire() and colonie_en(cible):
+		afficher_message("%s entre dans le port de %s. Ouvrez la colonie pour charger ou décharger."
+				% [u.nom(), colonie_en(cible).nom])
+	elif u.est_navire() and carte.terrain_en(cible.x, cible.y) == "haute_mer" \
+			and carte.terrain_en(depart.x, depart.y) != "haute_mer":
+		afficher_message("Haute mer : touche V pour faire voile vers l'Europe.")
+		# Comme dans l'original, on propose de partir en entrant en haute mer.
+		if manuel:
+			_proposer_europe(u)
 
 	# Plus de mouvements : on passe automatiquement à l'unité suivante.
-	if u.mouvements_restants <= 0:
+	if manuel and u.mouvements_restants <= 0:
 		selectionner(unite_suivante())
 	actualiser_visibilite()
 	mettre_a_jour_infos()
+	return true
+
+
+## Fenêtre « Faire voile vers l'Europe ? » (ConfirmationDialog : deux boutons).
+func _proposer_europe(navire: Unite) -> void:
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = "Haute mer"
+	fenetre.dialog_text = "%s a atteint la haute mer.\nFaire voile vers %s ? (traversée : %d tours)" % [
+			navire.nom(), Europe.PORT, Europe.DUREE_TRAVERSEE]
+	fenetre.ok_button_text = "Cap sur l'Europe"
+	fenetre.cancel_button_text = "Rester ici"
+	fenetre.confirmed.connect(partir_vers_europe.bind(navire))
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
 
 
 ## Combien coûte l'entrée sur la case « vers », en tiers de point (Unite.MP = 3 = une case).
@@ -268,7 +319,170 @@ func ouvrir_colonie(c: Colonie) -> void:
 	# Le dernier argument est une fonction anonyme : l'écran l'appellera pour connaître,
 	# à tout moment, les unités qui attendent aux portes (sur la case de la colonie).
 	ecran_colonie.ouvrir(c, carte, brouillard, cases_occupees(c), texture_carte,
-			func() -> Array[Unite]: return unites_en(c.case))
+			unites_en.bind(c.case), navires_en.bind(c.case))
+
+
+## Les navires du joueur sur une case (au port d'une colonie, par exemple).
+func navires_en(case: Vector2i) -> Array[Unite]:
+	var liste: Array[Unite] = []
+	for u in unites:
+		if u.case == case and u.est_navire():
+			liste.append(u)
+	return liste
+
+
+# ------------------------------------------------------------------ aller à
+
+## Cases de nos colonies (un navire peut y entrer).
+func cases_des_colonies() -> Array[Vector2i]:
+	var liste: Array[Vector2i] = []
+	for c in colonies:
+		liste.append(c.case)
+	return liste
+
+
+## Calcule le chemin d'une unité vers une case (vide s'il n'y en a pas).
+func calculer_chemin(u: Unite, cible: Vector2i) -> Array[Vector2i]:
+	return Itineraire.chemin(carte, u.est_navire(), cases_des_colonies(), u.case, cible)
+
+
+## Donne à une unité l'ordre d'aller sur une case ; « europe » : en arrivant (en haute mer),
+## le navire fera voile vers l'Europe.
+func donner_destination(u: Unite, cible: Vector2i, europe_ensuite := false) -> void:
+	var parcours := calculer_chemin(u, cible)
+	if parcours.is_empty():
+		afficher_message("%s ne trouve aucun chemin jusque-là." % u.nom())
+		return
+	u.chemin = parcours
+	u.vers_europe = europe_ensuite
+	afficher_message("%s se met en route (%d case%s)." % [u.nom(), parcours.size(), "s" if parcours.size() > 1 else ""])
+	avancer_sur_chemin(u)
+	if u == unite_active and (u.mouvements_restants <= 0 or not u.chemin.is_empty()):
+		selectionner(unite_suivante())
+
+
+## Fait avancer une unité sur son chemin tant qu'elle a des mouvements.
+## Appelée quand on donne l'ordre, puis au début de chaque tour.
+func avancer_sur_chemin(u: Unite) -> void:
+	while u.mouvements_restants > 0 and not u.chemin.is_empty():
+		var suivante: Vector2i = u.chemin[0]
+		var direction := suivante - u.case
+		if absi(direction.x) > 1 or absi(direction.y) > 1 or not deplacer_unite(u, direction, false):
+			u.chemin.clear()        # chemin bloqué : l'unité s'arrête et attend des ordres
+			afficher_message("%s ne peut pas continuer sa route." % u.nom())
+			break
+		u.chemin.pop_front()
+	if u.chemin.is_empty() and u.vers_europe:
+		u.vers_europe = false
+		partir_vers_europe(u)
+
+
+## Touche G : menu des destinations (colonies ; et l'Europe pour un navire).
+func ouvrir_menu_destinations() -> void:
+	var u := unite_active
+	if u == null or u.est_a_bord():
+		return
+	var menu := PopupMenu.new()
+	var destinations: Array = []      # pour chaque ligne du menu : une case, ou "europe"
+	for c in colonies:
+		if c.case == u.case:
+			continue
+		# Un navire ne peut aller que dans une colonie au bord de l'eau.
+		if u.est_navire() and calculer_chemin(u, c.case).is_empty():
+			continue
+		menu.add_item(c.nom, destinations.size())
+		destinations.append(c.case)
+	if u.est_navire():
+		menu.add_item("Europe (%s)" % Europe.PORT, destinations.size())
+		destinations.append("europe")
+	if destinations.is_empty():
+		afficher_message("Aucune destination possible pour %s." % u.nom())
+		menu.queue_free()
+		return
+	# id_pressed renvoie le numéro de la ligne choisie ; bind ajoute l'unité et la liste.
+	menu.id_pressed.connect(_sur_destination_choisie.bind(u, destinations))
+	menu.popup_hide.connect(menu.queue_free)
+	add_child(menu)
+	menu.popup_centered()
+
+
+func _sur_destination_choisie(id: int, u: Unite, destinations: Array) -> void:
+	var choix = destinations[id]
+	if choix is String:     # l'Europe
+		if carte.terrain_en(u.case.x, u.case.y) == "haute_mer":
+			partir_vers_europe(u)
+			return
+		var haute_mer := Itineraire.haute_mer_la_plus_proche(carte, u.case)
+		if haute_mer == Vector2i(-1, -1):
+			afficher_message("Aucune haute mer accessible d'ici.")
+			return
+		donner_destination(u, haute_mer, true)
+	else:
+		donner_destination(u, choix)
+
+
+# ------------------------------------------------------------------ Europe
+
+func ouvrir_europe() -> void:
+	ecran_europe.ouvrir(europe, fabriquer_unite)
+
+
+## Crée une unité HORS de la carte (recrue en Europe) : elle n'entre pas dans la scène.
+func fabriquer_unite(type: String, specialite: String) -> Unite:
+	return Unite.new(type, Vector2i.ZERO, couleur_joueur, specialite)
+
+
+## Touche V : un navire en haute mer fait voile vers l'Europe, avec tout son chargement.
+## Sans argument, c'est l'unité active ; sinon le navire donné (fenêtre, « aller à »).
+func partir_vers_europe(navire: Unite = null) -> void:
+	if navire == null:
+		navire = unite_active
+	if navire == null or not navire.est_navire() or not navire in unites:
+		return
+	if carte.terrain_en(navire.case.x, navire.case.y) != "haute_mer":
+		afficher_message("Il faut être en haute mer (le bleu le plus sombre) pour partir vers l'Europe.")
+		return
+	navire.case_depart_europe = navire.case
+	# Le navire et ses passagers quittent la carte : on les retire de la scène et de la
+	# liste des unités, sans les détruire (ils reviendront).
+	for u in [navire] + navire.cargaison:
+		unites.erase(u)
+		conteneur_unites.remove_child(u)
+	navire.selectionnee = false
+	navire.chemin.clear()
+	navire.vers_europe = false
+	if unite_active == navire:
+		unite_active = null
+	europe.partir_pour_europe(navire)
+	afficher_message("%s fait voile vers %s (%d tours)." % [navire.nom(), Europe.PORT, Europe.DUREE_TRAVERSEE])
+	selectionner(unite_suivante())
+
+
+## Un navire revient d'Europe : il réapparaît là où il était parti (ou en haute mer à l'est).
+func remettre_sur_carte(navire: Unite) -> void:
+	var case := navire.case_depart_europe
+	if not carte.dans_la_carte(case.x, case.y) or not carte.est_eau(case.x, case.y):
+		case = _case_haute_mer_a_l_est()
+	navire.case = case
+	navire.position = Vector2(case * RenduCarte.TAILLE)
+	navire.nouveau_tour()
+	conteneur_unites.add_child(navire)
+	unites.append(navire)
+	for p in navire.cargaison:
+		p.case = case
+		p.position = navire.position
+		p.visible = false
+		conteneur_unites.add_child(p)
+		unites.append(p)
+	brouillard.reveler(case, navire.portee_vue())
+
+
+func _case_haute_mer_a_l_est() -> Vector2i:
+	for x in range(carte.largeur - 1, 0, -1):
+		for y in [carte.hauteur / 2, carte.hauteur / 2 - 5, carte.hauteur / 2 + 5]:
+			if carte.terrain_en(x, y) == "haute_mer":
+				return Vector2i(x, y)
+	return Vector2i(carte.largeur - 1, carte.hauteur / 2)
 
 
 func _sur_habitant_sorti(c: Colonie, specialite: String) -> void:
@@ -477,6 +691,12 @@ func fin_du_tour() -> void:
 			nouvelles.append(texte)
 		for i in bilan["naissances"]:
 			creer_unite("colon", c.case)
+	# Les navires en mer avancent ; ceux qui reviennent d'Europe réapparaissent.
+	var traversees := europe.avancer_voyages()
+	for navire in traversees["amerique"]:
+		remettre_sur_carte(navire)
+	for texte in traversees["messages"]:
+		nouvelles.append(texte)
 	tour += 1
 	for u in unites:
 		u.nouveau_tour()
@@ -485,6 +705,11 @@ func fin_du_tour() -> void:
 			var fini := avancer_travail(u)
 			if fini != "":
 				nouvelles.append(fini)
+	# Les unités qui ont un « aller à » poursuivent leur route.
+	# (duplicate : un navire qui part pour l'Europe quitte la liste pendant qu'on la parcourt.)
+	for u in unites.duplicate():
+		if not u.chemin.is_empty():
+			avancer_sur_chemin(u)
 	selectionner(unite_suivante())
 	nouvelles.insert(0, "Nous sommes en %d." % annee())
 	afficher_message("   ·   ".join(nouvelles))
@@ -495,7 +720,7 @@ func fin_du_tour() -> void:
 ## Clavier et souris. _unhandled_input ne reçoit que ce que l'interface n'a pas utilisé.
 func _unhandled_input(event: InputEvent) -> void:
 	# Pendant que l'écran de colonie est ouvert, la carte ne réagit pas.
-	if ecran_colonie and ecran_colonie.visible:
+	if (ecran_colonie and ecran_colonie.visible) or (ecran_europe and ecran_europe.visible):
 		return
 	# --- clavier (event.echo = touche maintenue enfoncée : on l'ignore)
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -510,6 +735,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			selectionner(unite_suivante())
 		elif event.keycode == KEY_B:
 			fonder_colonie()
+		elif event.keycode == KEY_V:
+			partir_vers_europe()
+		elif event.keycode == KEY_G:
+			ouvrir_menu_destinations()
+		elif event.keycode == KEY_E:
+			ouvrir_europe()
 		elif event.keycode in [KEY_P, KEY_L]:
 			commencer_travail(false)
 		elif event.keycode == KEY_R:
@@ -519,31 +750,68 @@ func _unhandled_input(event: InputEvent) -> void:
 			camera.limiter()
 		get_viewport().set_input_as_handled()   # la touche est « consommée »
 
-	# --- clic gauche : sélectionner une unité sous la souris
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		# get_global_mouse_position : position de la souris en coordonnées de carte (zoom compris).
-		var case := Vector2i((get_global_mouse_position() / RenduCarte.TAILLE).floor())
-		# Un clic sur une colonie ouvre son écran.
-		var c := colonie_en(case)
-		if c:
-			ouvrir_colonie(c)
-			return
-		var ici := unites_en(case)
-		if ici.is_empty():
-			return
-		# Plusieurs unités sur la case : chaque clic passe à la suivante.
-		var i := ici.find(unite_active)     # -1 si l'unité active n'est pas ici
-		selectionner(ici[(i + 1) % ici.size()])
+	# --- souris, bouton gauche :
+	#   - appuyer sur l'unité active, glisser, relâcher ailleurs → « aller à » ;
+	#   - simple clic → sélectionner une unité ou ouvrir une colonie.
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var case := case_sous_souris()
+		if event.pressed:
+			if unite_active and case == unite_active.case and not unite_active.est_a_bord():
+				_glisse_depuis = case          # on commence peut-être un glisser
+			else:
+				clic_sur_case(case)
+		elif _glisse_depuis != Vector2i(-1, -1):
+			var depart := _glisse_depuis
+			_glisse_depuis = Vector2i(-1, -1)
+			trajet.effacer()
+			if case != depart:
+				donner_destination(unite_active, case)
+			else:
+				clic_sur_case(case)
+	elif event is InputEventMouseMotion and _glisse_depuis != Vector2i(-1, -1):
+		# Pendant le glisser : on affiche le trajet jusqu'à la case survolée.
+		var case := case_sous_souris()
+		if case != trajet.cible:
+			trajet.cible = case
+			if case == _glisse_depuis:
+				trajet.cases.clear()
+				trajet.queue_redraw()
+			else:
+				trajet.cases = calculer_chemin(unite_active, case)
+
+
+## La case de la carte sous le pointeur de la souris.
+func case_sous_souris() -> Vector2i:
+	# get_global_mouse_position : position de la souris en coordonnées de carte (zoom compris).
+	return Vector2i((get_global_mouse_position() / RenduCarte.TAILLE).floor())
+
+
+func clic_sur_case(case: Vector2i) -> void:
+	# Un clic sur une colonie ouvre son écran.
+	var c := colonie_en(case)
+	if c:
+		ouvrir_colonie(c)
+		return
+	var ici := unites_en(case)
+	if ici.is_empty():
+		return
+	# Plusieurs unités sur la case : chaque clic passe à la suivante.
+	var i := ici.find(unite_active)     # -1 si l'unité active n'est pas ici
+	selectionner(ici[(i + 1) % ici.size()])
 
 
 # ------------------------------------------------------------------ interface
 
 func mettre_a_jour_infos() -> void:
-	var texte := "%d   ·   Tour %d   ·   Colonies : %d" % [annee(), tour + 1, colonies.size()]
+	var texte := "%d   ·   Tour %d   ·   Trésor : %d   ·   Colonies : %d" % [annee(), tour + 1,
+			europe.tresor, colonies.size()]
 	if unite_active:
 		texte += "   ·   %s : mouvements %s" % [unite_active.nom(), unite_active.texte_mouvements()]
 		if unite_active.type == "pionnier":
 			texte += "   ·   %d outils" % unite_active.outils
+		if not unite_active.chemin.is_empty():
+			texte += "   ·   en route (%d case%s)" % [unite_active.chemin.size(),
+					"s" if unite_active.chemin.size() > 1 else ""]
 		if unite_active.travail != "":
 			texte += "   ·   au travail (encore %d tour%s)" % [unite_active.tours_travail,
 					"s" if unite_active.tours_travail > 1 else ""]
@@ -551,12 +819,44 @@ func mettre_a_jour_infos() -> void:
 			var noms := PackedStringArray()
 			for p in unite_active.cargaison:
 				noms.append(p.nom())
-			texte += "   ·   Cales (%d/%d) : %s" % [unite_active.cargaison.size(), unite_active.capacite(),
-					", ".join(noms) if not noms.is_empty() else "vides"]
+			for cale in unite_active.marchandises:
+				noms.append("%d %s" % [cale["quantite"], String(cale["bien"]).to_lower()])
+			texte += "   ·   Cales (%d/%d) : %s" % [unite_active.capacite() - unite_active.places_libres(),
+					unite_active.capacite(), ", ".join(noms) if not noms.is_empty() else "vides"]
 	else:
 		texte += "   ·   Toutes les unités ont joué : Entrée pour finir le tour"
+	# Rappel des navires hors de la carte (en mer, ou au port de La Rochelle).
+	for v in europe.voyages:
+		texte += "\nEn mer : %s → %s (encore %d tour%s)" % [v["navire"].nom(),
+				"Europe" if v["vers"] == "europe" else "Nouveau Monde", v["tours"], "s" if v["tours"] > 1 else ""]
+	for navire in europe.navires_au_port:
+		texte += "\n%s attend au port de %s (touche E)" % [navire.nom(), Europe.PORT]
 	label_infos.text = texte
 
 
 func afficher_message(texte: String) -> void:
 	label_message.text = texte
+
+
+## Le trajet prévu, dessiné en pointillés pendant qu'on fait glisser une unité.
+## Une classe interne : elle n'est utilisée que dans ce fichier.
+class Trajet extends Node2D:
+	var cible := Vector2i(-1, -1)
+	## Les cases du trajet. Le « setter » redessine à chaque changement.
+	var cases: Array[Vector2i] = []:
+		set(valeur):
+			cases = valeur
+			queue_redraw()
+
+	func effacer() -> void:
+		cases.clear()
+		cible = Vector2i(-1, -1)
+		queue_redraw()
+
+	func _draw() -> void:
+		var demi := RenduCarte.TAILLE / 2.0
+		for i in cases.size():
+			var centre := Vector2(cases[i] * RenduCarte.TAILLE) + Vector2(demi, demi)
+			var rayon := 5.0 if i == cases.size() - 1 else 3.0     # plus gros à l'arrivée
+			draw_circle(centre, rayon + 1.5, Color.BLACK)
+			draw_circle(centre, rayon, Color(1, 0.9, 0.4))

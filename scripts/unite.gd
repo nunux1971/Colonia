@@ -101,6 +101,43 @@ static func nom_de(type_unite: String, specialite_unite: String) -> String:
 	return "%s (%s)" % [base, expert.to_lower()]
 
 
+var type: String                   # rôle : "colon", "soldat", "pionnier", "caravelle"…
+var case: Vector2i                 # position sur la carte, en cases
+var couleur_nation: Color
+var mouvements_restants: int       # en tiers de point (voir MP)
+## Expertise (fermier expert, vétéran…), conservée quand l'unité entre dans une colonie.
+var specialite := ""
+## Outils portés (pionnier). Un pionnier neuf en a 100 ; chaque travail en consomme 20.
+var outils := 0
+## Travail en cours d'un pionnier : "" (aucun), "defricher", "labourer" ou "route".
+var travail := ""
+var tours_travail := 0
+
+## TRANSPORT : un navire a une « cargaison » (les unités à son bord) ;
+## une unité embarquée connaît son « transporteur ». Les deux liens vont ensemble.
+var cargaison: Array[Unite] = []
+var transporteur: Unite = null
+## Marchandises à bord : une liste de cales, chacune { "bien": …, "quantite": ≤ 100 }.
+## Une cale contient SOIT un passager, SOIT une marchandise : les deux se partagent
+## la capacité du navire.
+var marchandises: Array[Dictionary] = []
+## Case de la carte d'où le navire est parti pour l'Europe (il y reviendra).
+var case_depart_europe := Vector2i(-1, -1)
+## « Aller à » : les cases qui restent à parcourir (calculées par Itineraire), et si
+## l'unité doit faire voile vers l'Europe en arrivant (navire en route vers la haute mer).
+var chemin: Array[Vector2i] = []
+var vers_europe := false
+
+## Une « propriété avec setter » : à chaque changement, on redessine l'unité.
+var selectionnee := false:
+	set(valeur):
+		selectionnee = valeur
+		queue_redraw()
+
+var _visible_clignotement := true
+var _tween: Tween
+
+
 ## _init reçoit les arguments de Unite.new(type, case, couleur).
 func _init(type_unite: String, case_depart: Vector2i, couleur: Color, specialite_unite := "") -> void:
 	type = type_unite
@@ -159,7 +196,36 @@ func capacite() -> int:
 
 
 func places_libres() -> int:
-	return capacite() - cargaison.size()
+	return capacite() - cargaison.size() - marchandises.size()
+
+
+## Combien d'unités d'un bien ce navire peut encore embarquer
+## (complément des cales déjà entamées + cales vides).
+func place_pour(bien: String) -> int:
+	var place := places_libres() * Europe.CALE
+	for cale in marchandises:
+		if cale["bien"] == bien:
+			place += Europe.CALE - cale["quantite"]
+	return place
+
+
+## Charge « n » unités d'un bien : on complète d'abord les cales entamées, puis on
+## en ouvre de nouvelles. Renvoie la quantité réellement chargée.
+func charger(bien: String, n: int) -> int:
+	var charge := 0
+	for cale in marchandises:
+		if cale["bien"] == bien and cale["quantite"] < Europe.CALE and n > 0:
+			var k := mini(n, Europe.CALE - cale["quantite"])
+			cale["quantite"] += k
+			n -= k
+			charge += k
+	while n > 0 and places_libres() > 0:
+		var k := mini(n, Europe.CALE)
+		marchandises.append({"bien": bien, "quantite": k})
+		n -= k
+		charge += k
+	queue_redraw()
+	return charge
 
 
 func est_a_bord() -> bool:
@@ -223,11 +289,13 @@ func _draw() -> void:
 	if travail != "":
 		draw_string(ThemeDB.fallback_font, Vector2(1.5, 9), "T", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
 
-	# Navire : un petit carré blanc par passager à bord, en haut à droite.
-	for i in cargaison.size():
+	# Navire : un petit carré par cale occupée, en haut à droite :
+	# blanc pour un passager, brun pour une marchandise.
+	var occupees := cargaison.size() + marchandises.size()
+	for i in occupees:
 		var r := Rect2(TAILLE - 5 - i * 5, 1, 3, 3)
 		draw_rect(r.grow(1), Color(0.06, 0.05, 0.04))
-		draw_rect(r, Color(0.95, 0.95, 0.9))
+		draw_rect(r, Color(0.95, 0.95, 0.9) if i < cargaison.size() else Color(0.75, 0.5, 0.25))
 
 
 ## Fait glisser l'unité vers une case voisine (petite animation de 0,12 s).

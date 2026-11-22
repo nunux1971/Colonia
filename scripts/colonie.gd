@@ -48,11 +48,11 @@ const VOISINES := [
 ]
 
 
-func _init(nom_colonie: String, case_colonie: Vector2i, couleur: Color, tour: int) -> void:
+func _init(nom_colonie: String, case_colonie: Vector2i, couleur: Color, tour_actuel: int) -> void:
 	nom = nom_colonie
 	case = case_colonie
 	couleur_nation = couleur
-	tour_fondation = tour
+	tour_fondation = tour_actuel
 	for bien in Regles.MARCHANDISES:
 		entrepot[bien] = 0
 	position = Vector2(case * TAILLE)
