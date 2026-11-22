@@ -2,8 +2,8 @@
 ##
 ## Commandes :
 ##   - molette de la souris : zoom ×1, ×2, ×3, ×4 (centré sur le pointeur) ;
-##   - clic droit ou clic molette maintenu : faire glisser la carte ;
-##   - flèches du clavier : faire défiler.
+##   - clic droit ou clic molette maintenu : faire glisser la carte.
+## (Les flèches servent maintenant à déplacer les unités : voir jeu.gd.)
 ##
 ## Le zoom n'utilise que des nombres ENTIERS : un pixel de tuile devient exactement
 ## 1, 2, 3 ou 4 pixels d'écran. Avec un zoom de 1,5 certains pixels seraient doublés
@@ -12,10 +12,11 @@ extends Camera2D
 
 const NIVEAUX_ZOOM := [1, 2, 3, 4]
 
-## Vitesse de défilement au clavier, en pixels d'écran par seconde.
+## Quand l'unité active s'approche du bord de l'écran à moins de cette fraction
+## de la vue, la caméra se recentre sur elle.
 ## « @export » fait apparaître la variable dans l'inspecteur de l'éditeur :
 ## tu peux la régler sans toucher au code.
-@export var vitesse_clavier := 900.0
+@export_range(0.0, 0.45) var marge_suivi := 0.2
 
 ## Taille de la carte en pixels (donnée par jeu.gd une fois la carte dessinée).
 var taille_carte := Vector2.ZERO
@@ -46,13 +47,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		limiter()
 
 
-## _process est appelé à chaque image ; delta = temps écoulé depuis l'image précédente.
-func _process(delta: float) -> void:
-	# get_vector lit les 4 actions et renvoie une direction (x, y) entre -1 et 1.
-	# « ui_left » etc. sont des actions prédéfinies par Godot (les flèches du clavier).
-	var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
-	if direction != Vector2.ZERO:
-		position += direction * vitesse_clavier * delta / zoom.x
+## Recentre la caméra sur un point de la carte s'il sort de la zone centrale de l'écran.
+func suivre(point: Vector2) -> void:
+	var vue := get_viewport_rect().size / zoom.x
+	var zone := Rect2(position - vue / 2.0, vue).grow(-vue.x * marge_suivi)
+	if not zone.has_point(point):
+		position = point
 		limiter()
 
 

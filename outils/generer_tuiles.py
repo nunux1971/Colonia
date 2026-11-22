@@ -376,6 +376,85 @@ def mountain(seed, snowy=True):
     return outline(im)
 
 
+# ------------------------------------------------------------------ unités
+def caravelle():
+    im = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    bois, sombre, clair = (128, 76, 34), (84, 48, 20), (184, 128, 64)
+    voile, voile_ombre = (244, 240, 228), (196, 190, 176)
+    # mâts
+    d.line((13, 4, 13, 21), fill=sombre)
+    d.line((21, 2, 21, 21), fill=sombre)
+    # voile latine (triangle) sur le mât avant, voile carrée sur le grand mât
+    d.polygon([(12, 5), (12, 18), (5, 18)], fill=voile)
+    d.line((11, 8, 11, 17), fill=voile_ombre)
+    d.polygon([(15, 5), (27, 5), (28, 17), (15, 17)], fill=voile)
+    d.polygon([(24, 5), (27, 5), (28, 17), (24, 17)], fill=voile_ombre)
+    d.line((16, 11, 23, 11), fill=voile_ombre)
+    d.line((14, 5, 28, 5), fill=sombre)              # vergue
+    d.polygon([(21, 0), (25, 1), (21, 2)], fill=(220, 40, 40))   # flamme en haut du mât
+    # coque
+    d.polygon([(3, 19), (29, 19), (26, 26), (7, 26)], fill=bois)
+    d.line((4, 19, 28, 19), fill=clair)
+    d.line((6, 22, 27, 22), fill=sombre)
+    d.polygon([(24, 19), (29, 17), (29, 19)], fill=bois)      # château arrière
+    for x in (9, 14, 19):
+        d.point((x, 21), fill=(40, 24, 10))              # sabords
+    im = outline(im)
+    d = ImageDraw.Draw(im)
+    # sillage
+    for x, y in ((5, 28), (8, 28), (24, 28), (27, 28), (2, 27)):
+        d.point((x, y), fill=(236, 244, 255))
+    return im
+
+
+def personnage(habit, chapeau="tricorne", objet=None):
+    """Petit personnage de 3/4 : chapeau, visage, habit, jambes ; objet en main."""
+    im = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    peau, peau_o = (232, 184, 140), (188, 136, 96)
+    h_clair, h_sombre = shade(habit, 1.25), shade(habit, 0.7)
+    # jambes et bottes
+    d.rectangle((13, 22, 14, 27), fill=(220, 212, 190)); d.rectangle((17, 22, 18, 27), fill=(200, 192, 170))
+    d.rectangle((12, 27, 14, 29), fill=(40, 28, 18)); d.rectangle((17, 27, 19, 29), fill=(40, 28, 18))
+    # habit (manteau long)
+    d.polygon([(12, 13), (19, 13), (20, 23), (11, 23)], fill=habit)
+    d.line((12, 14, 11, 22), fill=h_clair)
+    d.line((19, 14, 20, 22), fill=h_sombre)
+    d.line((15, 14, 15, 22), fill=h_sombre)
+    d.point((16, 16), fill=(230, 200, 90)); d.point((16, 19), fill=(230, 200, 90))  # boutons
+    # bras
+    d.line((11, 14, 9, 20), fill=habit); d.point((9, 21), fill=peau)
+    d.line((20, 14, 22, 20), fill=h_sombre); d.point((22, 21), fill=peau)
+    # tête
+    d.rectangle((13, 8, 18, 12), fill=peau)
+    d.line((18, 9, 18, 12), fill=peau_o)
+    d.point((14, 10), fill=(40, 30, 20)); d.point((17, 10), fill=(40, 30, 20))
+    # chapeau
+    if chapeau == "tricorne":
+        d.polygon([(10, 8), (21, 8), (19, 5), (12, 5)], fill=(36, 30, 26))
+        d.line((11, 8, 20, 8), fill=(70, 60, 50))
+    elif chapeau == "large":
+        d.rectangle((10, 7, 21, 8), fill=(110, 76, 40)); d.rectangle((13, 4, 18, 7), fill=(130, 90, 48))
+    elif chapeau == "shako":
+        d.rectangle((13, 3, 18, 8), fill=(30, 30, 40)); d.point((15, 4), fill=(230, 200, 90))
+    # objet
+    if objet == "mousquet":
+        d.line((23, 6, 22, 24), fill=(90, 56, 26)); d.line((23, 4, 23, 8), fill=(170, 170, 180))
+    elif objet == "pioche":
+        d.line((8, 12, 9, 24), fill=(110, 70, 30)); d.line((5, 12, 11, 11), fill=(170, 170, 180))
+    elif objet == "baluchon":
+        d.ellipse((21, 15, 26, 20), fill=(200, 180, 140)); d.line((22, 21, 24, 14), fill=(110, 70, 30))
+    return outline(im)
+
+
+def unites():
+    return [caravelle(),
+            personnage((120, 84, 52), "large", "baluchon"),     # colon
+            personnage((40, 70, 170), "shako", "mousquet"),     # soldat
+            personnage((150, 110, 60), "large", "pioche")]      # pionnier
+
+
 def atlas(images, cols):
     rows = (len(images) + cols - 1) // cols
     w, h = images[0].size
@@ -407,4 +486,5 @@ if __name__ == "__main__":
     atlas([forest(k, s) for k in kinds for s in range(4)], 4).save(f"{OUT}/forets.png")
     atlas([hills_tile(s) for s in range(4)] + [mountains_tile(s) for s in range(4)], 4).save(f"{OUT}/reliefs_sols.png")
     atlas([mountain(s) for s in range(4)] + [mountain(s + 9, False) for s in range(4)], 4).save(f"{OUT}/montagnes.png")
+    atlas(unites(), 4).save(f"{OUT}/unites.png")
     print("ok")

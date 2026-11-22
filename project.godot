@@ -1,6 +1,10 @@
-; Fichier de configuration du projet Godot.
-; On peut le modifier à la main, mais le plus simple est de passer par
-; Projet > Paramètres du projet dans l'éditeur (Godot réécrit alors ce fichier).
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
 
 config_version=5
 
@@ -14,12 +18,8 @@ config/icon="res://icon.svg"
 
 [display]
 
-; Taille de la fenêtre au lancement (elle reste redimensionnable).
 window/size/viewport_width=1600
 window/size/viewport_height=1000
-; Pas d'étirement : 1 pixel du jeu = 1 pixel de l'écran. C'est la caméra qui zoome,
-; par facteurs entiers (×1 à ×4), pour garder des pixels parfaitement nets.
-window/stretch/mode="disabled"
 
 [physics]
 
@@ -27,11 +27,8 @@ window/stretch/mode="disabled"
 
 [rendering]
 
-rendering_device/driver.windows="d3d12"
-; Filtre « au plus proche » : aucune image n'est lissée quand on l'agrandit (indispensable en pixel art).
 textures/canvas_textures/default_texture_filter=0
-; Aligne les objets 2D sur la grille des pixels : pas de demi-pixels flous.
+rendering_device/driver.windows="d3d12"
+environment/defaults/default_clear_color=Color(0.03, 0.04, 0.06, 1)
 2d/snap/snap_2d_transforms_to_pixel=true
 2d/snap/snap_2d_vertices_to_pixel=true
-; Couleur du fond (les zones hors de la carte).
-environment/defaults/default_clear_color=Color(0.03, 0.04, 0.06, 1)
