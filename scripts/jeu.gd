@@ -83,11 +83,14 @@ func _ready() -> void:
 	# On écoute ses signaux : il nous prévient quand un colon sort, ou quand il se ferme.
 	ecran_colonie.habitant_sorti.connect(_sur_habitant_sorti)
 	ecran_colonie.ferme.connect(_sur_ecran_ferme)
+	ecran_colonie.unite_integree.connect(retirer_unite)
 
 	# --- les premières unités : la caravelle, avec un soldat et un pionnier à bord
 	var caravelle := creer_unite("caravelle", carte.depart)
-	caravelle.embarquer(creer_unite("soldat", carte.depart))
-	caravelle.embarquer(creer_unite("pionnier", carte.depart))
+	# Comme dans l'original : le soldat du départ est un VÉTÉRAN (habit bleu).
+	caravelle.embarquer(creer_unite("soldat", carte.depart, "veteran"))
+	# Comme dans l'original : le pionnier du départ est un pionnier EXPERT.
+	caravelle.embarquer(creer_unite("pionnier", carte.depart, "pionnier"))
 	selectionner(caravelle)
 	camera.position = caravelle.position + Vector2(RenduCarte.TAILLE, RenduCarte.TAILLE) / 2.0
 	camera.limiter()
@@ -96,8 +99,8 @@ func _ready() -> void:
 
 # ------------------------------------------------------------------ unités
 
-func creer_unite(type: String, case: Vector2i) -> Unite:
-	var u := Unite.new(type, case, couleur_joueur)
+func creer_unite(type: String, case: Vector2i, specialite := "") -> Unite:
+	var u := Unite.new(type, case, couleur_joueur, specialite)
 	conteneur_unites.add_child(u)   # l'unité entre dans la scène : elle sera affichée
 	unites.append(u)
 	brouillard.reveler(case, u.portee_vue())
@@ -133,7 +136,7 @@ func actualiser_visibilite() -> void:
 ## Les unités à bord d'un navire ne comptent pas : elles attendent le débarquement.
 func unite_suivante() -> Unite:
 	for u in unites:
-		if u.mouvements_restants > 0 and not u.est_a_bord():
+		if u.mouvements_restants > 0 and not u.est_a_bord() and u.travail == "":
 			return u
 	return null
 
@@ -183,7 +186,7 @@ func deplacer_unite_active(direction: Vector2i) -> void:
 
 	# Avant de révéler : y a-t-il autour de la cible une terre qu'on n'a jamais vue ?
 	var nouvelle_terre := _terre_inconnue_autour(cible, u.portee_vue())
-	u.deplacer_vers(cible)
+	u.deplacer_vers(cible, cout_deplacement(u, u.case, cible))
 	brouillard.reveler(cible, u.portee_vue())
 	camera.suivre(Vector2(cible * RenduCarte.TAILLE) + Vector2(RenduCarte.TAILLE, RenduCarte.TAILLE) / 2.0)
 	if nouvelle_terre and u.est_navire():
@@ -194,6 +197,24 @@ func deplacer_unite_active(direction: Vector2i) -> void:
 		selectionner(unite_suivante())
 	actualiser_visibilite()
 	mettre_a_jour_infos()
+
+
+## Combien coûte l'entrée sur la case « vers », en tiers de point (Unite.MP = 3 = une case).
+## Mêmes règles que la version Python : la route divise le coût par trois.
+func cout_deplacement(u: Unite, depuis: Vector2i, vers: Vector2i) -> int:
+	if u.est_navire():
+		return Unite.MP
+	if carte.route_en(depuis.x, depuis.y) and carte.route_en(vers.x, vers.y):
+		return 1
+	if colonie_en(vers):
+		return Unite.MP
+	if carte.relief_en(vers.x, vers.y) == 2:
+		return 3 * Unite.MP
+	if carte.relief_en(vers.x, vers.y) == 1 or carte.foret_en(vers.x, vers.y):
+		return 2 * Unite.MP
+	if carte.terrain_en(vers.x, vers.y) in ["marais", "marecage"]:
+		return 2 * Unite.MP
+	return Unite.MP
 
 
 ## Tous les passagers d'un navire descendent sur la case « cible ».
@@ -244,11 +265,14 @@ func cases_occupees(sauf: Colonie) -> Dictionary:
 
 
 func ouvrir_colonie(c: Colonie) -> void:
-	ecran_colonie.ouvrir(c, carte, brouillard, cases_occupees(c), texture_carte)
+	# Le dernier argument est une fonction anonyme : l'écran l'appellera pour connaître,
+	# à tout moment, les unités qui attendent aux portes (sur la case de la colonie).
+	ecran_colonie.ouvrir(c, carte, brouillard, cases_occupees(c), texture_carte,
+			func() -> Array[Unite]: return unites_en(c.case))
 
 
-func _sur_habitant_sorti(c: Colonie) -> void:
-	var u := creer_unite("colon", c.case)
+func _sur_habitant_sorti(c: Colonie, specialite: String) -> void:
+	var u := creer_unite("colon", c.case, specialite)
 	u.mouvements_restants = 0     # il sort de la colonie : il pourra bouger au prochain tour
 	u.queue_redraw()
 
@@ -306,11 +330,10 @@ func fonder_colonie() -> void:
 	c.accueillir(u, carte, brouillard, cases_occupees(c))
 	retirer_unite(u)
 
-	# On défriche la case si elle était boisée, et on redessine ce coin de carte.
-	if carte.foret_en(c.case.x, c.case.y):
-		carte.retirer_foret(c.case.x, c.case.y)
-		rendu.redessiner_zone(image_carte, carte, Rect2i(c.case, Vector2i.ONE))
-		texture_carte.update(image_carte)
+	# La case est défrichée si elle était boisée, et une colonie compte comme une route.
+	carte.retirer_foret(c.case.x, c.case.y)
+	carte.poser_route(c.case.x, c.case.y)
+	redessiner_case(c.case)
 	# Une colonie voit plus loin qu'une unité.
 	brouillard.reveler(c.case, 2)
 
@@ -342,6 +365,102 @@ func _annoncer(titre: String, texte: String) -> void:
 	fenetre.popup_centered()
 
 
+# ------------------------------------------------------------------ travaux des pionniers
+
+## Redessine une case de la carte (et ses voisines) après un aménagement.
+func redessiner_case(case: Vector2i) -> void:
+	rendu.redessiner_zone(image_carte, carte, Rect2i(case, Vector2i.ONE))
+	texture_carte.update(image_carte)
+
+
+## Touches P (labourer, ou défricher si c'est une forêt) et R (route).
+func commencer_travail(route: bool) -> void:
+	var u := unite_active
+	if u == null or u.type != "pionnier" or u.est_a_bord():
+		afficher_message("Seul un pionnier à terre peut aménager le terrain.")
+		return
+	if u.outils < Unite.OUTILS_PAR_TRAVAIL:
+		afficher_message("Il ne reste que %d outils : il en faut %d par travail." % [u.outils, Unite.OUTILS_PAR_TRAVAIL])
+		return
+	var x := u.case.x
+	var y := u.case.y
+	var travail := ""
+	var tours := 0
+	if route:
+		if carte.route_en(x, y):
+			afficher_message("Il y a déjà une route ici.")
+			return
+		if carte.terrain_en(x, y) == "arctique":
+			afficher_message("Impossible de tracer une route sur la banquise.")
+			return
+		travail = "route"
+		tours = Regles.DUREE_TRAVAUX["route"]
+		if carte.foret_en(x, y) or carte.relief_en(x, y) == 1:
+			tours += 2
+		elif carte.relief_en(x, y) == 2:
+			tours += 3
+	elif carte.foret_en(x, y):
+		travail = "defricher"
+		tours = Regles.DUREE_TRAVAUX["defricher"]
+	elif carte.terrain_en(x, y) == "arctique" or carte.relief_en(x, y) == 2:
+		afficher_message("Ce terrain ne peut pas être labouré.")
+		return
+	elif carte.laboure_en(x, y):
+		afficher_message("Cette terre est déjà labourée.")
+		return
+	else:
+		travail = "labourer"
+		tours = Regles.DUREE_TRAVAUX["labourer"]
+
+	# Le pionnier expert travaille deux fois plus vite (arrondi au-dessus).
+	if u.est_expert_pionnier():
+		tours = ceili(tours / 2.0)
+	u.travail = travail
+	u.tours_travail = tours
+	u.mouvements_restants = 0
+	u.queue_redraw()
+	var quoi: String = {"route": "trace une route", "defricher": "défriche la forêt",
+			"labourer": "laboure la terre"}[travail]
+	afficher_message("%s %s (%d tour%s)." % [u.nom(), quoi, tours, "s" if tours > 1 else ""])
+	selectionner(unite_suivante())
+
+
+## Fin de tour pour un pionnier au travail. Renvoie un message si le travail est fini.
+func avancer_travail(u: Unite) -> String:
+	u.mouvements_restants = 0
+	u.tours_travail -= 1
+	if u.tours_travail > 0:
+		return ""
+	var x := u.case.x
+	var y := u.case.y
+	var message := ""
+	match u.travail:
+		"route":
+			carte.poser_route(x, y)
+			message = "Une route a été tracée."
+		"defricher":
+			carte.retirer_foret(x, y)
+			message = "Forêt défrichée."
+			# Le bois coupé profite à une colonie voisine.
+			for c in colonies:
+				if maxi(absi(c.case.x - x), absi(c.case.y - y)) <= 1:
+					c.entrepot["Bois"] += 20
+					message = "Forêt défrichée : %s reçoit 20 bois." % c.nom
+					break
+		"labourer":
+			carte.labourer(x, y)
+			message = "Une terre a été labourée."
+	u.travail = ""
+	u.outils -= Unite.OUTILS_PAR_TRAVAIL
+	if u.outils <= 0:
+		u.outils = 0
+		u.changer_type("colon")
+		message += " Le pionnier n'a plus d'outils : il redevient colon."
+	u.queue_redraw()
+	redessiner_case(u.case)
+	return message
+
+
 # ------------------------------------------------------------------ tours
 
 ## Les années passent comme dans l'original : une par tour au début.
@@ -361,6 +480,11 @@ func fin_du_tour() -> void:
 	tour += 1
 	for u in unites:
 		u.nouveau_tour()
+		# Les pionniers au travail avancent (et ne bougent pas).
+		if u.travail != "":
+			var fini := avancer_travail(u)
+			if fini != "":
+				nouvelles.append(fini)
 	selectionner(unite_suivante())
 	nouvelles.insert(0, "Nous sommes en %d." % annee())
 	afficher_message("   ·   ".join(nouvelles))
@@ -386,6 +510,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			selectionner(unite_suivante())
 		elif event.keycode == KEY_B:
 			fonder_colonie()
+		elif event.keycode in [KEY_P, KEY_L]:
+			commencer_travail(false)
+		elif event.keycode == KEY_R:
+			commencer_travail(true)
 		elif event.keycode == KEY_C and unite_active:
 			camera.position = unite_active.position
 			camera.limiter()
@@ -413,8 +541,12 @@ func _unhandled_input(event: InputEvent) -> void:
 func mettre_a_jour_infos() -> void:
 	var texte := "%d   ·   Tour %d   ·   Colonies : %d" % [annee(), tour + 1, colonies.size()]
 	if unite_active:
-		texte += "   ·   %s : mouvements %d/%d" % [unite_active.nom(),
-				unite_active.mouvements_restants, unite_active.mouvements_max()]
+		texte += "   ·   %s : mouvements %s" % [unite_active.nom(), unite_active.texte_mouvements()]
+		if unite_active.type == "pionnier":
+			texte += "   ·   %d outils" % unite_active.outils
+		if unite_active.travail != "":
+			texte += "   ·   au travail (encore %d tour%s)" % [unite_active.tours_travail,
+					"s" if unite_active.tours_travail > 1 else ""]
 		if unite_active.est_navire():
 			var noms := PackedStringArray()
 			for p in unite_active.cargaison:

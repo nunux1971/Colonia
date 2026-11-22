@@ -442,7 +442,12 @@ def personnage(habit, chapeau="tricorne", objet=None):
     if objet == "mousquet":
         d.line((23, 6, 22, 24), fill=(90, 56, 26)); d.line((23, 4, 23, 8), fill=(170, 170, 180))
     elif objet == "pioche":
-        d.line((8, 12, 9, 24), fill=(110, 70, 30)); d.line((5, 12, 11, 11), fill=(170, 170, 180))
+        # grande pioche portée sur l'épaule : long manche en diagonale, fer bien visible
+        d.line((6, 26, 20, 6), fill=(120, 76, 32))
+        d.line((7, 26, 21, 6), fill=(150, 100, 48))
+        d.line((16, 3, 25, 9), fill=(196, 196, 206))
+        d.line((16, 4, 24, 10), fill=(120, 120, 132))
+        d.point((15, 3), fill=(220, 220, 230)); d.point((26, 10), fill=(220, 220, 230))
     elif objet == "baluchon":
         d.ellipse((21, 15, 26, 20), fill=(200, 180, 140)); d.line((22, 21, 24, 14), fill=(110, 70, 30))
     return outline(im)
@@ -487,11 +492,153 @@ def colonie(grande):
     return Image.fromarray(a, "RGBA"), Image.fromarray(t, "RGBA")
 
 
+# ------------------------------------------------------------------ aménagements des pionniers
+def labour(seed):
+    """Sillons de labour (calque transparent posé sur le terrain)."""
+    r = random.Random(seed)
+    im = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    terre, creux, crete = (122, 84, 44, 255), (84, 56, 28, 255), (164, 124, 74, 255)
+    d.rectangle((3, 3, TS - 4, TS - 4), fill=terre)
+    for y in range(5, TS - 4, 4):
+        dec = r.randint(-1, 1)
+        d.line((4, y + dec, TS - 5, y + dec - 1), fill=creux)
+        d.line((4, y + dec + 1, TS - 5, y + dec), fill=crete)
+    # bord irrégulier, tramé, pour que le champ se fonde dans le terrain
+    a = np.array(im)
+    B = bayer(TS, TS)
+    yy, xx = np.mgrid[0:TS, 0:TS]
+    bord = np.minimum(np.minimum(xx - 3, TS - 4 - xx), np.minimum(yy - 3, TS - 4 - yy))
+    a[(bord < 2) & (B > 0.5)] = (0, 0, 0, 0)
+    # quelques pousses vertes
+    for _ in range(6):
+        x, y = r.randint(5, TS - 6), r.randint(5, TS - 6)
+        if a[y, x, 3]:
+            a[y, x] = (96, 150, 52, 255)
+    return Image.fromarray(a, "RGBA")
+
+
+ORDRE_DIRS = ["N", "E", "S", "O", "NE", "SE", "SO", "NO"]
+
+
+def routes():
+    """9 calques : un tronçon du centre vers chacune des 8 directions, puis le carrefour central."""
+    c = TS // 2
+    bout = {"N": (c, -1), "E": (TS, c), "S": (c, TS), "O": (-1, c),
+            "NE": (TS, -1), "SE": (TS, TS), "SO": (-1, TS), "NO": (-1, -1)}
+    bord, terre, clair = (84, 58, 30, 255), (150, 112, 64, 255), (182, 146, 94, 255)
+    images = []
+    for k in ORDRE_DIRS + ["centre"]:
+        im = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        if k == "centre":
+            d.ellipse((c - 4, c - 4, c + 3, c + 3), fill=bord)
+            d.ellipse((c - 3, c - 3, c + 2, c + 2), fill=terre)
+            d.point((c - 1, c - 1), fill=clair)
+        else:
+            x, y = bout[k]
+            d.line((c, c, x, y), fill=bord, width=6)
+            d.line((c, c, x, y), fill=terre, width=4)
+            d.line((c, c, x, y), fill=clair, width=1)
+        images.append(im)
+    return images
+
+
+# Même ordre que Regles.ORDRE_SPECIALITES (scripts/regles.gd) : une ligne par spécialité.
+SPECIALITES = [
+    ('', 'Colon libre', (232, 228, 214)),
+    ('pionnier', 'Pionnier expert', (176, 90, 40)),
+    ('eclaireur', 'Éclaireur expert', (100, 120, 50)),
+    ('fermier', 'Fermier expert', (176, 140, 60)),
+    ('pecheur', 'Pêcheur expert', (60, 110, 150)),
+    ('bucheron', 'Bûcheron expert', (150, 50, 40)),
+    ('trappeur', 'Trappeur expert', (120, 100, 70)),
+    ('mineur', 'Mineur expert', (90, 90, 96)),
+    ('argentier', "Mineur d'argent", (170, 172, 186)),
+    ('sucrier', 'Planteur de canne', (110, 160, 80)),
+    ('tabaculteur', 'Planteur de tabac', (140, 110, 50)),
+    ('cotonnier', 'Planteur de coton', (214, 206, 150)),
+    ('charpentier', 'Maître charpentier', (160, 110, 50)),
+    ('forgeron', 'Maître forgeron', (70, 70, 76)),
+    ('armurier', 'Maître armurier', (80, 90, 120)),
+    ('distillateur', 'Maître distillateur', (130, 70, 40)),
+    ('tabagiste', 'Maître tabagiste', (110, 80, 50)),
+    ('tisserand', 'Maître tisserand', (190, 80, 100)),
+    ('pelletier', 'Maître pelletier', (130, 90, 60)),
+    ('homme_etat', "Homme d'État", (60, 50, 90)),
+    ('predicateur', 'Prédicateur', (40, 36, 36)),
+    ('serviteur', 'Serviteur sous contrat', (150, 140, 120)),
+    ('criminel', 'Petit criminel', (110, 100, 90)),
+    ('converti', 'Converti', (176, 120, 80)),
+    ('veteran', 'Soldat vétéran', (40, 78, 190)),
+]
+
+
+def cavalier(habit, arme=True, chapeau="shako"):
+    """Cavalier sur un cheval brun, habit de sa spécialité.
+    Dragon : shako et mousquet. Éclaireur : chapeau de sa spécialité, sans arme."""
+    im = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    robe, robe_o, criniere = (132, 84, 44), (92, 56, 28), (52, 32, 18)
+    # cheval vu de profil, tête à droite
+    d.rectangle((6, 16, 23, 22), fill=robe)                       # corps
+    d.line((6, 22, 23, 22), fill=robe_o)
+    d.polygon([(22, 17), (27, 10), (30, 11), (29, 14), (25, 19)], fill=robe)   # encolure et tête
+    d.point((28, 11), fill=(20, 12, 6))                            # œil
+    d.line((23, 12, 25, 10), fill=criniere); d.line((22, 14, 24, 12), fill=criniere)
+    d.line((5, 16, 3, 22), fill=criniere)                          # queue
+    for x in (7, 10, 19, 22):                                      # jambes et sabots
+        d.line((x, 23, x, 28), fill=robe_o)
+        d.point((x, 29), fill=(30, 20, 12))
+    # cavalier
+    h_clair, h_sombre = shade(habit, 1.25), shade(habit, 0.7)
+    d.rectangle((12, 9, 17, 16), fill=habit)
+    d.line((12, 9, 12, 15), fill=h_clair); d.line((17, 9, 17, 16), fill=h_sombre)
+    d.line((13, 16, 13, 20), fill=(220, 212, 190))                 # jambe (culotte) et botte
+    d.rectangle((12, 20, 14, 21), fill=(40, 28, 18))
+    d.rectangle((13, 4, 17, 8), fill=(232, 184, 140))              # tête
+    d.point((16, 6), fill=(40, 30, 20))
+    if chapeau == "shako":
+        d.rectangle((13, 0, 17, 4), fill=(30, 30, 40)); d.point((15, 1), fill=(230, 200, 90))
+    elif chapeau == "tricorne":
+        d.polygon([(11, 4), (19, 4), (18, 1), (12, 1)], fill=(36, 30, 26))
+    else:   # chapeau large
+        d.rectangle((11, 3, 19, 4), fill=(110, 76, 40)); d.rectangle((13, 1, 17, 3), fill=(130, 90, 48))
+    if arme:
+        d.line((19, 2, 18, 17), fill=(90, 56, 26)); d.line((19, 1, 19, 4), fill=(170, 170, 180))  # mousquet
+    else:
+        d.line((19, 11, 21, 13), fill=(232, 184, 140))   # bras tendu tenant les rênes
+    return outline(im)
+
+
+def personnages():
+    """personnages.png : une LIGNE par spécialité (couleur de l'habit),
+    une COLONNE par équipement :
+      0 = sans équipement · 1 = outils (pionnier) · 2 = 50 mousquets (soldat)
+      3 = 50 mousquets + 50 chevaux (dragon) · 4 = 50 chevaux (éclaireur)"""
+    images = []
+    for cle, _nom, couleur in SPECIALITES:
+        chapeau = "tricorne" if cle == "" else "large"
+        images.append(personnage(couleur, chapeau, "baluchon" if cle == "" else None))
+        images.append(personnage(couleur, chapeau, "pioche"))
+        images.append(personnage(couleur, "shako", "mousquet"))
+        images.append(cavalier(couleur))
+        images.append(cavalier(couleur, arme=False, chapeau=chapeau))
+    return images
+
+
 def unites():
+    # Chaque unité a sa couleur ET sa silhouette, pour se reconnaître au premier coup d'œil.
+    # L'apparence dépend de la SPÉCIALITÉ (la couleur de l'habit) et de l'ÉQUIPEMENT (l'objet) :
+    #   0 caravelle · 1 colon · 2 soldat · 3 pionnier expert avec outils
+    #   4 pionnier expert sans outils · 5 colon avec outils (pionnier ordinaire)
+    lin, marron = (196, 182, 140), (176, 90, 40)
     return [caravelle(),
-            personnage((120, 84, 52), "large", "baluchon"),     # colon
-            personnage((40, 70, 170), "shako", "mousquet"),     # soldat
-            personnage((150, 110, 60), "large", "pioche")]      # pionnier
+            personnage(lin, "tricorne", "baluchon"),
+            personnage((40, 70, 170), "shako", "mousquet"),
+            personnage(marron, "large", "pioche"),
+            personnage(marron, "large", None),
+            personnage(lin, "tricorne", "pioche")]
 
 
 def atlas(images, cols):
@@ -525,7 +672,10 @@ if __name__ == "__main__":
     atlas([forest(k, s) for k in kinds for s in range(4)], 4).save(f"{OUT}/forets.png")
     atlas([hills_tile(s) for s in range(4)] + [mountains_tile(s) for s in range(4)], 4).save(f"{OUT}/reliefs_sols.png")
     atlas([mountain(s) for s in range(4)] + [mountain(s + 9, False) for s in range(4)], 4).save(f"{OUT}/montagnes.png")
-    atlas(unites(), 4).save(f"{OUT}/unites.png")
+    atlas(unites(), 6).save(f"{OUT}/unites.png")
+    atlas(personnages(), 5).save(f"{OUT}/personnages.png")
+    atlas([labour(s) for s in range(2)], 2).save(f"{OUT}/labours.png")
+    atlas(routes(), 9).save(f"{OUT}/routes.png")
     petite, grande = colonie(False), colonie(True)
     # ligne 0 : murs (petite, grande) ; ligne 1 : toits à teinter (petite, grande)
     atlas([petite[0], grande[0], petite[1], grande[1]], 2).save(f"{OUT}/colonies.png")

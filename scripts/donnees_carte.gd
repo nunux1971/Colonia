@@ -21,6 +21,9 @@ var hauteur: int = 0
 var terrain: PackedStringArray = PackedStringArray()
 var foret: PackedByteArray = PackedByteArray()      # 1 = case boisée
 var relief: PackedByteArray = PackedByteArray()     # 0 = plat, 1 = collines, 2 = montagnes
+## Aménagements faits par les pionniers (1 = oui). Les colonies comptent comme des routes.
+var laboure: PackedByteArray = PackedByteArray()
+var route: PackedByteArray = PackedByteArray()
 var depart: Vector2i = Vector2i.ZERO                # case d'arrivée de la caravelle
 
 
@@ -46,6 +49,11 @@ static func charger(chemin: String) -> DonneesCarte:
 	for v in json["relief"]:
 		c.relief.append(int(v))
 	c.depart = Vector2i(int(json["depart"][0]), int(json["depart"][1]))
+	# Au début, rien n'est aménagé : deux tableaux remplis de zéros.
+	c.laboure.resize(c.largeur * c.hauteur)
+	c.route.resize(c.largeur * c.hauteur)
+	c.laboure.fill(0)
+	c.route.fill(0)
 	return c
 
 
@@ -68,6 +76,22 @@ func foret_en(x: int, y: int) -> bool:
 ## Défricher (par exemple quand on fonde une colonie dans une forêt).
 func retirer_foret(x: int, y: int) -> void:
 	foret[indice(x, y)] = 0
+
+
+func laboure_en(x: int, y: int) -> bool:
+	return laboure[indice(x, y)] == 1
+
+
+func labourer(x: int, y: int) -> void:
+	laboure[indice(x, y)] = 1
+
+
+func route_en(x: int, y: int) -> bool:
+	return dans_la_carte(x, y) and route[indice(x, y)] == 1
+
+
+func poser_route(x: int, y: int) -> void:
+	route[indice(x, y)] = 1
 
 
 func relief_en(x: int, y: int) -> int:

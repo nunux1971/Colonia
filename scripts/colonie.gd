@@ -34,6 +34,12 @@ var projet := "docks"
 var marteaux := 0
 var cloches := 0
 
+## Équipement d'une unité : déposé au stock quand elle entre, repris quand on l'équipe aux portes.
+const EQUIPEMENT_SOLDAT := 50       # mousquets : colon → soldat
+const EQUIPEMENT_DRAGON := 50       # chevaux : soldat → dragon, colon → éclaireur
+const OUTILS_PIONNIER_MAX := 100    # un pionnier complet porte 100 outils
+const OUTILS_PIONNIER_MIN := 20     # il en faut au moins 20 pour un travail
+
 ## Les 8 cases autour de la colonie, en décalages par rapport à son centre.
 const VOISINES := [
 	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
@@ -92,12 +98,21 @@ func accueillir(u: Unite, carte: DonneesCarte, brouillard: Brouillard, occupees:
 	var depot := ""
 	match u.type:
 		"soldat":
-			entrepot["Mousquets"] += 50
-			depot = "+50 mousquets à l'entrepôt"
+			entrepot["Mousquets"] += EQUIPEMENT_SOLDAT
+			depot = "+%d mousquets à l'entrepôt" % EQUIPEMENT_SOLDAT
+		"eclaireur":
+			entrepot["Chevaux"] += EQUIPEMENT_DRAGON
+			depot = "+%d chevaux à l'entrepôt" % EQUIPEMENT_DRAGON
+		"dragon":
+			entrepot["Mousquets"] += EQUIPEMENT_SOLDAT
+			entrepot["Chevaux"] += EQUIPEMENT_DRAGON
+			depot = "+%d mousquets et +%d chevaux à l'entrepôt" % [EQUIPEMENT_SOLDAT, EQUIPEMENT_DRAGON]
 		"pionnier":
-			entrepot["Outils"] += 100
-			depot = "+100 outils à l'entrepôt"
-	var h := Habitant.new("colon")
+			entrepot["Outils"] += u.outils
+			if u.outils > 0:
+				depot = "+%d outils à l'entrepôt" % u.outils
+	# Comme dans l'original : il redevient un simple colon, mais garde sa spécialité.
+	var h := Habitant.new(u.specialite)
 	habitants.append(h)
 	placement_automatique(h, carte, brouillard, occupees)
 	queue_redraw()
@@ -121,6 +136,57 @@ func placement_automatique(h: Habitant, carte: DonneesCarte, brouillard: Brouill
 		h.affecter_case(meilleure.x, meilleure.y, "Nourriture")
 	else:
 		h.affecter_batiment("charp")
+
+
+## Un habitant quitte la colonie : il sort comme simple colon (avec sa spécialité).
+## Pour en refaire un soldat ou un pionnier, on l'équipe aux portes (voir equiper).
+func faire_sortir(h: Habitant) -> Dictionary:
+	habitants.erase(h)
+	queue_redraw()
+	return {"type": "colon", "specialite": h.specialite,
+			"message": "Un colon sort de la colonie. Glissez-lui des mousquets ou des outils pour l'équiper."}
+
+
+## Équipe une unité qui attend aux portes avec des marchandises du stock :
+##   - 50 mousquets font d'un colon un soldat ;
+##   - 50 chevaux font d'un soldat un dragon, et d'un colon un éclaireur ;
+##   - 50 mousquets font aussi d'un éclaireur un dragon ;
+##   - des outils (20 au moins, 100 au plus) font d'un colon un pionnier,
+##     ou complètent les outils d'un pionnier.
+## Renvoie un message (réussite ou refus).
+func equiper(u: Unite, bien: String) -> String:
+	match bien:
+		"Mousquets":
+			# colon → soldat ; éclaireur → dragon
+			if not u.type in ["colon", "eclaireur"]:
+				return "Seul un colon ou un éclaireur peut recevoir des mousquets."
+			if entrepot["Mousquets"] < EQUIPEMENT_SOLDAT:
+				return "Il faut %d mousquets pour armer une unité." % EQUIPEMENT_SOLDAT
+			entrepot["Mousquets"] -= EQUIPEMENT_SOLDAT
+			u.changer_type("soldat" if u.type == "colon" else "dragon")
+			return "L'unité prend les armes : c'est maintenant un %s." % u.nom().to_lower()
+		"Chevaux":
+			# colon → éclaireur ; soldat → dragon
+			if not u.type in ["colon", "soldat"]:
+				return "Seul un colon ou un soldat peut recevoir des chevaux."
+			if entrepot["Chevaux"] < EQUIPEMENT_DRAGON:
+				return "Il faut %d chevaux pour monter une unité." % EQUIPEMENT_DRAGON
+			entrepot["Chevaux"] -= EQUIPEMENT_DRAGON
+			u.changer_type("eclaireur" if u.type == "colon" else "dragon")
+			return "L'unité monte à cheval : c'est maintenant un %s." % u.nom().to_lower()
+		"Outils":
+			if not u.type in ["colon", "pionnier"]:
+				return "Seul un colon ou un pionnier peut prendre des outils."
+			var pris := mini(OUTILS_PIONNIER_MAX - u.outils, entrepot["Outils"])
+			if u.type == "colon" and pris < OUTILS_PIONNIER_MIN:
+				return "Il faut au moins %d outils pour faire un pionnier." % OUTILS_PIONNIER_MIN
+			if pris <= 0:
+				return "Ce pionnier a déjà tous ses outils."
+			entrepot["Outils"] -= pris
+			u.outils += pris
+			u.changer_type("pionnier")
+			return "Le pionnier prend %d outils (il en a maintenant %d)." % [pris, u.outils]
+	return "On ne peut pas équiper une unité avec : %s." % bien.to_lower()
 
 
 # ------------------------------------------------------------------ cases autour

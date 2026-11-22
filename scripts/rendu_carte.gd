@@ -5,7 +5,8 @@
 ##   2. aux frontières, le sol voisin « déborde » sur la case avec un bord tramé
 ##      (des pixels en damier) : ce sont les FRANGES, elles évitent l'effet de quadrillage ;
 ##   3. le long des côtes, on ajoute plage, écume et hauts-fonds ;
-##   4. enfin on pose les sommets des montagnes par-dessus.
+##   4. les aménagements des pionniers (labours, routes) ;
+##   5. enfin on pose les sommets des montagnes par-dessus.
 ##
 ## Tout est fait UNE FOIS au chargement, dans une Image (des pixels en mémoire),
 ## puis transformé en texture affichée par un simple Sprite2D. À l'écran ensuite,
@@ -62,6 +63,8 @@ var _sommets: Array[Image] = []      # ligne 0 : sommets enneigés, ligne 1 : so
 var _masques: Array[Image] = []      # 3 variantes × 8 directions
 var _cotes_eau: Array[Image] = []    # posées sur une case d'eau qui touche la terre
 var _cotes_terre: Array[Image] = []  # posées sur une case de terre qui touche l'eau
+var _labours: Array[Image] = []      # sillons (2 variantes)
+var _routes: Array[Image] = []       # 8 tronçons (même ordre que DECALAGES) + le carrefour central
 var _priorite := {}                  # nom du sol → rang dans ORDRE_PRIORITE
 
 
@@ -74,6 +77,8 @@ func _init() -> void:
 	_masques = _decouper("masques_franges.png", 8)
 	_cotes_eau = _decouper("cotes_eau.png", 8)
 	_cotes_terre = _decouper("cotes_terre.png", 8)
+	_labours = _decouper("labours.png", 2)
+	_routes = _decouper("routes.png", 9)
 	for i in ORDRE_PRIORITE.size():
 		_priorite[ORDRE_PRIORITE[i]] = i
 
@@ -196,3 +201,16 @@ func _dessiner_case(image: Image, carte: DonneesCarte, x: int, y: int) -> void:
 		var cote: Image = _cotes_eau[variante_cote * 8 + i] if eau else _cotes_terre[variante_cote * 8 + i]
 		# blend_rect : copie en respectant la transparence de l'image source.
 		image.blend_rect(cote, RECT, pos)
+
+	# 4. Les aménagements des pionniers : labours, puis routes.
+	if eau:
+		return
+	if carte.laboure_en(x, y) and sol == carte.terrain_en(x, y):   # pas sur forêt, colline, montagne
+		image.blend_rect(_labours[h32([x, y, 11]) % 2], RECT, pos)
+	if carte.route_en(x, y):
+		# Un tronçon vers chaque voisin qui a lui aussi une route, puis le carrefour.
+		for i in 8:
+			var d: Vector2i = DECALAGES[i]
+			if carte.route_en(x + d.x, y + d.y):
+				image.blend_rect(_routes[i], RECT, pos)
+		image.blend_rect(_routes[8], RECT, pos)

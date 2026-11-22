@@ -1,11 +1,16 @@
 ## Un HABITANT d'une colonie et son poste de travail.
 ##
+## Comme dans l'original : un soldat ou un pionnier qui s'installe REDEVIENT UN COLON ;
+## son équipement (mousquets, outils) va au stock de la colonie. Ce qu'il garde, c'est
+## sa SPÉCIALITÉ (fermier expert, maître forgeron… : à venir), dans « specialite ».
+##
 ## Le poste est soit une case autour de la colonie (dx, dy = décalage par rapport au
 ## centre, et le bien produit), soit un bâtiment (sa clé dans Regles.BATIMENTS).
 class_name Habitant
 extends RefCounted
 
-var type := "colon"
+var type := "colon"       # dans une colonie, tout le monde est colon
+var specialite := ""      # expertise conservée (pour plus tard)
 ## Où il travaille : "" (sans emploi), "case" ou "batiment".
 var poste := ""
 var dx := 0
@@ -14,12 +19,12 @@ var bien := ""          # bien produit sur la case
 var batiment := ""      # clé du bâtiment
 
 
-func _init(type_unite := "colon") -> void:
-	type = type_unite
+func _init(specialite_ := "") -> void:
+	specialite = specialite_
 
 
 func nom() -> String:
-	return "Colon libre"
+	return Unite.nom_de(type, specialite)
 
 
 func travaille_sur_case(x: int, y: int) -> bool:

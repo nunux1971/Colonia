@@ -1,7 +1,7 @@
 ## Une UNITÉ sur la carte : caravelle, colon, soldat, pionnier…
 ##
-## C'est un Node2D qui se dessine lui-même dans _draw() : le sprite tiré de la planche
-## unites.png, puis le petit fanion aux couleurs de la nation (comme dans l'original).
+## C'est un Node2D qui se dessine lui-même dans _draw() : son sprite (voir sprite()),
+## puis le petit fanion aux couleurs de la nation (comme dans l'original).
 ## L'unité active CLIGNOTE, autre clin d'œil aux jeux de l'époque.
 class_name Unite
 extends Node2D
@@ -9,54 +9,139 @@ extends Node2D
 const TAILLE := 32
 
 ## Caractéristiques de chaque type d'unité (reprises de la version Python).
-## « image » = position du sprite dans unites.png (de gauche à droite).
+## « mouvements » : nombre de cases par tour sur terrain dégagé.
 const TYPES := {
-	"caravelle": {"nom": "Caravelle", "mouvements": 4, "domaine": "mer", "vue": 1, "image": 0, "capacite": 2},
-	"colon": {"nom": "Colon libre", "mouvements": 1, "domaine": "terre", "vue": 1, "image": 1},
-	"soldat": {"nom": "Soldat", "mouvements": 1, "domaine": "terre", "vue": 1, "image": 2},
-	"pionnier": {"nom": "Pionnier", "mouvements": 1, "domaine": "terre", "vue": 1, "image": 3},
+	"caravelle": {"nom": "Caravelle", "mouvements": 4, "domaine": "mer", "vue": 1, "capacite": 2},
+	"colon": {"nom": "Colon libre", "mouvements": 1, "domaine": "terre", "vue": 1},
+	"soldat": {"nom": "Soldat", "mouvements": 1, "domaine": "terre", "vue": 1},
+	"pionnier": {"nom": "Pionnier", "mouvements": 1, "domaine": "terre", "vue": 1},
+	"dragon": {"nom": "Dragon", "mouvements": 4, "domaine": "terre", "vue": 1},
+	"eclaireur": {"nom": "Éclaireur", "mouvements": 4, "domaine": "terre", "vue": 2},
 }
 
-## Planche des sprites, partagée par toutes les unités (« static » : une seule copie en mémoire).
-static var _planche: Texture2D
+## L'ÉQUIPEMENT fait le rôle :
+##   colon + 50 mousquets = soldat ;  soldat + 50 chevaux = dragon ;
+##   colon + 50 chevaux = éclaireur ;  éclaireur + 50 mousquets = dragon ;
+##   colon + outils = pionnier.
+## Une défaite fait descendre d'un cran (voir retrograder).
+## Colonne de chaque rôle dans personnages.png.
+const COLONNE_ROLE := {"colon": 0, "pionnier": 1, "soldat": 2, "dragon": 3, "eclaireur": 4}
 
-var type: String
-var case: Vector2i                 # position sur la carte, en cases
-var couleur_nation: Color
-var mouvements_restants: int
+## Les points de mouvement sont comptés en TIERS : une case dégagée coûte 3, une case
+## sur une route 1 seulement, une forêt 6, une montagne 9 (voir jeu.gd, cout_deplacement).
+const MP := 3
 
-## TRANSPORT : un navire a une « cargaison » (les unités à son bord) ;
-## une unité embarquée connaît son « transporteur ». Les deux liens vont ensemble.
-var cargaison: Array[Unite] = []
-var transporteur: Unite = null
+## Outils consommés par chaque travail de pionnier.
+const OUTILS_PAR_TRAVAIL := 20
 
-## Une « propriété avec setter » : à chaque changement, on redessine l'unité.
-var selectionnee := false:
-	set(valeur):
-		selectionnee = valeur
-		queue_redraw()
 
-var _visible_clignotement := true
-var _tween: Tween
+## Le dessin d'une unité. Pour les colons, pionniers… on va le chercher dans
+## personnages.png : la LIGNE dépend de la spécialité (couleur de l'habit), la COLONNE
+## du rôle, donc de l'équipement (voir COLONNE_ROLE). Les navires sont dans unites.png.
+## Le résultat est un AtlasTexture : un « morceau » d'une grande image. On le garde
+## en cache pour ne pas le recréer à chaque image affichée.
+static var _cache_sprites := {}
+static var _planche_unites: Texture2D
+static var _planche_personnages: Texture2D
+
+
+static func sprite(type_unite: String, specialite_unite: String) -> AtlasTexture:
+	var cle := type_unite + "|" + specialite_unite
+	if _cache_sprites.has(cle):
+		return _cache_sprites[cle]
+	if _planche_unites == null:
+		_planche_unites = load("res://assets/tuiles/unites.png")
+		_planche_personnages = load("res://assets/tuiles/personnages.png")
+	var morceau := AtlasTexture.new()
+	match type_unite:
+		"caravelle":
+			morceau.atlas = _planche_unites
+			morceau.region = Rect2(0, 0, TAILLE, TAILLE)
+		_:
+			var ligne := maxi(0, Regles.ORDRE_SPECIALITES.find(specialite_unite))
+			var colonne: int = COLONNE_ROLE.get(type_unite, 0)
+			morceau.atlas = _planche_personnages
+			morceau.region = Rect2(colonne * TAILLE, ligne * TAILLE, TAILLE, TAILLE)
+	_cache_sprites[cle] = morceau
+	return morceau
+
+
+## Nom affiché, selon le rôle (type) et la spécialité.
+static func nom_de(type_unite: String, specialite_unite: String) -> String:
+	var base: String = TYPES[type_unite]["nom"]
+	if specialite_unite == "" or not Regles.SPECIALITES.has(specialite_unite):
+		return base
+	var expert: String = Regles.SPECIALITES[specialite_unite]["nom"]
+	match specialite_unite:
+		"veteran":
+			match type_unite:
+				"soldat":
+					return "Soldat vétéran"
+				"dragon":
+					return "Dragon vétéran"
+				"colon":
+					return "Vétéran sans armes"
+		"pionnier":
+			match type_unite:
+				"pionnier":
+					return "Pionnier expert"
+				"colon":
+					return "Pionnier expert, sans outils"
+		"eclaireur":
+			match type_unite:
+				"eclaireur":
+					return "Éclaireur expert"
+				"colon":
+					return "Éclaireur expert, sans cheval"
+	match type_unite:
+		"colon":
+			return expert
+		"pionnier":
+			return "%s, avec outils" % expert
+	return "%s (%s)" % [base, expert.to_lower()]
 
 
 ## _init reçoit les arguments de Unite.new(type, case, couleur).
-func _init(type_unite: String, case_depart: Vector2i, couleur: Color) -> void:
+func _init(type_unite: String, case_depart: Vector2i, couleur: Color, specialite_unite := "") -> void:
 	type = type_unite
+	specialite = specialite_unite
 	case = case_depart
 	couleur_nation = couleur
 	mouvements_restants = mouvements_max()
+	if type == "pionnier":
+		outils = 100
 	position = Vector2(case * TAILLE)
-	if _planche == null:
-		_planche = load("res://assets/tuiles/unites.png")
 
 
 func nom() -> String:
-	return TYPES[type]["nom"]
+	return nom_de(type, specialite)
 
 
 func mouvements_max() -> int:
-	return TYPES[type]["mouvements"]
+	return TYPES[type]["mouvements"] * MP
+
+
+## Les mouvements restants en texte : « 1 », « 2/3 », « 1 1/3 »…
+func texte_mouvements() -> String:
+	var entiers := mouvements_restants / MP
+	var tiers := mouvements_restants % MP
+	if tiers == 0:
+		return str(entiers)
+	if entiers == 0:
+		return "%d/3" % tiers
+	return "%d %d/3" % [entiers, tiers]
+
+
+func est_expert_pionnier() -> bool:
+	return specialite == "pionnier"
+
+
+func est_expert_eclaireur() -> bool:
+	return specialite == "eclaireur"
+
+
+func est_militaire() -> bool:
+	return type in ["soldat", "dragon"]
 
 
 func portee_vue() -> int:
@@ -124,8 +209,8 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if not _visible_clignotement:
 		return
-	var source := Rect2(TYPES[type]["image"] * TAILLE, 0, TAILLE, TAILLE)
-	draw_texture_rect_region(_planche, Rect2(0, 0, TAILLE, TAILLE), source)
+	var dessin := sprite(type, specialite)
+	draw_texture_rect_region(dessin.atlas, Rect2(0, 0, TAILLE, TAILLE), dessin.region)
 
 	# Fanion : un petit rectangle de la couleur de la nation, cerclé de noir.
 	# Il s'assombrit quand l'unité n'a plus de mouvements, comme dans l'original.
@@ -134,6 +219,9 @@ func _draw() -> void:
 	draw_rect(fanion.grow(1), Color(0.06, 0.05, 0.04))
 	draw_rect(fanion, couleur)
 	draw_rect(Rect2(1, 1, 7, 1), couleur.lightened(0.35))   # reflet sur le haut
+	# Pendant un travail, un « T » blanc sur le fanion (comme dans l'original).
+	if travail != "":
+		draw_string(ThemeDB.fallback_font, Vector2(1.5, 9), "T", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
 
 	# Navire : un petit carré blanc par passager à bord, en haut à droite.
 	for i in cargaison.size():
@@ -143,9 +231,11 @@ func _draw() -> void:
 
 
 ## Fait glisser l'unité vers une case voisine (petite animation de 0,12 s).
-func deplacer_vers(nouvelle_case: Vector2i) -> void:
+## « cout » : points de mouvement dépensés, en tiers. Comme dans l'original, une unité
+## qui a encore des points peut toujours avancer, même si le terrain coûte plus cher.
+func deplacer_vers(nouvelle_case: Vector2i, cout := MP) -> void:
 	case = nouvelle_case
-	mouvements_restants -= 1
+	mouvements_restants = maxi(0, mouvements_restants - cout)
 	if _tween:
 		_tween.kill()
 	# Un Tween fait varier une propriété au fil du temps : ici la position.
@@ -155,6 +245,32 @@ func deplacer_vers(nouvelle_case: Vector2i) -> void:
 	for passager in cargaison:
 		passager.case = case
 		passager.position = Vector2(case * TAILLE)
+	queue_redraw()
+
+
+## Après une DÉFAITE, l'unité descend d'un cran : dragon → soldat → colon.
+## Comme dans l'original, un vétéran qui recule perd sa spécialité… sauf s'il est
+## capturé par des Européens (il change alors de camp en la gardant).
+## Renvoie un message. (Sera utilisé quand les combats arriveront.)
+func retrograder(capture_par_europeens := false) -> String:
+	var avant := nom()
+	match type:
+		"dragon":
+			changer_type("soldat")      # il perd ses 50 chevaux
+		"soldat":
+			changer_type("colon")       # il perd ses 50 mousquets
+		"eclaireur":
+			changer_type("colon")       # il perd ses 50 chevaux
+	if specialite == "veteran" and not capture_par_europeens:
+		specialite = ""
+		queue_redraw()
+	return "%s est vaincu : c'est maintenant un %s." % [avant, nom().to_lower()]
+
+
+## Change de rôle (un colon qu'on arme devient soldat, etc.).
+func changer_type(nouveau_type: String) -> void:
+	type = nouveau_type
+	mouvements_restants = mini(mouvements_restants, mouvements_max())
 	queue_redraw()
 
 

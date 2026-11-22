@@ -15,6 +15,8 @@ const MARCHANDISES := [
 ## Ce que produisent les bâtiments mais qu'on ne stocke pas comme une marchandise.
 ## (Ils sont aussi dans la planche d'icônes, après les marchandises.)
 const PRODUITS_SPECIAUX := ["Marteaux", "Cloches", "Croix"]
+## Les cultures, qui profitent du labour.
+const CULTURES := ["Sucre", "Tabac", "Coton"]
 
 const NOURRITURE_PAR_COLON := 2
 const NOURRITURE_CROISSANCE := 200   # nourriture accumulée pour qu'un colon naisse
@@ -73,6 +75,49 @@ const PROJETS := {
 }
 const ORDRE_PROJETS := ["docks", "entrepot", "armurerie", "palissade", "imprimerie"]
 
+## Règles militaires à venir (notées ici pour ne pas les oublier) :
+##   - une défaite fait reculer d'un cran : dragon → soldat → colon (Unite.retrograder) ;
+##     le vétéran perd alors sa spécialité, sauf s'il est capturé par des Européens ;
+##   - après la déclaration d'indépendance, les vétérans FORTIFIÉS dans une colonie
+##     sont promus au niveau supérieur (armée continentale).
+
+## Travaux des pionniers : durée en tours (un pionnier expert va deux fois plus vite).
+const DUREE_TRAVAUX := {"defricher": 6, "labourer": 4, "route": 3}
+
+
+## Les SPÉCIALITÉS (experts). La couleur de l'habit vient de la spécialité, l'objet tenu
+## vient de l'équipement (outils…). Un fermier expert à qui l'on donne des outils reste
+## fermier expert : il porte simplement une pioche. L'ordre de ce tableau est celui des
+## lignes de personnages.png : garder outils/generer_tuiles.py dans le même ordre.
+## La clé "" est le colon libre, sans spécialité (habit blanc).
+const SPECIALITES := {
+	"": {"nom": "Colon libre", "couleur": Color(0.910, 0.894, 0.839)},
+	"pionnier": {"nom": "Pionnier expert", "couleur": Color(0.690, 0.353, 0.157)},
+	"eclaireur": {"nom": "Éclaireur expert", "couleur": Color(0.392, 0.471, 0.196)},
+	"fermier": {"nom": "Fermier expert", "couleur": Color(0.690, 0.549, 0.235)},
+	"pecheur": {"nom": "Pêcheur expert", "couleur": Color(0.235, 0.431, 0.588)},
+	"bucheron": {"nom": "Bûcheron expert", "couleur": Color(0.588, 0.196, 0.157)},
+	"trappeur": {"nom": "Trappeur expert", "couleur": Color(0.471, 0.392, 0.275)},
+	"mineur": {"nom": "Mineur expert", "couleur": Color(0.353, 0.353, 0.376)},
+	"argentier": {"nom": "Mineur d'argent", "couleur": Color(0.667, 0.675, 0.729)},
+	"sucrier": {"nom": "Planteur de canne", "couleur": Color(0.431, 0.627, 0.314)},
+	"tabaculteur": {"nom": "Planteur de tabac", "couleur": Color(0.549, 0.431, 0.196)},
+	"cotonnier": {"nom": "Planteur de coton", "couleur": Color(0.839, 0.808, 0.588)},
+	"charpentier": {"nom": "Maître charpentier", "couleur": Color(0.627, 0.431, 0.196)},
+	"forgeron": {"nom": "Maître forgeron", "couleur": Color(0.275, 0.275, 0.298)},
+	"armurier": {"nom": "Maître armurier", "couleur": Color(0.314, 0.353, 0.471)},
+	"distillateur": {"nom": "Maître distillateur", "couleur": Color(0.510, 0.275, 0.157)},
+	"tabagiste": {"nom": "Maître tabagiste", "couleur": Color(0.431, 0.314, 0.196)},
+	"tisserand": {"nom": "Maître tisserand", "couleur": Color(0.745, 0.314, 0.392)},
+	"pelletier": {"nom": "Maître pelletier", "couleur": Color(0.510, 0.353, 0.235)},
+	"homme_etat": {"nom": "Homme d'État", "couleur": Color(0.235, 0.196, 0.353)},
+	"predicateur": {"nom": "Prédicateur", "couleur": Color(0.157, 0.141, 0.141)},
+	"serviteur": {"nom": "Serviteur sous contrat", "couleur": Color(0.588, 0.549, 0.471)},
+	"criminel": {"nom": "Petit criminel", "couleur": Color(0.431, 0.392, 0.353)},
+	"converti": {"nom": "Converti", "couleur": Color(0.690, 0.471, 0.314)},
+	"veteran": {"nom": "Soldat vétéran", "couleur": Color(0.157, 0.306, 0.745)},
+}
+const ORDRE_SPECIALITES := ["", "pionnier", "eclaireur", "fermier", "pecheur", "bucheron", "trappeur", "mineur", "argentier", "sucrier", "tabaculteur", "cotonnier", "charpentier", "forgeron", "armurier", "distillateur", "tabagiste", "tisserand", "pelletier", "homme_etat", "predicateur", "serviteur", "criminel", "converti", "veteran"]
 
 ## Ce qu'un colon peut produire sur une case : { bien: quantité }.
 ## (Traduction directe de tile_yields() de la version Python ; les labours viendront plus tard.)
@@ -112,6 +157,13 @@ static func rendement_case(carte: DonneesCarte, x: int, y: int) -> Dictionary:
 		res["Nourriture"] = info["nourriture"]
 		if info["quantite"] > 0:
 			res[info["bien"]] = info["quantite"]
+	# Une terre labourée (et non boisée) donne +1 nourriture et +1 de culture.
+	if carte.laboure_en(x, y) and not foret:
+		if res.has("Nourriture"):
+			res["Nourriture"] += 1
+		for culture in CULTURES:
+			if res.has(culture):
+				res[culture] += 1
 	# On retire les productions nulles.
 	var propre := {}
 	for bien in res:
