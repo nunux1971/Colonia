@@ -1,0 +1,37 @@
+; Fichier de configuration du projet Godot.
+; On peut le modifier à la main, mais le plus simple est de passer par
+; Projet > Paramètres du projet dans l'éditeur (Godot réécrit alors ce fichier).
+
+config_version=5
+
+[application]
+
+config/name="Nouveau Monde"
+config/description="Jeu de colonisation au tour par tour, hommage aux jeux de stratégie des années 90."
+run/main_scene="res://scenes/jeu.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+config/icon="res://icon.svg"
+
+[display]
+
+; Taille de la fenêtre au lancement (elle reste redimensionnable).
+window/size/viewport_width=1600
+window/size/viewport_height=1000
+; Pas d'étirement : 1 pixel du jeu = 1 pixel de l'écran. C'est la caméra qui zoome,
+; par facteurs entiers (×1 à ×4), pour garder des pixels parfaitement nets.
+window/stretch/mode="disabled"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+
+rendering_device/driver.windows="d3d12"
+; Filtre « au plus proche » : aucune image n'est lissée quand on l'agrandit (indispensable en pixel art).
+textures/canvas_textures/default_texture_filter=0
+; Aligne les objets 2D sur la grille des pixels : pas de demi-pixels flous.
+2d/snap/snap_2d_transforms_to_pixel=true
+2d/snap/snap_2d_vertices_to_pixel=true
+; Couleur du fond (les zones hors de la carte).
+environment/defaults/default_clear_color=Color(0.03, 0.04, 0.06, 1)

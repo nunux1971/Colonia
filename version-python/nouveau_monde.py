@@ -44,12 +44,30 @@ except ImportError:
 # ---------------------------------------------------------------------------
 VERSION = "Version complète"
 SAVE_VERSION = 8
-SCREEN_W, SCREEN_H = 1280, 800
+PAGE_W, PAGE_H = 1280, 800  # taille des écrans fixes (titre, colonie, Europe), centrés dans la fenêtre
+SCREEN_W, SCREEN_H = PAGE_W, PAGE_H   # taille logique de la fenêtre (mise à jour au lancement / redimensionnement)
 TOP_H = 30
 PANEL_W = 270
 VIEW_X, VIEW_Y = 0, TOP_H
 VIEW_W, VIEW_H = SCREEN_W - PANEL_W, SCREEN_H - TOP_H
-T = 48                      # taille d'une case en pixels (rendu de la carte)
+MOUSE_OFF = (0, 0)          # décalage de l'écran fixe en cours (pour les coordonnées de la souris)
+UI_SCALE = 1                # agrandissement entier de toute l'interface (1 ou 2, voir « echelle » dans la config)
+
+
+def set_screen_size(w, h):
+    """Change la taille logique de l'écran ; la carte occupe tout l'espace disponible."""
+    global SCREEN_W, SCREEN_H, VIEW_W, VIEW_H
+    SCREEN_W, SCREEN_H = w, h
+    VIEW_W, VIEW_H = SCREEN_W - PANEL_W, SCREEN_H - TOP_H
+
+
+def mouse_pos():
+    """Position de la souris en coordonnées logiques (tient compte de l'échelle et de l'écran fixe centré)."""
+    x, y = pygame.mouse.get_pos()
+    return x // UI_SCALE - MOUSE_OFF[0], y // UI_SCALE - MOUSE_OFF[1]
+
+
+T = 48                     # taille d'une case en pixels (rendu de la carte)
 ZOOMS = (0.5, 0.75, 1.0, 1.34)
 MAP_W, MAP_H = 80, 60
 FPS = 30
@@ -2355,7 +2373,8 @@ def write_config(cfg):
 def set_style(style):
     global STYLE, T, ZOOMS
     STYLE = "pixel" if style == "pixel" else "illustre"
-    T = 16 if STYLE == "pixel" else 48
+    # pixel art : cases de 32 pixels (deux fois plus de détails qu'avant), zooms entiers pour des pixels nets
+    T = 32 if STYLE == "pixel" else 48
     ZOOMS = (1, 2, 3, 4) if STYLE == "pixel" else (0.5, 0.75, 1.0, 1.34)
 
 
@@ -2608,11 +2627,11 @@ class Game:
     def __init__(self, seed=None, headless=False, menu=False, nation="france", map_kind="aleatoire", level=0):
         pygame.init()
         pygame.display.set_caption("Nouveau Monde — " + VERSION)
-        flags = pygame.SCALED | pygame.RESIZABLE
-        try:
-            self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H), flags)
-        except pygame.error:
-            self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
+        # Rendu à la résolution réelle de la fenêtre (plus d'étirement flou) :
+        # la carte s'agrandit avec la fenêtre, les écrans fixes (colonie, Europe…) sont centrés.
+        self.fullscreen = False
+        self.page = pygame.Surface((PAGE_W, PAGE_H))
+        self.open_window(self.initial_window_size())
         self.clock = pygame.time.Clock()
         self.fonts = {
             "title": pygame.font.SysFont("dejavuserif,liberationserif,notoserif,serif", 22, bold=True),
@@ -2629,7 +2648,7 @@ class Game:
         self._tcache = {}
         self.ticks = 0
         set_style(read_config().get("style", "illustre"))
-        self.zoom_i = 2
+        self.zoom_i = 1 if STYLE == "pixel" else 2
         self.zoom = ZOOMS[self.zoom_i]
         self._card_cache = {}
         self.cam_x = self.cam_y = 0
@@ -2738,6 +2757,113 @@ class Game:
         _, k, o = min(hits, key=lambda h: h[0])
         return k, o
 
+    # ------------------------------------------------- fenêtre et résolution
+    def initial_window_size(self):
+        """Taille de fenêtre au lancement : « fenetre=LxH » dans la config, sinon ~90 % du bureau."""
+        cfg = read_config().get("fenetre", "")
+        try:
+            w, h = (int(v) for v in cfg.lower().split("x"))
+            return max(640, w), max(400, h)
+        except ValueError:
+            pass
+        try:
+            dw, dh = pygame.display.get_desktop_sizes()[0]
+        except (AttributeError, IndexError, pygame.error):
+            dw, dh = 1600, 1000
+        return max(PAGE_W, int(dw * 0.92)), max(PAGE_H, int(dh * 0.88))
+
+    def open_window(self, size):
+        if self.fullscreen:
+            self.display = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+        else:
+            try:
+                self.display = pygame.display.set_mode(size, pygame.RESIZABLE)
+            except pygame.error:
+                self.display = pygame.display.set_mode(size)
+        self.on_resize()
+
+    def toggle_fullscreen(self):
+        if not self.fullscreen:
+            self.window_size = self.display.get_size()
+        self.fullscreen = not self.fullscreen
+        self.open_window(getattr(self, "window_size", self.initial_window_size()))
+
+    def on_resize(self):
+        """Recalcule la taille logique de l'écran après un changement de taille de fenêtre."""
+        global UI_SCALE
+        w, h = self.display.get_size()
+        opt = read_config().get("echelle", "auto")
+        if opt in ("1", "2", "3"):
+            k = int(opt)
+        else:
+            k = 2 if (w // 2 >= PAGE_W and h // 2 >= PAGE_H) else 1
+        while k > 1 and (w // k < PAGE_W or h // k < PAGE_H):
+            k -= 1
+        if w < PAGE_W or h < PAGE_H:
+            # fenêtre plus petite que les écrans fixes : on réduit l'ensemble (rare)
+            k = min(w / PAGE_W, h / PAGE_H)
+            lw, lh = PAGE_W, PAGE_H
+        else:
+            lw, lh = w // k, h // k
+        UI_SCALE = k
+        set_screen_size(lw, lh)
+        if k == 1 and (lw, lh) == (w, h):
+            self.screen = self.display
+        else:
+            self.screen = pygame.Surface((lw, lh))
+        self._view_size = None
+        if hasattr(self, "grain"):
+            self.make_ui_backgrounds()
+        if hasattr(self, "map_surf"):
+            self.clamp_cam()
+
+    def present(self):
+        """Affiche l'image logique dans la fenêtre (agrandissement entier, pixels nets)."""
+        if self.screen is not self.display:
+            w, h = self.display.get_size()
+            lw, lh = self.screen.get_size()
+            if isinstance(UI_SCALE, int):
+                if UI_SCALE == 1:
+                    self.display.fill((0, 0, 0))
+                    self.display.blit(self.screen, (0, 0))
+                else:
+                    self.display.fill((0, 0, 0))
+                    self.display.blit(pygame.transform.scale(self.screen, (lw * UI_SCALE, lh * UI_SCALE)), (0, 0))
+            else:
+                self.display.fill((0, 0, 0))
+                self.display.blit(pygame.transform.smoothscale(
+                    self.screen, (int(lw * UI_SCALE), int(lh * UI_SCALE))), (0, 0))
+        pygame.display.flip()
+
+    def page_offset(self):
+        return (SCREEN_W - PAGE_W) // 2, (SCREEN_H - PAGE_H) // 2
+
+    def draw_page(self, fn):
+        """Dessine un écran fixe (1280 × 800) et le centre dans la fenêtre."""
+        global MOUSE_OFF
+        real, sw, sh = self.screen, SCREEN_W, SCREEN_H
+        ox, oy = self.page_offset()
+        MOUSE_OFF = (ox, oy)
+        set_screen_size(PAGE_W, PAGE_H)
+        self.screen = self.page
+        try:
+            fn()
+        finally:
+            set_screen_size(sw, sh)
+            self.screen = real
+        if (ox, oy) != (0, 0):
+            self.screen.fill((14, 9, 5))
+            pygame.draw.rect(self.screen, (120, 90, 48), (ox - 3, oy - 3, PAGE_W + 6, PAGE_H + 6), 2)
+        self.screen.blit(self.page, (ox, oy))
+
+    @staticmethod
+    def page_event(ev):
+        """Ramène la position d'un événement souris dans les coordonnées de l'écran fixe."""
+        if hasattr(ev, "pos") and MOUSE_OFF != (0, 0):
+            return pygame.event.Event(ev.type, dict(ev.dict, pos=(ev.pos[0] - MOUSE_OFF[0],
+                                                                  ev.pos[1] - MOUSE_OFF[1])))
+        return ev
+
     def draw_toast(self):
         t = getattr(self, "toast", None)
         if not t or pygame.time.get_ticks() > t[2]:
@@ -2754,8 +2880,8 @@ class Game:
     def make_static_art(self):
         rng = random.Random(1234)
         px = STYLE == "pixel"
-        self.grain = make_grain(64 if px else 128, rng)
-        self.waves = make_waves(64 if px else 192, rng)
+        self.grain = make_grain(128, rng)
+        self.waves = make_waves(128 if px else 192, rng)
         tf = 0.62 if px else 0.5
         self.tree_art = {st: [art_tree(st, int(T * (tf if st != "scrub" else tf * 0.84)), rng) for _ in range(5)]
                          for st in TREE_PAL}
@@ -2778,10 +2904,16 @@ class Game:
         else:
             self.icons = {g: art_icon(g, 18) for g in GOODS + ["Marteaux", "Cloches", "Croix", "Savoir"]}
             self.icons2 = {g: art_icon(g, 34) for g in self.icons}
-        # fonds de l'interface
+        self.wood_full = self.make_panel_bg(PAGE_W, PAGE_H, wide=True)
+        self.make_ui_backgrounds()
+        # anciennes ressources encore utilisées par quelques écrans
+        self.unit_sprites = {k: sprite_from(rows) for k, rows in UNIT_SPRITE_ROWS.items()}
+
+    def make_ui_backgrounds(self):
+        """Fonds du panneau latéral et de la barre du haut (dépendent de la taille de la fenêtre)."""
+        px = STYLE == "pixel"
         self.panel_bg = self.make_panel_bg(PANEL_W, SCREEN_H)
         self.wood = self.panel_bg
-        self.wood_full = self.make_panel_bg(SCREEN_W, SCREEN_H, wide=True)
         self.topbar = pygame.Surface((SCREEN_W, TOP_H))
         if px:
             self.topbar.blit(self.make_panel_bg(SCREEN_W, TOP_H, wide=True), (0, 0))
@@ -2792,8 +2924,6 @@ class Game:
                 pygame.draw.line(self.topbar, mix((44, 48, 60), (24, 26, 34), y / TOP_H), (0, y), (SCREEN_W, y))
             pygame.draw.line(self.topbar, (200, 162, 84), (0, TOP_H - 2), (SCREEN_W, TOP_H - 2))
             pygame.draw.line(self.topbar, (110, 86, 44), (0, TOP_H - 1), (SCREEN_W, TOP_H - 1))
-        # anciennes ressources encore utilisées par quelques écrans
-        self.unit_sprites = {k: sprite_from(rows) for k, rows in UNIT_SPRITE_ROWS.items()}
 
     def make_panel_bg(self, w, h, wide=False):
         if STYLE == "pixel":
@@ -3014,6 +3144,8 @@ class Game:
             for x in range(ax0, ax1 + 1):
                 if self.is_land(x, y):
                     self.draw_tile_objects(surf, x, y, (x - ax0) * T, (y - ay0) * T)
+        if STYLE == "pixel":
+            surf = quantize(surf)       # palette commune, une seule fois (plus à chaque image)
         inner = pygame.Rect((tx0 - ax0) * T, (ty0 - ay0) * T, (tx1 - tx0 + 1) * T, (ty1 - ty0 + 1) * T)
         self.map_surf.blit(surf, (tx0 * T, ty0 * T), inner)
 
@@ -3114,7 +3246,7 @@ class Game:
             coat = SKILLS[skill]["coat"] if skill and skill in SKILLS and kind in ("colon", "pionnier") else None
             n = NATIONS_ALL[owner] if owner else dict(col=NATION_COL, dark=NATION_DARK)
             f = 1.25 if UNIT_TYPES.get(kind, {}).get("domain") == "sea" else 1.15
-            if STYLE == "pixel" and scale > 1:
+            if STYLE == "pixel" and scale >= 2 and abs(scale - round(scale)) < 0.01:
                 base = self.sprite_for(kind, skill, 1, owner)
                 k = max(1, int(round(scale)))
                 cache[key] = pygame.transform.scale(base, (base.get_width() * k, base.get_height() * k))
@@ -3124,7 +3256,11 @@ class Game:
         return cache[key]
 
     def map_sprite(self, u):
-        return self.sprite_for(u.kind, u.skill, T / 16 * (0.92 if u.is_ship else 0.82), u.owner)
+        # en pixel art : sprite dessiné directement à la taille voulue (fin, détaillé), arrondi à 1/16
+        sc = T / 16 * (0.92 if u.is_ship else 0.82)
+        if STYLE == "pixel":
+            sc = round(sc * 16) / 16 + 0.001
+        return self.sprite_for(u.kind, u.skill, sc, u.owner)
 
     def draw_unit(self, surf, u, ox, oy, stacked=False):
         spr = self.map_sprite(u)
@@ -3139,14 +3275,15 @@ class Game:
         else:
             bc = NATION_COL if u.moves > 0 else shade(NATION_COL, 0.55)
         if STYLE == "pixel":
-            r = pygame.Rect(ox + 1, oy + 1, 4, 6)
+            # petit fanion façon années 90 : liseré noir, reflet clair, lettre d'état
+            q = max(1, T // 16)
+            r = pygame.Rect(ox + q, oy + q, 5 * q, 7 * q)
             pygame.draw.rect(surf, (20, 16, 12), r.inflate(2, 2))
             pygame.draw.rect(surf, bc, r)
-            if u.goto:
-                surf.fill((250, 250, 240), (r.x + 1, r.y + 2, 2, 2))
-            elif u.state in ("S", "F", "W", "R"):
-                c = {"S": (250, 250, 240), "F": (190, 190, 190), "W": (250, 210, 90), "R": (240, 120, 90)}[u.state]
-                surf.fill(c, (r.x + 1, r.y + 3, 2, 1))
+            surf.fill(shade(bc, 1.35), (r.x, r.y, r.width, q))
+            mark = "G" if u.goto else {"S": "S", "F": "F", "W": "T", "R": "R"}.get(u.state, "")
+            if mark:
+                self.blit_on(surf, "tiny", mark, (255, 255, 255), r.center)
             return
         r = pygame.Rect(ox + 2, oy + 2, 12, 15)
         pygame.draw.rect(surf, (20, 18, 16), r.inflate(2, 2), border_radius=3)
@@ -3276,8 +3413,10 @@ class Game:
         self.screen.set_clip(pygame.Rect(VIEW_X, VIEW_Y, VIEW_W, VIEW_H))
         z = self.zoom
         if STYLE == "pixel":
-            q = quantize(view)
-            self.screen.blit(pygame.transform.scale(q, (int(vw * z), int(vh * z))), (VIEW_X, VIEW_Y))
+            if z == 1:
+                self.screen.blit(view, (VIEW_X, VIEW_Y))
+            else:
+                self.screen.blit(pygame.transform.scale(view, (int(vw * z), int(vh * z))), (VIEW_X, VIEW_Y))
         elif abs(z - 1.0) < 1e-6:
             self.screen.blit(view, (VIEW_X, VIEW_Y))
         else:
@@ -3342,7 +3481,7 @@ class Game:
                 f"{' · ' + str(sea) + ' en mer' if sea else ''}"
         w = self.fonts["small"].size(label)[0] + 24
         self.europe_btn = pygame.Rect(SCREEN_W - PANEL_W - w - 10, 4, w, 22)
-        hover = self.europe_btn.collidepoint(pygame.mouse.get_pos())
+        hover = self.europe_btn.collidepoint(mouse_pos())
         pygame.draw.rect(self.screen, (150, 70, 46) if hover else (118, 54, 36), self.europe_btn, border_radius=11)
         pygame.draw.rect(self.screen, (220, 180, 110), self.europe_btn, 1, border_radius=11)
         self.blit_text("small", label, (255, 244, 224), (self.europe_btn.centerx, 7), center=True)
@@ -4397,7 +4536,7 @@ class Game:
     def handle_key(self, ev):
         k = ev.key
         if k == pygame.K_F11:
-            pygame.display.toggle_fullscreen()
+            self.toggle_fullscreen()
             return
         if k == pygame.K_F10:
             self.toggle_style()
@@ -4608,10 +4747,10 @@ class Game:
     def handle_mouse(self, ev):
         if self.europe_view and not self.dialog:
             if ev.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONUP, pygame.MOUSEBUTTONDOWN):
-                self.europe_mouse(ev)
+                self.europe_mouse(self.page_event(ev))
             return
         if self.colony_view and not self.dialog and ev.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONUP):
-            self.colony_mouse(ev)
+            self.colony_mouse(self.page_event(ev))
             return
         if ev.type == pygame.MOUSEMOTION:
             self.hover = self.screen_to_tile(*ev.pos)
@@ -4625,7 +4764,7 @@ class Game:
             return
         if ev.type == pygame.MOUSEWHEEL:
             if not self.dialog and not self.colony_view:
-                self.set_zoom(1 if ev.y > 0 else -1, pygame.mouse.get_pos())
+                self.set_zoom(1 if ev.y > 0 else -1, mouse_pos())
             return
         if ev.type == pygame.MOUSEBUTTONDOWN:
             if self.dialog:
@@ -4635,7 +4774,7 @@ class Game:
                         return
                 return
             if self.colony_view:
-                self.colony_mouse(ev)
+                self.colony_mouse(self.page_event(ev))
                 return
             if self.europe_btn.collidepoint(ev.pos) and ev.button == 1:
                 self.open_europe()
@@ -4672,13 +4811,14 @@ class Game:
         return pygame.Rect(SCREEN_W - PANEL_W + 15, TOP_H + 12, MAP_W * 3, MAP_H * 3)
 
     def draw(self):
+        global MOUSE_OFF
         if self.mode == "title":
-            self.draw_title()
-            pygame.display.flip()
+            self.draw_page(self.draw_title)
+            self.present()
             return
         if self.mode == "setup":
-            self.draw_setup()
-            pygame.display.flip()
+            self.draw_page(self.draw_setup)
+            self.present()
             return
         if not self.dialog and getattr(self, "final_dialog", None):
             self.dialog, self.final_dialog = self.final_dialog, None
@@ -4697,18 +4837,19 @@ class Game:
                                        buttons=[("Accepter", lambda: self.make_peace(k)), ("Refuser", None)])
         self.screen.fill((0, 0, 0))
         if self.europe_view:
-            self.draw_europe_screen()
+            self.draw_page(lambda: (self.draw_europe_screen(), self.draw_toast()))
         elif self.colony_view:
-            self.draw_colony_screen()
+            self.draw_page(lambda: (self.draw_colony_screen(), self.draw_toast()))
         else:
+            MOUSE_OFF = (0, 0)
             self.draw_map()
             self.draw_topbar()
             self.draw_panel()
-        if self.colony_view or self.europe_view:
-            self.draw_toast()
         if self.dialog:
+            page_off, MOUSE_OFF = MOUSE_OFF, (0, 0)
             self.draw_dialog()
-        pygame.display.flip()
+            MOUSE_OFF = page_off
+        self.present()
 
     def draw_panel(self):
         px = SCREEN_W - PANEL_W
@@ -6287,7 +6428,7 @@ class Game:
     def menu_event(self, ev):
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_F11:
-                pygame.display.toggle_fullscreen()
+                self.toggle_fullscreen()
             elif ev.key == pygame.K_F10:
                 self.toggle_style()
             elif self.mode == "title":
@@ -6397,7 +6538,7 @@ class Game:
                        (220, 210, 190), (SCREEN_W // 2, SCREEN_H - 30), shadow=(0, 0, 0), center=True)
 
     def menu_button(self, r, label, cb, enabled=True, primary=False):
-        hover = enabled and r.collidepoint(pygame.mouse.get_pos())
+        hover = enabled and r.collidepoint(mouse_pos())
         sh = pygame.Surface((r.width + 8, r.height + 8), pygame.SRCALPHA)
         pygame.draw.rect(sh, (0, 0, 0, 110), sh.get_rect(), border_radius=14)
         self.screen.blit(sh, (r.x - 2, r.y + 4))
@@ -6419,7 +6560,7 @@ class Game:
             self.cv_buttons.append((r, cb))
 
     def choice_card(self, r, selected, cb):
-        hover = r.collidepoint(pygame.mouse.get_pos())
+        hover = r.collidepoint(mouse_pos())
         self.parchment(r)
         if selected:
             pygame.draw.rect(self.screen, (176, 76, 46), r.inflate(6, 6), 3, border_radius=12)
@@ -6491,7 +6632,7 @@ class Game:
         pygame.draw.circle(self.screen, ALL_NATIONS[st["nation"]]["col"], (int(px), int(py)), 5)
         if st["map"] == "ameriques":
             img_rect = pygame.Rect(pr.x + 10, pr.y + 10, pr.width - 20, pr.height - 20)
-            self.cv_buttons.append((img_rect, lambda r=img_rect: self.pick_start(pygame.mouse.get_pos(), r)))
+            self.cv_buttons.append((img_rect, lambda r=img_rect: self.pick_start(mouse_pos(), r)))
             self.blit_text("small", "Lieu d'arrivée — ou cliquez sur la carte :", (240, 226, 196),
                            (x1, pr.bottom + 8), shadow=(0, 0, 0))
             sel = pygame.Rect(x1, pr.bottom + 30, 380, 40)
@@ -7301,7 +7442,7 @@ class Game:
         return res
 
     def button(self, rect, label, cb, enabled=True, font="text"):
-        mouse = pygame.mouse.get_pos()
+        mouse = mouse_pos()
         hover = enabled and rect.collidepoint(mouse)
         bg = (96, 62, 30) if enabled else (150, 130, 100)
         if hover:
@@ -7644,7 +7785,7 @@ class Game:
         """Infobulle avec le nom complet de l'unité ou de l'habitant survolé."""
         if self.cv_drag and self.cv_drag["moved"]:
             return
-        pos = pygame.mouse.get_pos()
+        pos = mouse_pos()
         for rect, kind, obj in reversed(self.cv_drags):
             if not rect.collidepoint(pos):
                 continue
@@ -7693,7 +7834,7 @@ class Game:
         y = r.y + 56
         for k in opts + [None]:
             row = pygame.Rect(r.x + 16, y, r.width - 32, 52)
-            hover = row.collidepoint(pygame.mouse.get_pos())
+            hover = row.collidepoint(mouse_pos())
             cur = k == c.project
             pygame.draw.rect(self.screen, (236, 216, 160) if hover or cur else (214, 194, 150), row, border_radius=4)
             pygame.draw.rect(self.screen, (120, 80, 30) if cur else (160, 124, 76), row, 1, border_radius=4)
@@ -7963,10 +8104,20 @@ class Game:
     def run(self):
         while self.running:
             for ev in pygame.event.get():
+                if UI_SCALE != 1 and hasattr(ev, "pos"):
+                    ev = pygame.event.Event(ev.type, dict(ev.dict, pos=(int(ev.pos[0] / UI_SCALE),
+                                                                       int(ev.pos[1] / UI_SCALE))))
                 if ev.type == pygame.QUIT:
                     self.running = False
+                elif ev.type == pygame.VIDEORESIZE and not self.fullscreen:
+                    self.display = pygame.display.get_surface()
+                    self.on_resize()
+                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_F11:
+                    self.toggle_fullscreen()
+                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_F10:
+                    self.toggle_style()
                 elif self.mode != "game":
-                    self.menu_event(ev)
+                    self.menu_event(self.page_event(ev))
                 elif ev.type == pygame.KEYDOWN:
                     self.handle_key(ev)
                 elif ev.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP,

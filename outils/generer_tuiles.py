@@ -1,0 +1,410 @@
+"""Génère les tuiles pixel art (32x32) de Nouveau Monde, style VGA années 90.
+Lancer :  python3 outils/generer_tuiles.py   (nécessite numpy et pillow)
+Sortie : dossier assets/tuiles/ (PNG). Aucun dessin lissé : pixels francs, palettes courtes, tramage ordonné."""
+import os, math, random
+import numpy as np
+from PIL import Image, ImageDraw
+
+TS = 32
+# les PNG sont écrits dans le dossier assets/tuiles du projet Godot
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "tuiles")
+os.makedirs(OUT, exist_ok=True)
+BAYER = (np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) + 0.5) / 16
+
+
+def bayer(w, h):
+    return np.tile(BAYER, (h // 4 + 1, w // 4 + 1))[:h, :w]
+
+
+def tile_noise(rng, size=TS, cells=4, octaves=3):
+    """Bruit de valeur raccordable (le motif se répète sans couture tous les `size` pixels)."""
+    acc = np.zeros((size, size))
+    amp, tot = 1.0, 0.0
+    for o in range(octaves):
+        c = cells * 2 ** o
+        g = rng.random((c, c))
+        ys = np.arange(size) * c / size
+        x0 = np.floor(ys).astype(int)
+        f = ys - x0
+        f = f * f * (3 - 2 * f)
+        x1 = (x0 + 1) % c
+        a = g[x0][:, x0] * (1 - f)[None, :] + g[x0][:, x1] * f[None, :]
+        b = g[x1][:, x0] * (1 - f)[None, :] + g[x1][:, x1] * f[None, :]
+        acc += amp * (a * (1 - f)[:, None] + b * f[:, None])
+        tot += amp
+        amp *= 0.5
+    acc /= tot
+    return (acc - acc.min()) / (acc.max() - acc.min() + 1e-9)
+
+
+def dither_shades(v, shades, spread=1.0):
+    """v in [0,1] -> index de teinte, avec tramage ordonné entre deux teintes voisines."""
+    n = len(shades)
+    x = v * (n - 1) * spread + (1 - spread) * (n - 1) / 2
+    i = np.floor(x).astype(int)
+    frac = x - i
+    i = np.where(frac > bayer(*v.shape[::-1]), i + 1, i)
+    i = np.clip(i, 0, n - 1)
+    pal = np.array(shades, dtype=np.uint8)
+    return pal[i]
+
+
+# ------------------------------------------------------------------ palettes (esprit VGA)
+P = {
+    "ocean":    [(14, 34, 120), (20, 46, 146), (28, 60, 168), (38, 76, 188)],
+    "highseas": [(10, 24, 96), (14, 32, 114), (20, 42, 134), (26, 52, 150)],
+    "shallow":  [(34, 84, 190), (44, 100, 206), (58, 120, 220), (76, 142, 230)],
+    "plains":   [(124, 136, 40), (156, 160, 52), (184, 180, 68), (208, 200, 92)],
+    "grass":    [(24, 92, 24), (40, 120, 32), (60, 148, 40), (92, 176, 56)],
+    "prairie":  [(76, 132, 36), (104, 156, 44), (132, 176, 56), (164, 196, 76)],
+    "savannah": [(136, 116, 40), (168, 144, 52), (196, 172, 72), (220, 196, 100)],
+    "desert":   [(180, 144, 88), (208, 172, 112), (228, 196, 136), (244, 220, 164)],
+    "tundra":   [(100, 112, 92), (124, 136, 112), (148, 158, 132), (176, 184, 160)],
+    "marsh":    [(52, 96, 56), (72, 120, 64), (96, 140, 76), (60, 104, 120)],
+    "swamp":    [(32, 68, 44), (44, 86, 52), (60, 104, 60), (40, 72, 96)],
+    "arctic":   [(176, 192, 216), (208, 220, 236), (232, 240, 248), (252, 252, 255)],
+    "sand":     [(196, 164, 96), (224, 196, 128), (244, 220, 156)],
+}
+LAND = ["plains", "grass", "prairie", "savannah", "desert", "tundra", "marsh", "swamp", "arctic"]
+OUTLINE = (16, 12, 8, 255)
+
+
+def texture(name, seed, variant):
+    rng = np.random.default_rng(seed * 101 + variant)
+    v = tile_noise(rng, cells=4, octaves=3)
+    v2 = tile_noise(rng, cells=8, octaves=2)
+    v = np.clip(0.65 * v + 0.35 * v2, 0, 1)
+    img = dither_shades(v, P[name])
+    a = np.dstack([img, np.full((TS, TS), 255, np.uint8)])
+    im = Image.fromarray(a, "RGBA")
+    details(im, name, random.Random(seed * 7 + variant))
+    return im
+
+
+def px(d, x, y, c):
+    d.point((x % TS, y % TS), fill=c)
+
+
+def details(im, name, r):
+    """Petits détails pixel par pixel : touffes, épis, cailloux, flaques, cactus…"""
+    d = ImageDraw.Draw(im)
+    sh = P[name]
+    if name in ("grass", "prairie", "plains", "savannah"):
+        dark, light = shade(sh[0], 0.8), shade(sh[-1], 1.12)
+        for _ in range({"grass": 10, "prairie": 9, "plains": 7, "savannah": 7}[name]):
+            x, y = r.randrange(TS), r.randrange(TS)
+            px(d, x, y, dark); px(d, x + 2, y, dark); px(d, x + 1, y - 1, light)
+        if name == "plains":
+            for _ in range(6):
+                x, y = r.randrange(TS), r.randrange(TS)
+                px(d, x, y, (226, 206, 96)); px(d, x, y + 1, (150, 120, 40))
+        if name == "prairie":
+            for _ in range(5):
+                x, y = r.randrange(TS), r.randrange(TS)
+                px(d, x, y, r.choice([(236, 226, 120), (240, 240, 230), (220, 120, 150)]))
+    elif name == "desert":
+        for _ in range(5):
+            x, y = r.randrange(TS), r.randrange(TS)
+            px(d, x, y, shade(sh[0], 0.85)); px(d, x + 1, y, shade(sh[0], 0.85)); px(d, x, y - 1, sh[-1])
+    elif name == "tundra":
+        for _ in range(5):
+            x, y = r.randrange(TS), r.randrange(TS)
+            px(d, x, y, (96, 96, 96)); px(d, x + 1, y, (150, 150, 150)); px(d, x, y + 1, (60, 60, 60))
+    elif name in ("marsh", "swamp"):
+        for _ in range(4):
+            x, y = r.randrange(TS), r.randrange(TS)
+            for k in range(r.randint(3, 6)):
+                px(d, x + k, y, (52, 92, 170)); px(d, x + k, y + 1, (36, 66, 140))
+            px(d, x + 1, y, (120, 160, 220))
+        for _ in range(6):
+            x, y = r.randrange(TS), r.randrange(TS)
+            px(d, x, y, (30, 60, 30)); px(d, x, y - 1, (90, 130, 60)); px(d, x, y - 2, (130, 160, 80))
+    elif name == "arctic":
+        for _ in range(6):
+            x, y = r.randrange(TS), r.randrange(TS)
+            px(d, x, y, (255, 255, 255)); px(d, x + 1, y + 1, (150, 170, 200))
+    elif name in ("ocean", "highseas", "shallow"):
+        crest, under = (200, 220, 252), shade(sh[0], 0.85)
+        for _ in range({"ocean": 4, "highseas": 3, "shallow": 4}[name]):
+            x, y = r.randrange(TS), r.randrange(TS)
+            w = r.randint(3, 5)
+            for k in range(w):
+                px(d, x + k, y - (1 if 0 < k < w - 1 else 0), crest if 0 < k < w - 1 else sh[-1])
+                px(d, x + k, y + 1, under)
+
+
+def shade(c, f):
+    return tuple(max(0, min(255, int(v * f))) for v in c[:3])
+
+
+# ------------------------------------------------------------------ franges (transitions tramées)
+def fringe_masks(seed=5, depth=9.0, wobble=8.0):
+    """8 masques : N, E, S, O, NE, SE, SO, NO. 1 = la tuile voisine « déborde » ici."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:TS, 0:TS].astype(float)
+    B = bayer(TS, TS)
+    masks = {}
+    dist = {"N": yy, "S": TS - 1 - yy, "O": xx, "E": TS - 1 - xx}
+    for k, dd in dist.items():
+        wob = tile_noise(rng, cells=4, octaves=2)
+        g = 1 - (dd + (wob - 0.5) * wobble) / depth
+        masks[k] = (g > B).astype(np.uint8)
+    corners = {"NE": (TS - 1, 0), "SE": (TS - 1, TS - 1), "SO": (0, TS - 1), "NO": (0, 0)}
+    for k, (cx, cy) in corners.items():
+        wob = tile_noise(rng, cells=4, octaves=2)
+        dd = np.hypot(xx - cx, yy - cy)
+        g = 1 - (dd + (wob - 0.5) * wobble) / (depth * 1.25)
+        masks[k] = (g > B).astype(np.uint8)
+    return masks
+
+
+def grow(a, n):
+    for _ in range(n):
+        b = a.copy()
+        b[1:, :] |= a[:-1, :]; b[:-1, :] |= a[1:, :]; b[:, 1:] |= a[:, :-1]; b[:, :-1] |= a[:, 1:]
+        a = b
+    return a
+
+
+DIRS = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "O": (-1, 0), "NE": (1, -1), "SE": (1, 1), "SO": (-1, 1), "NO": (-1, -1)}
+
+
+def coast_water(masks):
+    """Sur une case d'EAU : la terre voisine avance (sable), écume, puis haut-fond tramé."""
+    out = {}
+    B = bayer(TS, TS)
+    sp = np.array(P["sand"], np.uint8)
+    sh = np.array(P["shallow"], np.uint8)
+    for k, m in masks.items():
+        sand = m.astype(bool)
+        foam = grow(sand, 1) & ~sand
+        near = grow(sand, 6) & ~sand & ~foam
+        far = grow(sand, 12) & ~grow(sand, 6)
+        far &= B < 0.5                       # bord du haut-fond tramé (un pixel sur deux)
+        rgba = np.zeros((TS, TS, 4), np.uint8)
+        rgba[sand, :3] = sp[np.clip((B * 3).astype(int), 0, 2)][sand]
+        rgba[foam, :3] = (236, 244, 255)
+        rgba[near, :3] = sh[np.where(B > 0.5, 2, 1)][near]
+        rgba[far, :3] = sh[0]
+        rgba[sand | foam | near | far, 3] = 255
+        out[k] = Image.fromarray(rgba, "RGBA")
+    return out
+
+
+def coast_land(masks):
+    """Sur une case de TERRE face à l'eau : une bande de plage tramée qui se fond dans le terrain."""
+    out = {}
+    B = bayer(TS, TS)
+    sp = np.array(P["sand"], np.uint8)
+    for k, m in masks.items():
+        beach = m.astype(bool)
+        rgba = np.zeros((TS, TS, 4), np.uint8)
+        rgba[beach, :3] = sp[np.clip((B * 3).astype(int), 0, 2)][beach]
+        rgba[beach, 3] = 255
+        out[k] = Image.fromarray(rgba, "RGBA")
+    return out
+
+
+# ------------------------------------------------------------------ sprites (contours noirs)
+def outline(im, col=OUTLINE):
+    a = np.array(im)
+    al = a[:, :, 3] > 0
+    ring = np.zeros_like(al)
+    ring[1:, :] |= al[:-1, :]; ring[:-1, :] |= al[1:, :]; ring[:, 1:] |= al[:, :-1]; ring[:, :-1] |= al[:, 1:]
+    ring &= ~al
+    a[ring] = col
+    return Image.fromarray(a, "RGBA")
+
+
+def comp(dst, src, x, y):
+    """alpha_composite acceptant des coordonnées négatives (découpe)."""
+    sx, sy = max(0, -x), max(0, -y)
+    w = min(src.width - sx, dst.width - max(0, x))
+    h = min(src.height - sy, dst.height - max(0, y))
+    if w > 0 and h > 0:
+        dst.alpha_composite(src.crop((sx, sy, sx + w, sy + h)), (max(0, x), max(0, y)))
+
+
+def tree(kind, r):
+    """Un arbre isolé (petit sprite), sans contour (ajouté sur le groupe)."""
+    im = Image.new("RGBA", (12, 14), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    pal = {"decid": [(20, 76, 20), (36, 112, 28), (68, 148, 40), (120, 188, 72)],
+           "decid_dark": [(16, 56, 28), (28, 84, 40), (48, 112, 52), (88, 148, 76)],
+           "jungle": [(12, 60, 28), (20, 92, 36), (40, 128, 48), (84, 168, 64)],
+           "conifer": [(10, 48, 32), (18, 72, 44), (32, 100, 56), (64, 132, 72)],
+           "palm": [(28, 92, 28), (48, 128, 36), (84, 164, 52), (140, 196, 84)],
+           "scrub": [(80, 92, 36), (108, 120, 48), (136, 148, 64), (172, 176, 92)]}[kind]
+    trunk = (96, 60, 28)
+    if kind == "conifer":
+        d.line((5, 10, 5, 13), fill=trunk)
+        for i, (w, y) in enumerate(((5, 0), (7, 3), (9, 6))):
+            d.polygon([(5, y), (5 - w // 2, y + 4), (5 + w // 2, y + 4)], fill=pal[1])
+            d.line((5 - w // 2 + 1, y + 4, 5, y + 1), fill=pal[3])
+        d.line((6, 2, 7, 10), fill=pal[0])
+    elif kind == "palm":
+        d.line((5, 6, 6, 13), fill=trunk); d.point((6, 9), fill=(140, 96, 48))
+        for dx, dy in ((-5, 2), (5, 2), (-4, -1), (4, -1), (0, -3)):
+            d.line((5, 5, 5 + dx, 5 + dy), fill=pal[2])
+        d.point((5, 5), fill=pal[3]); d.point((4, 4), fill=pal[3])
+    elif kind == "scrub":
+        d.ellipse((2, 6, 9, 12), fill=pal[1]); d.ellipse((3, 6, 6, 9), fill=pal[3])
+        d.point((7, 11), fill=pal[0])
+    else:
+        d.line((5, 9, 5, 13), fill=trunk); d.point((6, 12), fill=(64, 40, 20))
+        d.ellipse((0, 0, 10, 10), fill=pal[1])
+        d.ellipse((6, 4, 10, 10), fill=pal[0])
+        d.ellipse((1, 1, 6, 6), fill=pal[2])
+        d.point((3, 2), fill=pal[3]); d.point((2, 3), fill=pal[3]); d.point((4, 2), fill=pal[3])
+    return im
+
+
+def forest(kind, seed):
+    """Canopée continue et raccordable : des dizaines d'arbres qui se chevauchent, sol sombre dessous."""
+    r = random.Random(seed)
+    ground = {"palm": (60, 92, 36), "scrub": (120, 120, 60), "conifer": (14, 44, 28)}.get(kind, (16, 52, 18))
+    im = Image.new("RGBA", (TS, TS), ground + (255,))
+    n = {"scrub": 10, "palm": 14}.get(kind, 18)
+    spots = []
+    for _ in range(n):
+        spots.append((r.randrange(TS), r.randrange(TS)))
+    spots.sort(key=lambda p: p[1])
+    layer = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+    for x, y in spots:
+        t = tree(kind, r)
+        for dx in (-TS, 0, TS):
+            for dy in (-TS, 0, TS):
+                comp(layer, t, x - 6 + dx, y - 9 + dy)
+    # contour sombre entre les arbres (lecture « années 90 »)
+    a = np.array(layer)
+    al = a[:, :, 3] > 0
+    ring = grow(al, 1) & ~al
+    a[ring] = (8, 28, 12, 255) if kind != "scrub" else (70, 70, 30, 255)
+    layer = Image.fromarray(a, "RGBA")
+    im.alpha_composite(layer)
+    return im
+
+
+def hills(base, seed):
+    """Collines : deux ou trois croupes larges, ombrées par tramage, contour brun sombre."""
+    r = random.Random(seed)
+    yy, xx = np.mgrid[0:TS, 0:TS].astype(float)
+    B = bayer(TS, TS)
+    body = np.array([(96, 70, 34), (132, 98, 50), (164, 128, 72), (196, 164, 104)], np.uint8)
+    a = np.zeros((TS, TS, 4), np.uint8)
+    mounds = [(10 + r.randint(-1, 1), 22, 11, 11), (23 + r.randint(-1, 1), 20, 10, 10), (16, 31, 13, 8)]
+    for cx, cy, rx, ry in mounds:
+        inside = (((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 <= 1) & (yy <= cy)
+        # éclairage venant du haut à gauche
+        lx = -(xx - cx) / rx * 0.7 - (yy - cy) / ry * 0.5
+        v = np.clip(0.5 + 0.45 * lx, 0, 1)
+        idx = np.clip(np.floor(v * 3 + B).astype(int), 0, 3)
+        ring = grow(inside, 1) & ~inside & (yy <= cy)
+        a[ring] = (60, 40, 18, 255)
+        a[inside, :3] = body[idx][inside]
+        a[inside, 3] = 255
+    return Image.fromarray(a, "RGBA")
+
+
+def mound(r):
+    """Une croupe de colline (sprite 14x9) éclairée en haut à gauche."""
+    w, h = 20, 11
+    yy, xx = np.mgrid[0:h, 0:w].astype(float)
+    B = bayer(w, h)
+    cx, cy, rx, ry = 9.5, 10.5, 8.5 + r.random(), 9.5
+    inside = (((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2) <= 1
+    body = np.array([(92, 66, 30), (128, 94, 46), (160, 124, 68), (192, 160, 100)], np.uint8)
+    v = np.clip(0.55 - (xx - cx) / rx * 0.45 - (yy - cy) / ry * 0.35, 0, 1)
+    idx = np.clip(np.floor(v * 3 + B).astype(int), 0, 3)
+    a = np.zeros((h, w, 4), np.uint8)
+    a[inside, :3] = body[idx][inside]
+    a[inside, 3] = 255
+    return Image.fromarray(a, "RGBA")
+
+
+def hills_tile(seed):
+    """Terrain de collines raccordable : croupes serrées sur un sol brun-vert."""
+    r = random.Random(seed)
+    rng = np.random.default_rng(seed)
+    v = tile_noise(rng, cells=4, octaves=2)
+    im = Image.fromarray(np.dstack([dither_shades(v, [(84, 112, 40), (104, 128, 48), (128, 144, 60)]),
+                                    np.full((TS, TS), 255, np.uint8)]), "RGBA")
+    layer = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+    spots = [(4 + r.randint(-1, 1), 9), (20 + r.randint(-1, 1), 7), (12 + r.randint(-1, 1), 21),
+             (28, 24), (-2, 26)]
+    for x, y in sorted(spots, key=lambda p: p[1]):
+        m = mound(r)
+        for dx in (-TS, 0, TS):
+            for dy in (-TS, 0, TS):
+                comp(layer, m, x - 10 + dx, y - 5 + dy)
+    a = np.array(layer)
+    al = a[:, :, 3] > 0
+    ring = grow(al, 1) & ~al
+    a[ring] = (56, 38, 16, 255)
+    im.alpha_composite(Image.fromarray(a, "RGBA"))
+    return im
+
+
+def mountains_tile(seed):
+    """Sol rocheux raccordable sous les pics."""
+    rng = np.random.default_rng(seed)
+    v = tile_noise(rng, cells=4, octaves=3)
+    img = dither_shades(v, [(92, 84, 72), (120, 108, 90), (148, 136, 116), (176, 166, 148)])
+    return Image.fromarray(np.dstack([img, np.full((TS, TS), 255, np.uint8)]), "RGBA")
+
+
+def mountain(seed, snowy=True):
+    r = random.Random(seed)
+    im = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    rock = [(84, 76, 72), (120, 112, 104), (160, 152, 140), (200, 192, 180)]
+    peaks = [(16 + r.randint(-2, 2), 3 + r.randint(0, 2), 15), (7, 14, 8), (25, 13, 8)]
+    for i, (px_, py, half) in enumerate(sorted(peaks, key=lambda p: p[1], reverse=True)):
+        base = 31
+        d.polygon([(px_, py), (px_ - half, base), (px_ + half, base)], fill=rock[2])
+        d.polygon([(px_, py), (px_ + half, base), (px_ + 1, base)], fill=rock[1])
+        d.line((px_, py, px_ - half + 2, base - 1), fill=rock[3])
+        for _ in range(4):
+            yy = r.randint(py + 4, base - 2)
+            xx = px_ + r.randint(-(yy - py) // 3, (yy - py) // 3)
+            d.point((xx, yy), fill=rock[0])
+        if snowy and half > 9:
+            s = 5
+            d.polygon([(px_, py), (px_ - s, py + s + 1), (px_ - 2, py + s - 1), (px_, py + s + 2),
+                       (px_ + 2, py + s - 1), (px_ + s, py + s + 1)], fill=(244, 248, 255))
+            d.line((px_ + 1, py + 1, px_ + s - 1, py + s), fill=(176, 192, 220))
+    return outline(im)
+
+
+def atlas(images, cols):
+    rows = (len(images) + cols - 1) // cols
+    w, h = images[0].size
+    a = Image.new("RGBA", (cols * w, rows * h), (0, 0, 0, 0))
+    for i, im in enumerate(images):
+        a.paste(im, ((i % cols) * w, (i // cols) * h))
+    return a
+
+
+if __name__ == "__main__":
+    names = ["ocean", "highseas", "shallow"] + LAND
+    tex = {n: [texture(n, i + 1, v) for v in range(4)] for i, n in enumerate(names)}
+    atlas([im for n in names for im in tex[n]], 4).save(f"{OUT}/terrains.png")
+    order = ["N", "E", "S", "O", "NE", "SE", "SO", "NO"]
+    land_m = [fringe_masks(seed=10 + v) for v in range(3)]
+    water_in = [fringe_masks(seed=20 + v, depth=6.0, wobble=7.0) for v in range(3)]
+    land_out = [fringe_masks(seed=30 + v, depth=5.0, wobble=7.0) for v in range(3)]
+    beach_m = [fringe_masks(seed=40 + v, depth=5.0, wobble=5.0) for v in range(3)]
+    # masques : blanc, l'information est dans la transparence (canal alpha), comme l'attend Godot
+    def alpha_mask(m):
+        a = np.zeros((TS, TS, 4), np.uint8)
+        a[:, :, :3] = 255
+        a[:, :, 3] = m * 255
+        return Image.fromarray(a, "RGBA")
+    atlas([alpha_mask(m[k]) for m in land_m for k in order], 8).save(f"{OUT}/masques_franges.png")
+    atlas([coast_water(m)[k] for m in land_out for k in order], 8).save(f"{OUT}/cotes_eau.png")
+    atlas([coast_land(m)[k] for m in beach_m for k in order], 8).save(f"{OUT}/cotes_terre.png")
+    kinds = ["decid", "decid_dark", "jungle", "conifer", "palm", "scrub"]
+    atlas([forest(k, s) for k in kinds for s in range(4)], 4).save(f"{OUT}/forets.png")
+    atlas([hills_tile(s) for s in range(4)] + [mountains_tile(s) for s in range(4)], 4).save(f"{OUT}/reliefs_sols.png")
+    atlas([mountain(s) for s in range(4)] + [mountain(s + 9, False) for s in range(4)], 4).save(f"{OUT}/montagnes.png")
+    print("ok")

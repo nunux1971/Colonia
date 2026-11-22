@@ -1,7 +1,14 @@
+# Godot 4 : dossier de cache, recréé automatiquement par l'éditeur
+.godot/
+/android/
+
+# Python
 __pycache__/
 *.pyc
 *.pkl
 .venv/
 venv/
+
+# Éditeurs
 .vscode/
 .idea/

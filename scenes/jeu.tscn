@@ -1,0 +1,24 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/jeu.gd" id="1_jeu"]
+[ext_resource type="Script" path="res://scripts/camera_carte.gd" id="2_camera"]
+
+[node name="Jeu" type="Node2D"]
+script = ExtResource("1_jeu")
+
+[node name="Carte" type="Sprite2D" parent="."]
+centered = false
+
+[node name="Camera" type="Camera2D" parent="."]
+script = ExtResource("2_camera")
+
+[node name="Interface" type="CanvasLayer" parent="."]
+
+[node name="Aide" type="Label" parent="Interface"]
+offset_left = 10.0
+offset_top = 8.0
+offset_right = 700.0
+offset_bottom = 34.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+text = "Molette : zoom   ·   Clic droit maintenu : déplacer la carte   ·   Flèches : défiler"
