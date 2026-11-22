@@ -1,8 +1,10 @@
 ## Une COLONIE sur la carte.
 ##
-## Pour l'instant elle garde ses habitants et son entrepôt, et se dessine elle-même :
-## les maisons, les toits à la couleur de la nation et la population ; le nom est un Label enfant.
-## L'économie (production, bâtiments…) viendra avec l'écran de colonie.
+## Elle contient le MODÈLE ÉCONOMIQUE de la colonie (habitants et leurs postes, entrepôt,
+## constructions, calcul de la production) et se dessine sur la carte : maisons, toits à la
+## couleur de la nation, population ; le nom est un Label enfant.
+## L'AFFICHAGE détaillé est fait par l'écran de colonie (ecran_colonie.gd), qui ne fait
+## qu'appeler les fonctions de cette classe : la logique reste ici, à un seul endroit.
 class_name Colonie
 extends Node2D
 
@@ -22,10 +24,22 @@ var nom: String
 var case: Vector2i
 var couleur_nation: Color
 var tour_fondation: int
-## Les habitants : on retient le type d'unité qui s'est installé (colon, soldat…).
-var habitants: Array[String] = []
-## L'entrepôt : marchandise → quantité.
-var entrepot := {"Outils": 0, "Mousquets": 0}
+## Les habitants, avec leur poste de travail (voir habitant.gd).
+var habitants: Array[Habitant] = []
+## L'entrepôt : marchandise → quantité (rempli dans _init).
+var entrepot := {}
+## Constructions terminées (clés de Regles.PROJETS) et construction en cours.
+var construits: Array[String] = []
+var projet := "docks"
+var marteaux := 0
+var cloches := 0
+
+## Les 8 cases autour de la colonie, en décalages par rapport à son centre.
+const VOISINES := [
+	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
+	Vector2i(-1, 0), Vector2i(1, 0),
+	Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1),
+]
 
 
 func _init(nom_colonie: String, case_colonie: Vector2i, couleur: Color, tour: int) -> void:
@@ -33,6 +47,8 @@ func _init(nom_colonie: String, case_colonie: Vector2i, couleur: Color, tour: in
 	case = case_colonie
 	couleur_nation = couleur
 	tour_fondation = tour
+	for bien in Regles.MARCHANDISES:
+		entrepot[bien] = 0
 	position = Vector2(case * TAILLE)
 	if _planche == null:
 		_planche = load("res://assets/tuiles/colonies.png")
@@ -62,11 +78,17 @@ func population() -> int:
 	return habitants.size()
 
 
+func capacite() -> int:
+	return Regles.CAPACITE_ENTREPOT * (2 if "entrepot" in construits else 1)
+
+
+# ------------------------------------------------------------------ arrivée d'une unité
+
 ## Une unité s'installe dans la colonie : elle devient habitant, et son équipement
-## (mousquets du soldat, outils du pionnier) va à l'entrepôt. Renvoie un petit texte
-## décrivant ce qui a été déposé (vide s'il n'y a rien).
-func accueillir(u: Unite) -> String:
-	habitants.append(u.type)
+## (mousquets du soldat, outils du pionnier) va à l'entrepôt. On lui trouve un poste.
+## Renvoie un petit texte décrivant ce qui a été déposé (vide s'il n'y a rien).
+## « occupees » : les cases déjà exploitées par d'autres colonies (voir jeu.gd).
+func accueillir(u: Unite, carte: DonneesCarte, brouillard: Brouillard, occupees: Dictionary) -> String:
 	var depot := ""
 	match u.type:
 		"soldat":
@@ -75,8 +97,240 @@ func accueillir(u: Unite) -> String:
 		"pionnier":
 			entrepot["Outils"] += 100
 			depot = "+100 outils à l'entrepôt"
+	var h := Habitant.new("colon")
+	habitants.append(h)
+	placement_automatique(h, carte, brouillard, occupees)
 	queue_redraw()
 	return depot
+
+
+## Place un habitant sur la case libre qui donne le plus de nourriture,
+## ou à la charpenterie s'il n'y a plus de case libre.
+func placement_automatique(h: Habitant, carte: DonneesCarte, brouillard: Brouillard, occupees: Dictionary) -> void:
+	var meilleure := Vector2i.ZERO
+	var meilleure_nourriture := 0
+	for d in VOISINES:
+		if statut_case(d, carte, brouillard, occupees) != "" or habitant_sur(d) != null:
+			continue
+		var c: Vector2i = case + d
+		var n: int = Regles.rendement_case(carte, c.x, c.y).get("Nourriture", 0)
+		if n > meilleure_nourriture:
+			meilleure = d
+			meilleure_nourriture = n
+	if meilleure_nourriture > 0:
+		h.affecter_case(meilleure.x, meilleure.y, "Nourriture")
+	else:
+		h.affecter_batiment("charp")
+
+
+# ------------------------------------------------------------------ cases autour
+
+## Peut-on travailler sur la case située au décalage « d » ? Renvoie la raison du refus,
+## ou une chaîne vide si c'est possible.
+func statut_case(d: Vector2i, carte: DonneesCarte, brouillard: Brouillard, occupees: Dictionary) -> String:
+	var c: Vector2i = case + d
+	if not carte.dans_la_carte(c.x, c.y):
+		return "hors de la carte"
+	if not brouillard.est_explore(c):
+		return "case inconnue"
+	if occupees.has(c):
+		return "exploitée par %s" % occupees[c]
+	if carte.est_eau(c.x, c.y) and not "docks" in construits:
+		return "il faut des docks pour pêcher"
+	if Regles.rendement_case(carte, c.x, c.y).is_empty():
+		return "case improductive"
+	return ""
+
+
+func habitant_sur(d: Vector2i) -> Habitant:
+	for h in habitants:
+		if h.travaille_sur_case(d.x, d.y):
+			return h
+	return null
+
+
+## Envoie un habitant travailler sur une case. Renvoie un message d'erreur, ou "".
+func affecter_case(h: Habitant, d: Vector2i, carte: DonneesCarte, brouillard: Brouillard,
+		occupees: Dictionary) -> String:
+	var refus := statut_case(d, carte, brouillard, occupees)
+	if refus != "":
+		return "Case indisponible : %s." % refus
+	var autre := habitant_sur(d)
+	if autre != null and autre != h:
+		return "Un colon travaille déjà sur cette case."
+	if h.travaille_sur_case(d.x, d.y):
+		return ""
+	var c: Vector2i = case + d
+	h.affecter_case(d.x, d.y, Regles.meilleur_bien(Regles.rendement_case(carte, c.x, c.y)))
+	return ""
+
+
+## Change le bien produit sur une case (on passe au suivant dans la liste de la case).
+func changer_bien(h: Habitant, carte: DonneesCarte) -> void:
+	var c: Vector2i = case + Vector2i(h.dx, h.dy)
+	var biens := Regles.rendement_case(carte, c.x, c.y).keys()
+	if biens.size() > 1:
+		h.bien = biens[(biens.find(h.bien) + 1) % biens.size()]
+
+
+# ------------------------------------------------------------------ bâtiments
+
+func dans_batiment(cle: String) -> Array[Habitant]:
+	var liste: Array[Habitant] = []
+	for h in habitants:
+		if h.poste == "batiment" and h.batiment == cle:
+			liste.append(h)
+	return liste
+
+
+func batiment_disponible(cle: String) -> bool:
+	var b: Dictionary = Regles.BATIMENTS[cle]
+	return not b.has("requis") or b["requis"] in construits
+
+
+## Envoie un habitant travailler dans un bâtiment. Renvoie un message d'erreur, ou "".
+func affecter_batiment(h: Habitant, cle: String) -> String:
+	if not batiment_disponible(cle):
+		return "Il faut d'abord construire : %s." % Regles.PROJETS[Regles.BATIMENTS[cle]["requis"]]["nom"]
+	var occupants := dans_batiment(cle)
+	if h in occupants:
+		return ""
+	if occupants.size() >= Regles.PLACES_PAR_BATIMENT:
+		return "%s est complet (%d places)." % [Regles.BATIMENTS[cle]["nom"], Regles.PLACES_PAR_BATIMENT]
+	h.affecter_batiment(cle)
+	return ""
+
+
+# ------------------------------------------------------------------ production
+
+## La case de la colonie produit toute seule : de la nourriture et un second bien.
+func rendement_centre(carte: DonneesCarte) -> Dictionary:
+	var r := Regles.rendement_case(carte, case.x, case.y)
+	var res := {"Nourriture": maxi(2, r.get("Nourriture", 0))}
+	var autre := ""
+	for bien in r:
+		if bien != "Nourriture" and (autre == "" or r[bien] > r[autre]):
+			autre = bien
+	if autre != "":
+		res[autre] = r[autre]
+	return res
+
+
+## Calcule ce que la colonie produit et consomme en un tour, sans rien modifier.
+## Renvoie un dictionnaire :
+##   prod, cons, net : bien → quantité (net = prod − cons)
+##   batiments       : clé → [production réelle, production possible]
+##   cases           : décalage (Vector2i) → [bien, quantité]
+func rapport(carte: DonneesCarte) -> Dictionary:
+	var prod := {}
+	var cons := {}
+	for bien in Regles.MARCHANDISES + Regles.PRODUITS_SPECIAUX:
+		prod[bien] = 0
+		cons[bien] = 0
+
+	var centre := rendement_centre(carte)
+	for bien in centre:
+		prod[bien] += centre[bien]
+
+	var cases := {}
+	for h in habitants:
+		if h.poste == "case":
+			var c: Vector2i = case + Vector2i(h.dx, h.dy)
+			var n: int = Regles.rendement_case(carte, c.x, c.y).get(h.bien, 0)
+			prod[h.bien] += n
+			cases[Vector2i(h.dx, h.dy)] = [h.bien, n]
+
+	cons["Nourriture"] += Regles.NOURRITURE_PAR_COLON * population()
+
+	# Les bâtiments, dans l'ordre de production : chacun ne transforme que la matière
+	# première disponible (stock + production du tour − ce qui est déjà consommé).
+	var batiments := {}
+	for cle in Regles.ORDRE_PRODUCTION:
+		var b: Dictionary = Regles.BATIMENTS[cle]
+		if not batiment_disponible(cle):
+			batiments[cle] = [0, 0]
+			continue
+		var possible: int = b.get("base", 0) + b["taux"] * dans_batiment(cle).size()
+		if cle == "hotel" and "imprimerie" in construits:
+			possible = possible * 3 / 2
+		var reel := possible
+		if b["entree"] != "":
+			var dispo: int = entrepot[b["entree"]] + prod[b["entree"]] - cons[b["entree"]]
+			reel = clampi(dispo, 0, possible)
+			cons[b["entree"]] += reel
+		prod[b["sortie"]] += reel
+		batiments[cle] = [reel, possible]
+
+	var net := {}
+	for bien in prod:
+		net[bien] = prod[bien] - cons[bien]
+	return {"prod": prod, "cons": cons, "net": net, "batiments": batiments, "cases": cases}
+
+
+## Fin de tour : applique la production, la croissance et les constructions.
+## Renvoie { "evenements": [textes…], "naissances": nombre de nouveaux colons }.
+func tour(carte: DonneesCarte) -> Dictionary:
+	var evenements: Array[String] = []
+	var naissances := 0
+	var r := rapport(carte)
+	for bien in Regles.MARCHANDISES:
+		entrepot[bien] += r["net"][bien]
+	marteaux += r["prod"]["Marteaux"]
+	cloches += r["prod"]["Cloches"]
+
+	# Famine
+	if entrepot["Nourriture"] < 0:
+		entrepot["Nourriture"] = 0
+		if population() > 1:
+			habitants.pop_back()
+			evenements.append("Famine à %s : un colon est mort de faim !" % nom)
+		else:
+			evenements.append("%s manque de nourriture : la famine menace !" % nom)
+
+	# Croissance
+	if entrepot["Nourriture"] >= Regles.NOURRITURE_CROISSANCE:
+		entrepot["Nourriture"] -= Regles.NOURRITURE_CROISSANCE
+		naissances += 1
+		evenements.append("%s prospère : un nouveau colon est né !" % nom)
+
+	# Construction
+	if projet != "":
+		var p: Dictionary = Regles.PROJETS[projet]
+		if marteaux >= p["marteaux"]:
+			if population() < p["pop"]:
+				marteaux = p["marteaux"]
+				evenements.append("%s : il faut %d habitants pour bâtir : %s." % [nom, p["pop"], p["nom"]])
+			elif entrepot["Outils"] < p["outils"]:
+				marteaux = p["marteaux"]
+				evenements.append("%s : %s attend %d outils." % [nom, p["nom"], p["outils"] - entrepot["Outils"]])
+			else:
+				entrepot["Outils"] -= p["outils"]
+				marteaux -= p["marteaux"]
+				construits.append(projet)
+				evenements.append("%s a terminé : %s !" % [nom, p["nom"]])
+				var restants := projets_possibles()
+				projet = restants[0] if not restants.is_empty() else ""
+
+	# Entrepôt plein : le surplus est perdu (sauf la nourriture).
+	var perdus: Array[String] = []
+	for bien in Regles.MARCHANDISES:
+		if bien != "Nourriture" and entrepot[bien] > capacite():
+			perdus.append("%d %s" % [entrepot[bien] - capacite(), bien.to_lower()])
+			entrepot[bien] = capacite()
+	if not perdus.is_empty():
+		evenements.append("Entrepôt de %s plein : %s perdus." % [nom, ", ".join(perdus)])
+
+	queue_redraw()
+	return {"evenements": evenements, "naissances": naissances}
+
+
+## Les constructions pas encore réalisées, dans l'ordre conseillé.
+func projets_possibles() -> Array[String]:
+	var liste: Array[String] = []
+	for cle in Regles.ORDRE_PROJETS:
+		if not cle in construits:
+			liste.append(cle)
+	return liste
 
 
 func _draw() -> void:

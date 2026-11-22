@@ -12,6 +12,7 @@
 ##       ├── Infos (Label)           → année, unité active, mouvements
 ##       ├── Message (Label)         → dernier message (« Terre en vue ! »…)
 ##       └── Aide (Label)            → rappel des commandes
+##   (+ une couche ajoutée par le code pour l'écran de colonie, voir _ready)
 ##
 ## L'ordre des enfants compte : ils sont dessinés de haut en bas, donc le brouillard
 ## (après Carte et Unites) passe par-dessus.
@@ -47,6 +48,7 @@ var image_carte: Image             # les pixels de la carte…
 var texture_carte: ImageTexture    # … et leur copie dans la carte graphique
 var unites: Array[Unite] = []
 var colonies: Array[Colonie] = []
+var ecran_colonie: EcranColonie
 var unite_active: Unite = null
 var tour := 0
 
@@ -71,6 +73,16 @@ func _ready() -> void:
 
 	# --- la caméra
 	camera.taille_carte = Vector2(image_carte.get_size())
+
+	# --- l'écran de colonie, sur sa propre couche (CanvasLayer) au-dessus de tout le reste
+	var couche := CanvasLayer.new()
+	couche.layer = 10
+	add_child(couche)
+	ecran_colonie = EcranColonie.new()
+	couche.add_child(ecran_colonie)
+	# On écoute ses signaux : il nous prévient quand un colon sort, ou quand il se ferme.
+	ecran_colonie.habitant_sorti.connect(_sur_habitant_sorti)
+	ecran_colonie.ferme.connect(_sur_ecran_ferme)
 
 	# --- les premières unités : la caravelle, avec un soldat et un pionnier à bord
 	var caravelle := creer_unite("caravelle", carte.depart)
@@ -217,6 +229,34 @@ func colonie_en(case: Vector2i) -> Colonie:
 	return null
 
 
+## Les cases exploitées par les AUTRES colonies que « sauf » (centres et cases travaillées),
+## avec le nom de la colonie qui les occupe : { Vector2i: "Port-Royal", … }
+func cases_occupees(sauf: Colonie) -> Dictionary:
+	var prises := {}
+	for c in colonies:
+		if c == sauf:
+			continue
+		prises[c.case] = c.nom
+		for h in c.habitants:
+			if h.poste == "case":
+				prises[c.case + Vector2i(h.dx, h.dy)] = c.nom
+	return prises
+
+
+func ouvrir_colonie(c: Colonie) -> void:
+	ecran_colonie.ouvrir(c, carte, brouillard, cases_occupees(c), texture_carte)
+
+
+func _sur_habitant_sorti(c: Colonie) -> void:
+	var u := creer_unite("colon", c.case)
+	u.mouvements_restants = 0     # il sort de la colonie : il pourra bouger au prochain tour
+	u.queue_redraw()
+
+
+func _sur_ecran_ferme() -> void:
+	selectionner(unite_suivante() if unite_active == null else unite_active)
+
+
 ## Peut-on fonder une colonie là où se trouve l'unité ?
 ## Renvoie un message d'erreur, ou une chaîne vide si c'est possible.
 ## (Mêmes règles que la version Python.)
@@ -249,7 +289,7 @@ func fonder_colonie() -> void:
 
 	var existante := colonie_en(u.case)
 	if existante:
-		var depot := existante.accueillir(u)
+		var depot := existante.accueillir(u, carte, brouillard, cases_occupees(existante))
 		afficher_message("%s s'installe à %s. %s" % [u.nom(), existante.nom, depot])
 		retirer_unite(u)
 		return
@@ -263,7 +303,7 @@ func fonder_colonie() -> void:
 	var c := Colonie.new(nom, u.case, couleur_joueur, tour)
 	conteneur_colonies.add_child(c)
 	colonies.append(c)
-	c.accueillir(u)
+	c.accueillir(u, carte, brouillard, cases_occupees(c))
 	retirer_unite(u)
 
 	# On défriche la case si elle était boisée, et on redessine ce coin de carte.
@@ -276,7 +316,7 @@ func fonder_colonie() -> void:
 
 	afficher_message("Fondation de %s en %d !" % [nom, annee()])
 	_annoncer("Fondation de %s" % nom,
-			"Les colons dressent une palissade et bâtissent leurs premières maisons.\n%s est née !" % nom)
+			"Les colons dressent une palissade et bâtissent leurs premières maisons.\n%s est née !\n\nCliquez sur la colonie pour la gérer." % nom)
 	mettre_a_jour_infos()
 
 
@@ -310,17 +350,29 @@ func annee() -> int:
 
 
 func fin_du_tour() -> void:
+	# Les colonies produisent, grandissent, construisent…
+	var nouvelles := PackedStringArray()
+	for c in colonies:
+		var bilan := c.tour(carte)
+		for texte in bilan["evenements"]:
+			nouvelles.append(texte)
+		for i in bilan["naissances"]:
+			creer_unite("colon", c.case)
 	tour += 1
 	for u in unites:
 		u.nouveau_tour()
 	selectionner(unite_suivante())
-	afficher_message("Nous sommes en %d." % annee())
+	nouvelles.insert(0, "Nous sommes en %d." % annee())
+	afficher_message("   ·   ".join(nouvelles))
 
 
 # ------------------------------------------------------------------ entrées
 
 ## Clavier et souris. _unhandled_input ne reçoit que ce que l'interface n'a pas utilisé.
 func _unhandled_input(event: InputEvent) -> void:
+	# Pendant que l'écran de colonie est ouvert, la carte ne réagit pas.
+	if ecran_colonie and ecran_colonie.visible:
+		return
 	# --- clavier (event.echo = touche maintenue enfoncée : on l'ignore)
 	if event is InputEventKey and event.pressed and not event.echo:
 		if DIRECTIONS_TOUCHES.has(event.keycode):
@@ -343,12 +395,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		# get_global_mouse_position : position de la souris en coordonnées de carte (zoom compris).
 		var case := Vector2i((get_global_mouse_position() / RenduCarte.TAILLE).floor())
+		# Un clic sur une colonie ouvre son écran.
+		var c := colonie_en(case)
+		if c:
+			ouvrir_colonie(c)
+			return
 		var ici := unites_en(case)
 		if ici.is_empty():
-			var c := colonie_en(case)
-			if c:
-				afficher_message("%s : %d habitant(s), %d outils, %d mousquets. (L'écran de colonie arrive bientôt.)"
-						% [c.nom, c.population(), c.entrepot["Outils"], c.entrepot["Mousquets"]])
 			return
 		# Plusieurs unités sur la case : chaque clic passe à la suivante.
 		var i := ici.find(unite_active)     # -1 si l'unité active n'est pas ici
