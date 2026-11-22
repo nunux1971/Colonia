@@ -95,6 +95,35 @@ const NATIONS := {
 	"hollande": {"nom": "Hollande", "peuple": "Hollandais", "adjectif": "hollandaise",
 			"couleur": Color(0.925, 0.471, 0.118)},
 }
+## Les TRIBUS amérindiennes. « genre » : leurs villages sont des campements (nomades),
+## des villages ou des cités ; « couleur » : fanions, peintures, toits des temples.
+## Chaque village prend la tribu de la région la plus proche (voir DonneesCarte.regions_tribus).
+const TRIBUS := {
+	"iroquois": {"nom": "Iroquois", "genre": "village", "couleur": Color(0.588, 0.235, 0.157)},
+	"cherokee": {"nom": "Cherokees", "genre": "village", "couleur": Color(0.690, 0.486, 0.157)},
+	"sioux": {"nom": "Sioux", "genre": "camp", "couleur": Color(0.471, 0.275, 0.549)},
+	"apache": {"nom": "Apaches", "genre": "camp", "couleur": Color(0.769, 0.361, 0.196)},
+	"azteque": {"nom": "Aztèques", "genre": "ville", "couleur": Color(0.157, 0.510, 0.431)},
+	"arawak": {"nom": "Arawaks", "genre": "village", "couleur": Color(0.235, 0.471, 0.706)},
+	"inca": {"nom": "Incas", "genre": "ville", "couleur": Color(0.808, 0.651, 0.157)},
+	"tupi": {"nom": "Tupis", "genre": "camp", "couleur": Color(0.314, 0.588, 0.235)},
+}
+## Ce que les Amérindiens peuvent désirer (chaque village en tire trois au hasard).
+const DESIRS_INDIENS := ["Rhum", "Cigares", "Tissu", "Manteaux", "Outils", "Mousquets", "Chevaux",
+		"Sucre", "Tabac", "Coton"]
+
+
+## L'humeur d'un village selon sa colère (de 0 à 100).
+static func humeur(alarme: float) -> String:
+	if alarme < 25:
+		return "amicaux"
+	if alarme < 50:
+		return "méfiants"
+	if alarme < 75:
+		return "irrités"
+	return "hostiles"
+
+
 const NOMS_COLONIES_RIVALES := {
 	"angleterre": ["Jamestown", "Plymouth", "Boston", "Charleston", "Salem", "Hartford", "Providence",
 			"Baltimore", "Savannah", "Richmond"],

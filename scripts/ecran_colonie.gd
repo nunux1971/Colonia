@@ -20,6 +20,9 @@ extends EcranBase
 
 signal habitant_sorti(colonie: Colonie, specialite: String)
 signal unite_integree(unite: Unite)     # une unité de la carte est devenue habitant
+## Un colon est déposé sur une case qui appartient à un village amérindien : c'est le jeu
+## qui demande au joueur s'il veut acheter ou prendre la case (voir Jeu._negocier_terre).
+signal terre_demandee(colonie: Colonie, d: Vector2i, habitant: Habitant)
 
 const TAILLE_CASE := 96        # une tuile de 32 px affichée ×3
 
@@ -27,6 +30,8 @@ var colonie: Colonie
 var carte: DonneesCarte
 var brouillard: Brouillard
 var occupees: Dictionary
+## Les terres amérindiennes : { case: "Iroquois", … }. Le jeu les remplit avant ouvrir().
+var terres_indiennes := {}
 var texture_carte: Texture2D
 ## Fonctions (Callable) fournies par le jeu, appelées à chaque rafraîchissement :
 ## l'écran a toujours la liste à jour, sans avoir besoin de connaître le jeu.
@@ -58,9 +63,26 @@ func ouvrir(c: Colonie, carte_: DonneesCarte, brouillard_: Brouillard, occupees_
 ## « donnees » vient du glisser-déposer : {"habitant": …} ou {"unite": …}.
 func deposer_sur_case(donnees: Dictionary, d: Vector2i) -> void:
 	var h := _habitant_depuis(donnees)
-	if h:
-		var erreur := colonie.affecter_case(h, d, carte, brouillard, occupees)
-		_apres(erreur if erreur != "" else _texte_message)
+	if h == null:
+		return
+	var c: Vector2i = colonie.case + d
+	if terres_indiennes.has(c):
+		_apres("Ces terres appartiennent aux %s." % terres_indiennes[c])
+		terre_demandee.emit(colonie, d, h)
+		return
+	var erreur := colonie.affecter_case(h, d, carte, brouillard, occupees)
+	_apres(erreur if erreur != "" else _texte_message)
+
+
+## Le jeu nous prévient que la case a été achetée (ou prise) : le colon peut s'y installer.
+func terre_liberee(d: Vector2i, h: Habitant) -> void:
+	var c: Vector2i = colonie.case + d
+	terres_indiennes.erase(c)
+	occupees.erase(c)
+	if not visible:
+		return
+	var erreur := colonie.affecter_case(h, d, carte, brouillard, occupees)
+	_apres(erreur if erreur != "" else "%s s'installe sur ses nouvelles terres." % h.nom())
 
 
 func deposer_dans_batiment(donnees: Dictionary, cle: String) -> void:
@@ -331,7 +353,12 @@ func _case(d: Vector2i, r: Dictionary) -> Control:
 		zone.add_child(prod)
 	else:
 		var refus := colonie.statut_case(d, carte, brouillard, occupees)
-		if refus != "":
+		if terres_indiennes.has(c):
+			# Terres indiennes : un voile rouge, et la marche à suivre dans l'infobulle.
+			zone.add_child(_rect_couleur(Color(0.45, 0.12, 0.05, 0.4)))
+			zone.tooltip_text += "\n(terres des %s : glissez un colon ici pour les acheter ou les prendre)" \
+					% terres_indiennes[c]
+		elif refus != "":
 			# Case indisponible : assombrie, avec la raison dans l'infobulle.
 			zone.add_child(_rect_couleur(Color(0, 0, 0, 0.55)))
 			zone.tooltip_text += "\n(%s)" % refus

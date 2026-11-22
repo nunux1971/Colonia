@@ -1,0 +1,655 @@
+## Les AMÉRINDIENS : les villages des huit tribus, leur humeur, leurs cadeaux et leurs raids.
+##
+## Repris de la version Python :
+##   - environ 54 villages répartis sur le continent ; chacun prend la tribu de la région
+##     la plus proche (Iroquois au nord-est, Aztèques au Mexique, Incas dans les Andes…) ;
+##   - chaque village a une COLÈRE (alarme, de 0 à 100) : elle monte quand nos colonies
+##     s'installent tout près, quand on les menace ou les attaque ; elle redescend avec le temps ;
+##   - amicaux, ils offrent parfois des vivres à nos colonies ; hostiles, ils lancent des RAIDS ;
+##   - on les VISITE en entrant dans le village (voir Jeu.visiter_village) :
+##       · un éclaireur parle au chef (terres révélées, cadeau… ou mort s'ils sont hostiles) ;
+##       · un colon libre apprend leur savoir et devient un spécialiste ;
+##       · un soldat ou un dragon exige un tribut, ou attaque le village ;
+##       · un prédicateur y fonde une MISSION (ils s'apaisent, des convertis nous rejoignent) ;
+##       · un navire chargé COMMERCE avec un village du bord de mer ;
+##   - les cases autour des villages sont leurs TERRES : pour y fonder une colonie ou y faire
+##     travailler un colon, il faut les acheter… ou les prendre, au risque de les fâcher ;
+##   - des BRAVES se promènent autour des villages et apportent parfois des cadeaux.
+class_name Amerindiens
+extends RefCounted
+
+var jeu: Jeu
+var villages: Array[Village] = []
+var braves: Array[Brave] = []
+## Les tribus déjà rencontrées (une fenêtre de premier contact s'affiche pour chacune).
+var rencontrees: Array[String] = []
+var contacts_a_annoncer: Array[String] = []
+## Les raids du dernier tour : le jeu les affiche dans une fenêtre, c'est important.
+var alertes: Array[String] = []
+var _hasard := RandomNumberGenerator.new()
+
+
+func _init(le_jeu: Jeu) -> void:
+	jeu = le_jeu
+	_hasard.randomize()
+
+
+# ================================================================== début de partie
+
+## Place les villages sur la carte, au hasard mais pas n'importe où :
+## sur la terre ferme (ni banquise ni montagne), à au moins 4 cases les uns des autres,
+## à plus de 7 cases du point d'arrivée du joueur.
+func generer() -> void:
+	var carte := jeu.carte
+	var nombre := carte.largeur * carte.hauteur / 90      # 53 villages pour une carte de 80 × 60
+	var candidates: Array[Vector2i] = []
+	for y in range(2, carte.hauteur - 2):
+		for x in carte.largeur:
+			var v := Vector2i(x, y)
+			if not carte.est_eau(x, y) and carte.terrain_en(x, y) != "arctique" \
+					and carte.relief_en(x, y) < 2 and _distance(v, carte.depart) > 7 and not _pres_d_une_colonie(v):
+				candidates.append(v)
+	# shuffle() mélange le tableau : on prend ensuite les cases dans cet ordre au hasard.
+	candidates.shuffle()
+	var places: Array[Vector2i] = []
+	for v in candidates:
+		var trop_pres := false
+		for autre in places:
+			if _distance(v, autre) < 4:
+				trop_pres = true
+				break
+		if not trop_pres:
+			places.append(v)
+			if places.size() >= nombre:
+				break
+
+	# Chaque tribu reçoit à peu près le même nombre de villages : au plus « plafond ».
+	var plafond := places.size() / Regles.TRIBUS.size() + 2
+	var compte := {}
+	for tribu in Regles.TRIBUS:
+		compte[tribu] = 0
+	# On attribue les villages du nord au sud (sort_custom : tri avec notre propre règle).
+	places.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y)
+	for i in places.size():
+		var tribu := _tribu_pour(places[i], i, places.size(), compte, plafond)
+		compte[tribu] += 1
+		var v := Village.new(places[i], tribu)
+		_preparer(v)
+		ajouter_village(v)
+	attribuer_terres()
+
+
+## Les terres de chaque village : les cases de terre ferme dans son rayon (1, ou 2 pour
+## une cité), sauf celles déjà prises par un autre village ou par une colonie.
+## Les petits villages choisissent d'abord, sinon les cités prendraient tout.
+func attribuer_terres() -> void:
+	var prises := {}
+	for v in villages:
+		prises[v.case] = true
+	for c in jeu.colonies + jeu.colonies_rivales:
+		prises[c.case] = true
+		for h in c.habitants:
+			if h.poste == "case":
+				prises[c.case + Vector2i(h.dx, h.dy)] = true
+	var par_rayon := villages.duplicate()
+	par_rayon.sort_custom(func(a: Village, b: Village) -> bool: return Village.GENRES[a.genre]["terres"] < Village.GENRES[b.genre]["terres"])
+	for v in par_rayon:
+		v.terres.clear()
+		var r: int = Village.GENRES[v.genre]["terres"]
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var w: Vector2i = v.case + Vector2i(dx, dy)
+				if jeu.carte.dans_la_carte(w.x, w.y) and not jeu.carte.est_eau(w.x, w.y) and not prises.has(w):
+					v.terres.append(w)
+					prises[w] = true
+
+
+## Vrai si une colonie (à nous ou à un rival) est à 2 cases ou moins. Utile quand on crée
+## les villages dans une partie déjà commencée (sauvegarde d'avant les Amérindiens).
+func _pres_d_une_colonie(case: Vector2i) -> bool:
+	for c in jeu.colonies + jeu.colonies_rivales:
+		if _distance(c.case, case) <= 2:
+			return true
+	return false
+
+
+## La tribu d'un village : celle de la région la plus proche (parmi les trois plus proches,
+## la première qui n'a pas atteint son plafond). Sans régions connues (vieille carte), on
+## découpe simplement la carte en bandes du nord au sud.
+func _tribu_pour(case: Vector2i, rang: int, total: int, compte: Dictionary, plafond: int) -> String:
+	var regions := jeu.carte.regions_tribus
+	var tribus: Array = Regles.TRIBUS.keys()
+	if regions.is_empty():
+		return tribus[mini(tribus.size() - 1, rang * tribus.size() / total)]
+	# Distance « en degrés » : sur la carte, un degré de latitude est plus petit qu'un degré
+	# de longitude (130° sur 60 cases contre 110° sur 80) ; on corrige pour comparer justement.
+	var centre := Vector2(case) + Vector2(0.5, 0.5)
+	tribus.sort_custom(func(a: String, b: String) -> bool: return _ecart_region(centre, regions[a]) < _ecart_region(centre, regions[b]))
+	for tribu in tribus.slice(0, 3):
+		if compte[tribu] < plafond:
+			return tribu
+	return tribus[0]
+
+
+static func _ecart_region(centre: Vector2, region: Vector2) -> float:
+	var d := centre - region
+	return Vector2(d.x * 1.1, d.y * 2.17).length()
+
+
+## Ce que le village enseigne, produit et désire, selon le terrain qui l'entoure.
+func _preparer(v: Village) -> void:
+	var carte := jeu.carte
+	var savoirs: Array[String] = []
+	var cultures: Array[String] = []
+	for d in Colonie.VOISINES:
+		var w: Vector2i = v.case + d
+		if not carte.dans_la_carte(w.x, w.y):
+			continue
+		var terrain := carte.terrain_en(w.x, w.y)
+		if carte.est_eau(w.x, w.y):
+			savoirs.append("pecheur")
+		elif carte.relief_en(w.x, w.y) == 2:
+			savoirs.append("argentier" if v.genre == "ville" else "mineur")
+		elif carte.relief_en(w.x, w.y) == 1:
+			savoirs.append("mineur")
+		elif carte.foret_en(w.x, w.y):
+			savoirs.append_array(["trappeur", "bucheron"])
+		else:
+			var bien: String = Regles.TERRAINS[terrain]["bien"]
+			var planteur: String = {"Sucre": "sucrier", "Tabac": "tabaculteur", "Coton": "cotonnier"}.get(bien, "fermier")
+			savoirs.append(planteur)
+			if bien in ["Sucre", "Tabac", "Coton"]:
+				cultures.append(bien)
+			if terrain == "plaine":
+				savoirs.append("fermier")
+	v.competence = savoirs[_hasard.randi_range(0, savoirs.size() - 1)] if not savoirs.is_empty() else "fermier"
+	match v.genre:
+		"ville":
+			v.produit = "Argent" if _hasard.randf() < 0.5 else (_au_hasard(cultures) if not cultures.is_empty() else "Coton")
+		"camp":
+			v.produit = "Fourrures"
+		_:
+			v.produit = _au_hasard(cultures) if not cultures.is_empty() and _hasard.randf() < 0.6 else "Fourrures"
+	# Trois désirs différents : on mélange la liste et on garde les trois premiers.
+	var envies: Array = Regles.DESIRS_INDIENS.duplicate()
+	envies.shuffle()
+	v.desirs.clear()
+	for bien in envies.slice(0, 3):
+		v.desirs.append(bien)
+	var bornes: Array = Village.GENRES[v.genre]["or"]
+	v.tresor = _hasard.randi_range(bornes[0], bornes[1])
+	v.tresor_max = v.tresor
+	v.alarme = _hasard.randi_range(0, 8)
+
+
+func _au_hasard(liste: Array) -> Variant:
+	return liste[_hasard.randi_range(0, liste.size() - 1)]
+
+
+## Le village entre dans la scène (dans le conteneur Villages, sous le brouillard).
+func ajouter_village(v: Village) -> void:
+	villages.append(v)
+	jeu.conteneur_villages.add_child(v)
+
+
+func retirer_village(v: Village) -> void:
+	villages.erase(v)
+	for b in braves.duplicate():
+		if b.village == v:
+			retirer_brave(b)
+	v.queue_free()
+
+
+func ajouter_brave(b: Brave) -> void:
+	braves.append(b)
+	jeu.conteneur_villages.add_child(b)
+
+
+func retirer_brave(b: Brave) -> void:
+	braves.erase(b)
+	b.queue_free()
+
+
+# ================================================================== questions
+
+func village_en(case: Vector2i) -> Village:
+	for v in villages:
+		if v.case == case:
+			return v
+	return null
+
+
+## Un village à « distance » cases ou moins (ou null).
+func village_proche(case: Vector2i, distance: int) -> Village:
+	for v in villages:
+		if _distance(v.case, case) <= distance:
+			return v
+	return null
+
+
+func brave_en(case: Vector2i) -> Brave:
+	for b in braves:
+		if b.case == case:
+			return b
+	return null
+
+
+## Le village à qui appartient cette case (ou null).
+func proprietaire_terre(case: Vector2i) -> Village:
+	for v in villages:
+		if case in v.terres:
+			return v
+	return null
+
+
+## Toutes les terres indiennes : { case: "Iroquois", … } (pour l'écran de colonie).
+func terres_indiennes() -> Dictionary:
+	var toutes := {}
+	for v in villages:
+		for w in v.terres:
+			toutes[w] = v.nom_tribu()
+	return toutes
+
+
+func cases_des_villages() -> Array[Vector2i]:
+	var liste: Array[Vector2i] = []
+	for v in villages:
+		liste.append(v.case)
+	return liste
+
+
+## Distance « de roi » (comme aux échecs) : le plus grand des deux écarts.
+static func _distance(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+# ================================================================== colère et contacts
+
+## Change la colère d'un village (« n » peut être négatif pour l'apaiser) ;
+## « tribu_entiere » : les autres villages de la même tribu l'apprennent aussi.
+func ajouter_alarme(v: Village, n: float, tribu_entiere := 0.0) -> void:
+	v.alarme = clampf(v.alarme + n, 0.0, 100.0)
+	if tribu_entiere != 0.0:
+		for autre in villages:
+			if autre.tribu == v.tribu and autre != v:
+				autre.alarme = clampf(autre.alarme + tribu_entiere, 0.0, 100.0)
+
+
+## Une unité du joueur arrive sur « case » : les villages voisins sont rencontrés.
+func verifier_contact(case: Vector2i) -> void:
+	for v in villages:
+		if _distance(v.case, case) <= 1:
+			rencontrer(v.tribu)
+
+
+func rencontrer(tribu: String) -> void:
+	if tribu in rencontrees:
+		return
+	rencontrees.append(tribu)
+	contacts_a_annoncer.append(tribu)
+
+
+func nombre_de_villages(tribu: String) -> int:
+	var n := 0
+	for v in villages:
+		if v.tribu == tribu:
+			n += 1
+	return n
+
+
+# ================================================================== tour des Amérindiens
+
+## Un tour de jeu. Renvoie les nouvelles à afficher ; les raids vont aussi dans « alertes ».
+func tour() -> Array[String]:
+	var nouvelles: Array[String] = []
+	for v in villages.duplicate():
+		# Nos colonies à 3 cases ou moins les inquiètent ; le temps les apaise.
+		var proches := 0
+		for c in jeu.colonies:
+			if _distance(c.case, v.case) <= 3:
+				proches += 1
+		# Une mission apaise un peu plus vite.
+		ajouter_alarme(v, mini(proches, 3) * 0.6 - (1.5 if v.mission else 1.0))
+		# Le trésor du village se reconstitue lentement.
+		v.tresor = mini(v.tresor_max, v.tresor + maxi(1, v.tresor_max / 60))
+		if not v.tribu in rencontrees:
+			continue
+		# Amicaux : un cadeau de temps en temps à la colonie la plus proche.
+		if v.alarme < 20 and _hasard.randf() < 0.015:
+			var amie := _colonie_la_plus_proche(v.case, 6)
+			if amie:
+				var bien: String = _au_hasard(["Nourriture", "Nourriture", v.produit])
+				var n := _hasard.randi_range(2, 6) * 10
+				amie.entrepot[bien] += n
+				nouvelles.append("Les %s offrent %d %s à %s en signe d'amitié." % [v.nom_tribu(), n, bien.to_lower(), amie.nom])
+		# Hostiles : un raid sur la colonie la plus proche.
+		elif v.alarme >= 75 and _hasard.randf() < 0.08:
+			var cible := _colonie_la_plus_proche(v.case, 8)
+			if cible:
+				var texte := _raid(v, cible)
+				nouvelles.append(texte)
+				alertes.append(texte)
+		# Une mission convertit parfois un habitant, qui rejoint une de nos colonies.
+		if v.mission and _hasard.randf() < 0.025:
+			var accueil := _colonie_la_plus_proche(v.case, 10)
+			if accueil:
+				jeu.creer_unite("colon", accueil.case, "converti")
+				nouvelles.append("Un converti de la mission des %s rejoint %s." % [v.nom_tribu(), accueil.nom])
+	nouvelles.append_array(_tour_des_braves())
+	return nouvelles
+
+
+func _colonie_la_plus_proche(case: Vector2i, distance_max: int) -> Colonie:
+	var meilleure: Colonie = null
+	var meilleure_distance := distance_max + 1
+	for c in jeu.colonies:
+		var d := _distance(c.case, case)
+		if d < meilleure_distance:
+			meilleure = c
+			meilleure_distance = d
+	return meilleure
+
+
+## Des guerriers attaquent une colonie. Les soldats et la palissade aident à les repousser.
+func _raid(v: Village, c: Colonie) -> String:
+	var soldats := 0
+	for u in jeu.unites_en(c.case):
+		if u.est_militaire():
+			soldats += 1
+	var chance := minf(0.9, 0.25 + 0.25 * soldats + (0.25 if "palissade" in c.construits else 0.0))
+	if _hasard.randf() < chance:
+		ajouter_alarme(v, -10)
+		return "Des guerriers %s attaquent %s, mais sont repoussés !" % [v.nom_tribu(), c.nom]
+	# Le raid réussit : leur colère retombe un peu (ils se sont vengés)…
+	ajouter_alarme(v, -20)
+	var r := _hasard.randf()
+	var biens: Array[String] = []
+	for bien in c.entrepot:
+		if c.entrepot[bien] > 0:
+			biens.append(bien)
+	if r < 0.4 and not biens.is_empty():
+		var bien: String = _au_hasard(biens)
+		var n := maxi(1, c.entrepot[bien] * _hasard.randi_range(30, 60) / 100)
+		c.entrepot[bien] -= n
+		return "Des guerriers %s pillent %s et emportent %d %s !" % [v.nom_tribu(), c.nom, n, bien.to_lower()]
+	if r < 0.65 and jeu.europe.tresor > 0:
+		var n := mini(400, maxi(1, jeu.europe.tresor / 10))
+		jeu.europe.tresor -= n
+		return "Des guerriers %s pillent %s et volent %d pièces d'or !" % [v.nom_tribu(), c.nom, n]
+	if r < 0.85 and c.marteaux > 0:
+		c.marteaux = 0
+		return "Des guerriers %s incendient le chantier de %s !" % [v.nom_tribu(), c.nom]
+	if c.habitants.size() > 1:
+		c.habitants.remove_at(_hasard.randi_range(0, c.habitants.size() - 1))
+		c.queue_redraw()
+		return "Un raid des %s sur %s fait une victime parmi les colons !" % [v.nom_tribu(), c.nom]
+	return "Des guerriers %s sèment la panique à %s." % [v.nom_tribu(), c.nom]
+
+
+# ================================================================== visites
+
+## Un éclaireur parle au chef. Renvoie le compte rendu.
+## Petite divergence avec l'original : l'éclaireur EXPERT n'est jamais tué et rapporte
+## de plus beaux cadeaux (il connaît les usages).
+func parler_au_chef(u: Unite, v: Village) -> String:
+	v.parle = true
+	var expert := u.specialite == "eclaireur"
+	var r := _hasard.randf()
+	ajouter_alarme(v, -3)
+	if v.alarme >= 70 and r < 0.3 and not expert:
+		jeu.retirer_unite(u)
+		return "Les %s, hostiles, ont tué votre éclaireur !" % v.nom_tribu()
+	if r < 0.35:
+		jeu.brouillard.reveler(v.case, 7)
+		return "Le chef vous raconte les légendes de ses ancêtres : les terres alentour vous sont révélées."
+	if r < (0.85 if expert else 0.7):
+		var cadeau := _hasard.randi_range(5, 30) * (25 if v.genre == "ville" else 10)
+		if expert:
+			cadeau = cadeau * 3 / 2
+		jeu.europe.tresor += cadeau
+		return "Le chef vous offre un présent de %d pièces d'or." % cadeau
+	return "Le chef vous écoute poliment, sans plus."
+
+
+## Un colon libre vit parmi eux et apprend leur savoir : il devient un spécialiste.
+func instruire(u: Unite, v: Village) -> String:
+	u.specialite = v.competence
+	v.instruit = true
+	ajouter_alarme(v, -5)
+	u.queue_redraw()
+	return "Le colon vit plusieurs saisons parmi les %s et devient %s !" % [v.nom_tribu(),
+			String(Regles.SPECIALITES[v.competence]["nom"]).to_lower()]
+
+
+## Un soldat ou un dragon exige un tribut : de l'or s'ils ont peur, leur colère sinon.
+func exiger_tribut(_u: Unite, v: Village) -> String:
+	if v.alarme < 50 and _hasard.randf() < 0.55:
+		var montant := maxi(20, v.tresor / 4)
+		v.tresor -= mini(v.tresor, montant)
+		jeu.europe.tresor += montant
+		ajouter_alarme(v, 15, 3)
+		return "Intimidés, les %s vous remettent %d pièces d'or." % [v.nom_tribu(), montant]
+	ajouter_alarme(v, 25, 5)
+	return "Les %s refusent avec mépris. Leur colère grandit." % v.nom_tribu()
+
+
+## Attaque d'un village. Il faut plusieurs victoires (ses braves) pour le détruire.
+func attaquer(u: Unite, v: Village) -> String:
+	var a := Combat.puissance(jeu, u, true, u.case)
+	var d: float = Village.GENRES[v.genre]["defense"] * (1.25 if v.alarme >= 50 else 1.0)
+	u.mouvements_restants = 0
+	u.fortifie = false
+	u.queue_redraw()
+	ajouter_alarme(v, 40, 15)
+	var debut := "%s (%.1f) attaque le %s (%.1f) : " % [u.nom(), a, v.titre().to_lower(), d]
+	if _hasard.randf() >= a / (a + d):
+		# Défaite : comme contre les Européens, l'unité recule d'un cran (et perd ses galons).
+		return debut + "défaite ! " + Combat.vaincu(jeu, u)
+	var texte := debut + "victoire ! "
+	if u.est_militaire() and u.specialite == "" and _hasard.randf() < 0.2:
+		u.specialite = "veteran"
+		u.queue_redraw()
+		texte += "(Il gagne ses galons de vétéran !) "
+	v.braves -= 1
+	if v.braves > 0:
+		return texte + "Les braves reculent ; il en reste %d." % v.braves
+	# Le village est détruit : on trouve de l'or dans les ruines, la tribu crie vengeance.
+	var bornes: Array = Village.GENRES[v.genre]["butin"]
+	var butin := _hasard.randi_range(bornes[0], bornes[1])
+	jeu.europe.tresor += butin
+	retirer_village(v)
+	for autre in villages:
+		if autre.tribu == v.tribu:
+			ajouter_alarme(autre, 30)
+	return texte + "Le %s est détruit. Vous trouvez %d pièces d'or dans les ruines. Toute la tribu des %s crie vengeance." \
+			% [v.titre().to_lower(), butin, v.nom_tribu()]
+
+
+# ================================================================== terres
+
+## Acheter une case de leurs terres. Renvoie un message ; « » si l'achat a réussi.
+func acheter_terre(case: Vector2i) -> String:
+	var v := proprietaire_terre(case)
+	if v == null:
+		return ""
+	var prix := v.prix_terre()
+	if jeu.europe.tresor < prix:
+		return "Pas assez d'or pour acheter ces terres (%d pièces)." % prix
+	jeu.europe.tresor -= prix
+	v.tresor += prix
+	v.terres.erase(case)
+	ajouter_alarme(v, -2)
+	return ""
+
+
+## Prendre une case de force : c'est gratuit, mais toute la tribu s'en souvient.
+func prendre_terre(case: Vector2i) -> void:
+	var v := proprietaire_terre(case)
+	if v == null:
+		return
+	v.terres.erase(case)
+	ajouter_alarme(v, 20, 6)
+
+
+# ================================================================== missions
+
+## Un prédicateur s'installe au village : la mission les apaise et convertit des habitants.
+func fonder_mission(u: Unite, v: Village) -> String:
+	v.mission = true
+	v.queue_redraw()
+	ajouter_alarme(v, -15)
+	jeu.retirer_unite(u)
+	return "Le prédicateur fonde une mission chez les %s. Avec le temps, des convertis rejoindront nos colonies." \
+			% v.nom_tribu()
+
+
+# ================================================================== commerce
+
+## Ce qu'un village offre pour « n » unités d'un bien : bien plus que l'Europe pour ce
+## qu'il désire (surtout son premier désir), presque rien pour ce qu'il produit lui-même.
+## Il ne peut pas payer plus que son trésor, et il paie moins quand il est fâché.
+func offre(v: Village, bien: String, n: int) -> int:
+	var base := maxi(1, jeu.europe.prix_vente(bien))
+	var facteur := 1.0
+	if not v.desirs.is_empty() and bien == v.desirs[0]:
+		facteur = 2.5
+	elif bien in v.desirs:
+		facteur = 2.0
+	elif bien == v.produit:
+		facteur = 0.3
+	return clampi(int(n * base * facteur * (1.0 - v.alarme / 200.0)), 0, v.tresor)
+
+
+## Prix de 100 unités de ce que produit le village (un peu moins cher qu'en Europe).
+func prix_produit(v: Village) -> int:
+	return Europe.CALE * maxi(1, jeu.europe.prix_vente(v.produit)) * 6 / 10
+
+
+func vendre(navire: Unite, v: Village, i: int) -> String:
+	var cale: Dictionary = navire.marchandises[i]
+	var bien: String = cale["bien"]
+	var n: int = cale["quantite"]
+	var prix := offre(v, bien, n)
+	if prix <= 0:
+		return "Les %s n'ont plus d'or à vous offrir." % v.nom_tribu()
+	navire.marchandises.remove_at(i)
+	navire.queue_redraw()
+	v.tresor -= prix
+	jeu.europe.tresor += prix
+	ajouter_alarme(v, -4)
+	# Un désir satisfait est parfois remplacé par un autre.
+	if bien in v.desirs and _hasard.randf() < 0.5:
+		v.desirs.erase(bien)
+		var autres: Array = Regles.DESIRS_INDIENS.filter(func(b: String) -> bool: return not b in v.desirs and b != bien)
+		v.desirs.append(_au_hasard(autres))
+	return "Vente aux %s : %d %s pour %d pièces d'or." % [v.nom_tribu(), n, bien.to_lower(), prix]
+
+
+func acheter(navire: Unite, v: Village) -> String:
+	var prix := prix_produit(v)
+	if jeu.europe.tresor < prix:
+		return "Pas assez d'or (%d pièces)." % prix
+	if navire.place_pour(v.produit) < Europe.CALE:
+		return "Il faut une cale vide."
+	navire.charger(v.produit, Europe.CALE)
+	jeu.europe.tresor -= prix
+	v.tresor += prix
+	ajouter_alarme(v, -2)
+	return "Achat de %d %s aux %s pour %d pièces d'or." % [Europe.CALE, v.produit.to_lower(), v.nom_tribu(), prix]
+
+
+## Offrir une cale en cadeau : la colère du village (et un peu de la tribu) retombe.
+func offrir(navire: Unite, v: Village, i: int) -> String:
+	var cale: Dictionary = navire.marchandises[i]
+	navire.marchandises.remove_at(i)
+	navire.queue_redraw()
+	var bien: String = cale["bien"]
+	var n: int = cale["quantite"]
+	var gain := maxi(5, n * maxi(1, jeu.europe.prix_vente(bien)) / 15)
+	ajouter_alarme(v, -gain, -gain / 3.0)
+	return "Les %s apprécient votre cadeau (%d %s)." % [v.nom_tribu(), n, bien.to_lower()]
+
+
+# ================================================================== braves
+
+## Les braves naissent dans les villages des tribus rencontrées, se promènent autour,
+## apportent des cadeaux aux colonies voisines, puis rentrent chez eux.
+func _tour_des_braves() -> Array[String]:
+	var nouvelles: Array[String] = []
+	var connus := villages.filter(func(v: Village) -> bool: return v.tribu in rencontrees)
+	if not connus.is_empty() and braves.size() < connus.size() / 2 and _hasard.randf() < 0.3:
+		var v: Village = _au_hasard(connus)
+		var depart := _case_libre_autour(v.case, v)
+		if depart != Vector2i(-1, -1):
+			ajouter_brave(Brave.new(v, depart))
+	for b in braves.duplicate():
+		var suivante := _case_libre_autour(b.case, b.village)
+		if suivante != Vector2i(-1, -1):
+			b.aller_en(suivante)
+		# À côté d'une de nos colonies, un brave d'une tribu amicale apporte un cadeau.
+		var c := _colonie_la_plus_proche(b.case, 1)
+		if c and b.village.alarme < 25 and _hasard.randf() < 0.3:
+			var bien: String = _au_hasard(["Nourriture", b.village.produit])
+			var n := _hasard.randi_range(1, 4) * 10
+			c.entrepot[bien] += n
+			nouvelles.append("Un brave %s apporte %d %s à %s." % [b.village.nom_tribu(), n, bien.to_lower(), c.nom])
+		if _hasard.randf() < 0.05:
+			retirer_brave(b)
+	return nouvelles
+
+
+## Une case voisine de « case » où un brave peut aller (terre ferme, libre, à 5 cases
+## au plus de son village), au hasard ; (-1, -1) s'il n'y en a pas.
+func _case_libre_autour(case: Vector2i, v: Village) -> Vector2i:
+	var choix: Array[Vector2i] = []
+	for d in Colonie.VOISINES:
+		var w: Vector2i = case + d
+		if _distance(w, v.case) <= 5 and _case_libre_pour_brave(w):
+			choix.append(w)
+	if choix.is_empty():
+		return Vector2i(-1, -1)
+	return choix[_hasard.randi_range(0, choix.size() - 1)]
+
+
+func _case_libre_pour_brave(w: Vector2i) -> bool:
+	var carte := jeu.carte
+	if not carte.dans_la_carte(w.x, w.y) or carte.est_eau(w.x, w.y) or carte.relief_en(w.x, w.y) == 2:
+		return false
+	if village_en(w) or brave_en(w) or jeu.colonie_quelconque_en(w) or jeu.unite_rivale_en(w):
+		return false
+	return jeu.unites_en(w).is_empty()
+
+
+## Une de nos unités veut entrer sur la case d'un brave : il s'écarte poliment
+## (ou rentre au village s'il n'a nulle part où aller).
+func ecarter_brave(b: Brave) -> void:
+	var ailleurs := _case_libre_autour(b.case, b.village)
+	if ailleurs == Vector2i(-1, -1):
+		retirer_brave(b)
+	else:
+		b.aller_en(ailleurs)
+
+
+# ================================================================== rapport
+
+## Touche I : les affaires indiennes, tribu par tribu.
+func rapport() -> String:
+	if rencontrees.is_empty():
+		return "Vous n'avez encore rencontré aucune tribu."
+	var lignes := PackedStringArray()
+	for tribu in Regles.TRIBUS:
+		if not tribu in rencontrees:
+			continue
+		var n := 0
+		var colere := 0.0
+		for v in villages:
+			if v.tribu == tribu:
+				n += 1
+				colere += v.alarme
+		if n == 0:
+			lignes.append("%s : anéantis." % Regles.TRIBUS[tribu]["nom"])
+			continue
+		var genre: String = Village.GENRES[Regles.TRIBUS[tribu]["genre"]]["nom"]
+		lignes.append("%s : %d %s%s, %s." % [Regles.TRIBUS[tribu]["nom"], n, genre, "s" if n > 1 else "",
+				Regles.humeur(colere / n)])
+	return "\n".join(lignes)

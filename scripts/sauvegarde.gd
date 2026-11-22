@@ -65,6 +65,7 @@ static func vers_dictionnaire(jeu: Jeu) -> Dictionary:
 		"unites": unites,
 		"europe": europe_vers(jeu.europe),
 		"rivaux": jeu.rivaux.etat,
+		"amerindiens": amerindiens_vers(jeu.amerindiens),
 		"camera": [jeu.camera.position.x, jeu.camera.position.y],
 	}
 
@@ -73,6 +74,10 @@ static func carte_vers(carte: DonneesCarte) -> Dictionary:
 	var cibles := {}
 	for nation in carte.cibles_rivaux:
 		cibles[nation] = case_vers(carte.cibles_rivaux[nation])
+	var regions := {}
+	for tribu in carte.regions_tribus:
+		var r: Vector2 = carte.regions_tribus[tribu]
+		regions[tribu] = [r.x, r.y]
 	return {
 		"largeur": carte.largeur, "hauteur": carte.hauteur,
 		"terrain": Array(carte.terrain),
@@ -82,6 +87,8 @@ static func carte_vers(carte: DonneesCarte) -> Dictionary:
 		"route": Marshalls.raw_to_base64(carte.route),
 		"depart": case_vers(carte.depart),
 		"cibles_rivaux": cibles,
+		# Vector2 → [x, y] (JSON ne connaît pas les vecteurs).
+		"regions_tribus": regions,
 	}
 
 
@@ -134,6 +141,25 @@ static func europe_vers(e: Europe) -> Dictionary:
 	}
 
 
+static func amerindiens_vers(a: Amerindiens) -> Dictionary:
+	var villages := []
+	for v in a.villages:
+		var terres := []
+		for w in v.terres:
+			terres.append(case_vers(w))
+		villages.append({
+			"case": case_vers(v.case), "tribu": v.tribu, "genre": v.genre, "competence": v.competence,
+			"produit": v.produit, "desirs": v.desirs, "alarme": v.alarme, "tresor": v.tresor,
+			"tresor_max": v.tresor_max, "braves": v.braves, "parle": v.parle, "instruit": v.instruit,
+			"visite": v.visite, "mission": v.mission, "terres": terres,
+		})
+	# Un brave est rattaché à son village par le NUMÉRO du village dans la liste.
+	var braves := []
+	for b in a.braves:
+		braves.append({"case": case_vers(b.case), "village": a.villages.find(b.village)})
+	return {"villages": villages, "rencontrees": a.rencontrees, "braves": braves}
+
+
 ## JSON ne connaît pas Vector2i : on écrit une case comme une liste [x, y].
 static func case_vers(c: Vector2i) -> Array:
 	return [c.x, c.y]
@@ -159,6 +185,9 @@ static func carte_depuis(d: Dictionary) -> DonneesCarte:
 	c.depart = case_depuis(d["depart"])
 	for nation in d["cibles_rivaux"]:
 		c.cibles_rivaux[nation] = case_depuis(d["cibles_rivaux"][nation])
+	var regions: Dictionary = d.get("regions_tribus", {})
+	for tribu in regions:
+		c.regions_tribus[tribu] = Vector2(float(regions[tribu][0]), float(regions[tribu][1]))
 	return c
 
 
@@ -231,6 +260,36 @@ static func europe_depuis(d: Dictionary, e: Europe, jeu: Jeu) -> void:
 		e.navires_au_port.append(unite_depuis(ud, jeu))
 	for v in d["voyages"]:
 		e.voyages.append({"navire": unite_depuis(v["navire"], jeu), "vers": v["vers"], "tours": int(v["tours"])})
+
+
+static func amerindiens_depuis(d: Dictionary, a: Amerindiens) -> void:
+	for t in d["rencontrees"]:
+		a.rencontrees.append(t)
+	for vd in d["villages"]:
+		var v := Village.new(case_depuis(vd["case"]), vd["tribu"])
+		v.genre = vd["genre"]
+		v.competence = vd["competence"]
+		v.produit = vd["produit"]
+		for bien in vd["desirs"]:
+			v.desirs.append(bien)
+		v.alarme = float(vd["alarme"])
+		v.tresor = int(vd["tresor"])
+		v.tresor_max = int(vd["tresor_max"])
+		v.braves = int(vd["braves"])
+		v.parle = vd["parle"]
+		v.instruit = vd["instruit"]
+		v.visite = vd["visite"]
+		v.mission = vd.get("mission", false)
+		for w in vd.get("terres", []):
+			v.terres.append(case_depuis(w))
+		a.ajouter_village(v)
+	# Sauvegarde d'avant les terres indiennes : on les attribue maintenant.
+	if not d["villages"].is_empty() and not d["villages"][0].has("terres"):
+		a.attribuer_terres()
+	for bd in d.get("braves", []):
+		var i := int(bd["village"])
+		if i >= 0 and i < a.villages.size():
+			a.ajouter_brave(Brave.new(a.villages[i], case_depuis(bd["case"])))
 
 
 ## Remet l'état des rivaux (les nombres redeviennent des entiers ou des décimaux).

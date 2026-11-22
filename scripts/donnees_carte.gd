@@ -27,6 +27,9 @@ var route: PackedByteArray = PackedByteArray()
 var depart: Vector2i = Vector2i.ZERO                # case d'arrivée de la caravelle
 ## Pour chaque nation rivale, la région où elle s'installe : { "angleterre": Vector2i, … }
 var cibles_rivaux := {}
+## Pour chaque tribu amérindienne, le cœur de sa région : { "iroquois": Vector2(40, 12.5), … }
+## (des Vector2 et non des Vector2i : ce sont des positions « entre » les cases).
+var regions_tribus := {}
 
 
 ## Charge une carte depuis un fichier JSON (produit par outils/exporter_carte.py).
@@ -54,6 +57,9 @@ static func charger(chemin: String) -> DonneesCarte:
 	var cibles: Dictionary = json.get("cibles_rivaux", {})
 	for nation in cibles:
 		c.cibles_rivaux[nation] = Vector2i(int(cibles[nation][0]), int(cibles[nation][1]))
+	var regions: Dictionary = json.get("regions_tribus", {})
+	for tribu in regions:
+		c.regions_tribus[tribu] = Vector2(float(regions[tribu][0]), float(regions[tribu][1]))
 	# Au début, rien n'est aménagé : deux tableaux remplis de zéros.
 	c.laboure.resize(c.largeur * c.hauteur)
 	c.route.resize(c.largeur * c.hauteur)

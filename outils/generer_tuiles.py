@@ -650,6 +650,99 @@ def atlas(images, cols):
     return a
 
 
+# ------------------------------------------------------------------ Amérindiens
+def village(kind):
+    """Village amérindien. Comme pour les colonies : la base (ligne 0 de la planche) et,
+    à part, les parties en niveaux de gris (ligne 1) teintées dans le jeu à la couleur de la tribu.
+    kind : "camp" (tipis), "village" (maisons longues), "ville" (pyramide à degrés), "brave" (guerrier)."""
+    base = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+    teinte = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+    db, dt = ImageDraw.Draw(base), ImageDraw.Draw(teinte)
+    blanc, gris = (255, 255, 255, 255), (170, 170, 170, 255)
+    if kind == "camp":
+        cuir, cuir_o, cuir_c = (196, 164, 112), (140, 108, 66), (226, 204, 156)
+        for x0, y0, h in ((3, 22, 13), (17, 27, 15), (11, 15, 11)):
+            # tipi : triangle de peau, côté droit à l'ombre, porte sombre, perches qui dépassent
+            db.polygon([(x0, y0), (x0 + h * 3 // 4, y0 - h), (x0 + h * 3 // 2, y0)], fill=cuir)
+            db.polygon([(x0 + h * 3 // 4, y0 - h), (x0 + h * 3 // 2, y0), (x0 + h * 3 // 4, y0)], fill=cuir_o)
+            db.line((x0 + 1, y0, x0 + h * 3 // 4, y0 - h + 1), fill=cuir_c)
+            db.line((x0 + h * 3 // 4 - 2, y0 - h - 3, x0 + h * 3 // 4, y0 - h), fill=(90, 60, 34))
+            db.line((x0 + h * 3 // 4 + 2, y0 - h - 3, x0 + h * 3 // 4, y0 - h), fill=(90, 60, 34))
+            db.polygon([(x0 + h * 3 // 4 - 2, y0), (x0 + h * 3 // 4, y0 - 4), (x0 + h * 3 // 4 + 2, y0)],
+                       fill=(60, 40, 22))
+            # bande peinte aux couleurs de la tribu
+            yb = y0 - h // 2
+            dt.line((x0 + h * 3 // 8 + 1, yb, x0 + h * 9 // 8 - 1, yb), fill=blanc)
+            dt.line((x0 + h * 3 // 8 + 2, yb + 1, x0 + h * 9 // 8 - 2, yb + 1), fill=gris)
+        db.point((14, 29), fill=(240, 140, 40)); db.point((15, 28), fill=(250, 210, 90))   # feu
+    elif kind == "village":
+        ecorce, ecorce_o, ecorce_c = (132, 92, 52), (92, 62, 34), (172, 128, 80)
+        for x0, y0, w in ((2, 10, 16), (14, 18, 16), (4, 23, 13)):
+            # maison longue : toit arrondi d'écorce, nervures, porte au milieu
+            db.rectangle((x0, y0 + 2, x0 + w - 1, y0 + 7), fill=ecorce)
+            db.rectangle((x0 + 1, y0, x0 + w - 2, y0 + 2), fill=ecorce_c)
+            db.line((x0, y0 + 7, x0 + w - 1, y0 + 7), fill=ecorce_o)
+            for xx in range(x0 + 3, x0 + w - 1, 3):
+                db.line((xx, y0 + 1, xx, y0 + 6), fill=ecorce_o)
+            db.rectangle((x0 + w // 2 - 1, y0 + 4, x0 + w // 2, y0 + 7), fill=(50, 32, 18))
+        # mât et fanion de la tribu
+        db.line((27, 2, 27, 16), fill=(70, 46, 26))
+        dt.polygon([(28, 2), (31, 4), (28, 6)], fill=blanc)
+        dt.point((28, 5), fill=gris)
+    elif kind == "ville":
+        pierre, pierre_o, pierre_c = (190, 178, 150), (130, 120, 98), (226, 216, 192)
+        for i, (w, h) in enumerate(((24, 5), (18, 5), (12, 5), (7, 4))):
+            y = 28 - 5 * (i + 1)
+            x = 16 - w // 2
+            db.rectangle((x, y, x + w - 1, y + h - 1), fill=pierre)
+            db.rectangle((x + w * 2 // 3, y, x + w - 1, y + h - 1), fill=pierre_o)
+            db.line((x, y, x + w - 1, y), fill=pierre_c)
+        db.rectangle((14, 9, 17, 27), fill=(150, 136, 110))     # escalier
+        for y in range(10, 27, 2):
+            db.line((14, y, 17, y), fill=(120, 108, 88))
+        # temple au sommet, toit aux couleurs de la tribu
+        dt.rectangle((12, 4, 19, 7), fill=blanc)
+        dt.rectangle((16, 4, 19, 7), fill=gris)
+        dt.polygon([(11, 4), (15, 1), (20, 4)], fill=blanc)
+        # deux petites maisons au pied
+        for hx in (1, 25):
+            db.rectangle((hx, 23, hx + 5, 28), fill=(200, 186, 150))
+            db.rectangle((hx, 22, hx + 5, 23), fill=(150, 130, 100))
+            db.point((hx + 2, 27), fill=(60, 40, 22))
+    else:   # brave : guerrier à pied avec un arc, plume et pagne aux couleurs de la tribu
+        peau, peau_o = (190, 120, 76), (146, 86, 50)
+        db.rectangle((13, 22, 14, 28), fill=peau); db.rectangle((17, 22, 18, 28), fill=peau_o)
+        db.rectangle((12, 28, 14, 29), fill=(120, 80, 40)); db.rectangle((17, 28, 19, 29), fill=(120, 80, 40))
+        db.rectangle((12, 12, 19, 19), fill=peau)                 # torse
+        db.line((19, 13, 19, 19), fill=peau_o)
+        db.line((11, 13, 9, 19), fill=peau); db.line((20, 13, 22, 19), fill=peau_o)   # bras
+        db.rectangle((13, 6, 18, 11), fill=peau)                  # tête
+        db.rectangle((13, 5, 18, 7), fill=(30, 24, 20))           # cheveux
+        db.line((13, 7, 13, 12), fill=(30, 24, 20))
+        db.point((14, 9), fill=(30, 20, 12)); db.point((17, 9), fill=(30, 20, 12))
+        # arc et carquois
+        db.arc((20, 6, 28, 26), 270, 90, fill=(120, 76, 32))
+        db.line((24, 6, 24, 26), fill=(220, 210, 180))
+        db.line((10, 10, 13, 15), fill=(110, 70, 30))
+        # partie teintée : plume, bandeau, pagne
+        dt.line((16, 0, 16, 4), fill=blanc); dt.point((17, 1), fill=gris)
+        dt.line((13, 6, 18, 6), fill=blanc)
+        dt.rectangle((12, 19, 19, 22), fill=blanc)
+        dt.rectangle((16, 19, 19, 22), fill=gris)
+    # contour commun ; là où il y a de la teinte, la base est vide
+    a, t = np.array(base), np.array(teinte)
+    occupe = (a[:, :, 3] > 0) | (t[:, :, 3] > 0)
+    a[grow(occupe, 1) & ~occupe] = OUTLINE
+    a[t[:, :, 3] > 0] = (0, 0, 0, 0)
+    return Image.fromarray(a, "RGBA"), Image.fromarray(t, "RGBA")
+
+
+def villages():
+    """villages.png : colonnes camp, village, ville, brave ; ligne 0 = base, ligne 1 = à teinter."""
+    v = [village(k) for k in ("camp", "village", "ville", "brave")]
+    return atlas([x[0] for x in v] + [x[1] for x in v], 4)
+
+
 if __name__ == "__main__":
     names = ["ocean", "highseas", "shallow"] + LAND
     tex = {n: [texture(n, i + 1, v) for v in range(4)] for i, n in enumerate(names)}
@@ -679,4 +772,5 @@ if __name__ == "__main__":
     petite, grande = colonie(False), colonie(True)
     # ligne 0 : murs (petite, grande) ; ligne 1 : toits à teinter (petite, grande)
     atlas([petite[0], grande[0], petite[1], grande[1]], 2).save(f"{OUT}/colonies.png")
+    villages().save(f"{OUT}/villages.png")
     print("ok")

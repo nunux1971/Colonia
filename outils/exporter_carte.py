@@ -39,6 +39,10 @@ carte = {
     # sur la côte la plus proche de ce point).
     "cibles_rivaux": {k: [round(v) for v in nm.ll_to_xy(*nm.NATION_TARGETS[k])]
                       for k in ("angleterre", "espagne", "hollande")},
+    # Cœur de la région de chaque tribu amérindienne (en cases, valeurs réelles) :
+    # Godot place les villages et donne à chacun la tribu de la région la plus proche.
+    "regions_tribus": {k: [round(v, 1) for v in nm.ll_to_xy(*nm.TRIBE_REGIONS[k])]
+                       for k in nm.TRIBE_REGIONS},
 }
 sortie = os.path.join(ICI, "..", "data", "carte_test.json")
 with open(sortie, "w", encoding="utf-8") as f:

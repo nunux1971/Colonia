@@ -5,6 +5,7 @@
 ##   Jeu (Node2D, ce script)
 ##   ├── Carte (Sprite2D)            → l'image de la carte
 ##   ├── Colonies (Node2D)           → contient les colonies (créées par le code)
+##   ├── Villages (Node2D)           → les villages amérindiens (créés par le code)
 ##   ├── Unites (Node2D)             → contient les unités (créées par le code)
 ##   ├── Brouillard (Sprite2D)       → brouillard.gd + shader, par-dessus le reste
 ##   ├── Camera (Camera2D)           → camera_carte.gd
@@ -37,6 +38,7 @@ const DIRECTIONS_TOUCHES := {
 # donc quand ses enfants existent. « $Carte » = le nœud enfant nommé Carte.
 @onready var carte_sprite: Sprite2D = $Carte
 @onready var conteneur_colonies: Node2D = $Colonies
+@onready var conteneur_villages: Node2D = $Villages
 @onready var conteneur_unites: Node2D = $Unites
 @onready var brouillard: Brouillard = $Brouillard
 @onready var camera: Camera2D = $Camera
@@ -57,6 +59,8 @@ var colonies: Array[Colonie] = []
 var unites_rivales: Array[Unite] = []
 var colonies_rivales: Array[Colonie] = []
 var rivaux: Rivaux
+## Les villages amérindiens et leur humeur (voir amerindiens.gd).
+var amerindiens: Amerindiens
 var ecran_colonie: EcranColonie
 var ecran_europe: EcranEurope
 ## L'Europe : trésor, marché, quais, navires en mer (voir europe.gd).
@@ -111,10 +115,13 @@ func _ready() -> void:
 	ecran_colonie.habitant_sorti.connect(_sur_habitant_sorti)
 	ecran_colonie.ferme.connect(_sur_ecran_ferme)
 	ecran_colonie.unite_integree.connect(retirer_unite)
+	ecran_colonie.terre_demandee.connect(_sur_terre_demandee)
 	ecran_europe = EcranEurope.new()
 	couche.add_child(ecran_europe)
 	ecran_europe.ferme.connect(_sur_ecran_ferme)
 
+	# Les Amérindiens d'abord : les rivaux évitent leurs villages en s'installant.
+	amerindiens = Amerindiens.new(self)
 	rivaux = Rivaux.new(self)
 	if sauvegarde.is_empty():
 		nouvelle_partie()
@@ -124,7 +131,8 @@ func _ready() -> void:
 
 ## Début d'une nouvelle partie : les rivaux s'installent, la caravelle arrive.
 func nouvelle_partie() -> void:
-	# --- les nations rivales s'installent sur le continent
+	# --- les villages amérindiens, puis les nations rivales s'installent sur le continent
+	amerindiens.generer()
 	rivaux.installer()
 
 	# --- les premières unités : la caravelle, avec un soldat et un pionnier à bord
@@ -157,6 +165,11 @@ func restaurer_partie(d: Dictionary) -> void:
 	brouillard.restaurer(Marshalls.base64_to_raw(d["explore"]))
 	Sauvegarde.rivaux_depuis(d["rivaux"], rivaux)
 	Sauvegarde.europe_depuis(d["europe"], europe, self)
+	# Une sauvegarde d'avant les Amérindiens n'a pas de villages : on les crée.
+	if d.has("amerindiens"):
+		Sauvegarde.amerindiens_depuis(d["amerindiens"], amerindiens)
+	else:
+		amerindiens.generer()
 	for cd in d["colonies"]:
 		var c := Sauvegarde.colonie_depuis(cd, self)
 		conteneur_colonies.add_child(c)
@@ -308,6 +321,18 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 	var cible := u.case + direction
 	if not carte.dans_la_carte(cible.x, cible.y):
 		return false
+	# Un village amérindien : on lui rend VISITE (jamais pendant un trajet automatique).
+	var village := amerindiens.village_en(cible)
+	if village:
+		if manuel and u.est_navire():
+			commercer(u, village)
+		elif manuel:
+			visiter_village(u, village)
+		return false
+	# Un brave se promène sur la case : il s'écarte pour laisser passer nos hommes.
+	var brave := amerindiens.brave_en(cible)
+	if brave and not u.est_navire():
+		amerindiens.ecarter_brave(brave)
 	# Une colonie ou une unité d'une nation rivale : on l'ATTAQUE (si on le peut).
 	var camp = Combat.camp_sur(self, cible)
 	if camp != null and camp != "":
@@ -348,6 +373,8 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 	var nouvelle_terre := _terre_inconnue_autour(cible, u.portee_vue())
 	u.deplacer_vers(cible, cout_deplacement(u, u.case, cible))
 	brouillard.reveler(cible, u.portee_vue())
+	if not u.est_navire():
+		amerindiens.verifier_contact(cible)
 	camera.suivre(Vector2(cible * RenduCarte.TAILLE) + Vector2(RenduCarte.TAILLE, RenduCarte.TAILLE) / 2.0)
 	if nouvelle_terre and u.est_navire():
 		afficher_message("Terre en vue !")
@@ -501,6 +528,7 @@ func debarquer_tout(navire: Unite, cible: Vector2i) -> void:
 	for p in passagers:
 		navire.debarquer(p, cible)
 		brouillard.reveler(cible, p.portee_vue())
+	amerindiens.verifier_contact(cible)
 	afficher_message("Vos hommes débarquent sur le rivage !")
 	# Comme dans la version Python, on sélectionne le premier passager débarqué
 	# (il a déjà joué, mais on voit ainsi où il se trouve).
@@ -515,6 +543,176 @@ func _terre_inconnue_autour(centre: Vector2i, rayon: int) -> bool:
 					and not brouillard.est_explore(Vector2i(x, y)):
 				return true
 	return false
+
+
+# ------------------------------------------------------------------ Amérindiens
+
+## Une unité entre dans un village amérindien : une fenêtre propose ce qu'elle peut y faire.
+## Le bouton « Partir » ne coûte rien ; toute autre action termine le tour de l'unité.
+func visiter_village(u: Unite, v: Village) -> void:
+	v.visite = true
+	amerindiens.rencontrer(v.tribu)
+	var texte := v.description() + "\n\n"
+	# Chaque action : [texte du bouton, ce qu'il faut faire]. Le « quoi » est passé à
+	# _action_village grâce à bind(), avec l'unité et le village.
+	var actions := []
+	match u.type:
+		"eclaireur":
+			if v.parle:
+				texte += "Le chef vous a déjà reçu."
+			else:
+				texte += "Votre éclaireur demande à parler au chef."
+				actions.append(["Parler au chef", _action_village.bind("parler", u, v)])
+		"soldat", "dragon":
+			texte += "Vos troupes se présentent en armes."
+			actions.append(["Exiger un tribut", _action_village.bind("tribut", u, v)])
+			actions.append(["Attaquer le village", _action_village.bind("attaquer", u, v)])
+		"colon":
+			if u.specialite in ["serviteur", "criminel"]:
+				texte += "Les %s refusent d'instruire un %s." % [v.nom_tribu(), u.nom().to_lower()]
+			elif u.specialite == "predicateur":
+				if v.mission:
+					texte += "Une mission existe déjà dans ce village."
+				else:
+					texte += "Votre prédicateur peut fonder une mission (il restera au village)."
+					actions.append(["Fonder une mission", _action_village.bind("mission", u, v)])
+			elif u.specialite != "":
+				texte += "Votre %s n'a rien à apprendre ici." % u.nom().to_lower()
+			elif v.instruit:
+				texte += "Ce village a déjà transmis son savoir."
+			else:
+				texte += "Le colon peut vivre parmi eux et devenir %s." \
+						% String(Regles.SPECIALITES[v.competence]["nom"]).to_lower()
+				actions.append(["Apprendre", _action_village.bind("apprendre", u, v)])
+		_:
+			texte += "Un colon libre pourrait apprendre leur savoir ; un éclaireur, parler au chef."
+	_choisir(v.titre(), texte, actions)
+	mettre_a_jour_infos()
+
+
+## Une action choisie dans la fenêtre du village.
+func _action_village(quoi: String, u: Unite, v: Village) -> void:
+	var texte := ""
+	match quoi:
+		"parler":
+			texte = amerindiens.parler_au_chef(u, v)
+		"apprendre":
+			texte = amerindiens.instruire(u, v)
+		"tribut":
+			texte = amerindiens.exiger_tribut(u, v)
+		"attaquer":
+			texte = amerindiens.attaquer(u, v)
+		"mission":
+			texte = amerindiens.fonder_mission(u, v)
+	# L'unité a pu mourir (éclaireur tué, attaque ratée) : on vérifie qu'elle est encore là.
+	if u in unites:
+		u.mouvements_restants = 0
+		u.chemin.clear()
+		u.queue_redraw()
+		if unite_active == u:
+			selectionner(unite_suivante())
+	afficher_message(texte)
+	_annoncer(v.titre(), texte, "Bien")
+	actualiser_visibilite()
+	mettre_a_jour_infos()
+
+
+## Un navire chargé accoste près d'un village du bord de mer : on commerce.
+## La fenêtre se rouvre après chaque échange, jusqu'à ce qu'on clique « Partir ».
+func commercer(navire: Unite, v: Village) -> void:
+	v.visite = true
+	amerindiens.rencontrer(v.tribu)
+	var texte := v.description() + "\nIls vendent : %s.   Or du village : %d." % [v.produit.to_lower(), v.tresor]
+	var actions := []
+	for i in navire.marchandises.size():
+		var cale: Dictionary = navire.marchandises[i]
+		var bien: String = cale["bien"]
+		actions.append(["Vendre %d %s (%d or)" % [cale["quantite"], bien.to_lower(), amerindiens.offre(v, bien, cale["quantite"])],
+				_action_commerce.bind("vendre", navire, v, i)])
+	if navire.places_libres() > 0:
+		actions.append(["Acheter %d %s (%d or)" % [Europe.CALE, v.produit.to_lower(), amerindiens.prix_produit(v)],
+				_action_commerce.bind("acheter", navire, v, 0)])
+	if not navire.marchandises.is_empty():
+		var premiere: Dictionary = navire.marchandises[0]
+		actions.append(["Offrir %d %s" % [premiere["quantite"], String(premiere["bien"]).to_lower()],
+				_action_commerce.bind("offrir", navire, v, 0)])
+	if actions.is_empty():
+		texte += "\n\nVos cales sont pleines de passagers : rien à échanger."
+	_choisir("Commerce : " + v.titre(), texte, actions)
+
+
+func _action_commerce(quoi: String, navire: Unite, v: Village, i: int) -> void:
+	var texte := ""
+	match quoi:
+		"vendre":
+			texte = amerindiens.vendre(navire, v, i)
+		"acheter":
+			texte = amerindiens.acheter(navire, v)
+		"offrir":
+			texte = amerindiens.offrir(navire, v, i)
+	afficher_message(texte)
+	mettre_a_jour_infos()
+	commercer(navire, v)
+
+
+## Une case appartient à un village : on propose de l'acheter ou de la prendre.
+## « ensuite » est appelé si la case devient à nous (fonder la colonie, y placer un colon…).
+func _negocier_terre(case: Vector2i, ensuite: Callable) -> void:
+	var v := amerindiens.proprietaire_terre(case)
+	if v == null:
+		ensuite.call()
+		return
+	var texte := "Ces terres appartiennent au %s (ils sont %s).\nVous pouvez les acheter, ou les prendre de force au risque de les fâcher." \
+			% [v.titre().to_lower(), Regles.humeur(v.alarme)]
+	_choisir("Terres des %s" % v.nom_tribu(), texte, [
+		["Payer %d or" % v.prix_terre(), _payer_terre.bind(case, ensuite)],
+		["Prendre", _prendre_terre.bind(case, ensuite)],
+	])
+
+
+func _payer_terre(case: Vector2i, ensuite: Callable) -> void:
+	var refus := amerindiens.acheter_terre(case)
+	if refus != "":
+		afficher_message(refus)
+		return
+	afficher_message("Terres achetées.")
+	ensuite.call()
+	mettre_a_jour_infos()
+
+
+func _prendre_terre(case: Vector2i, ensuite: Callable) -> void:
+	var v := amerindiens.proprietaire_terre(case)
+	amerindiens.prendre_terre(case)
+	afficher_message("Vous prenez des terres aux %s : leur colère monte." % v.nom_tribu())
+	ensuite.call()
+
+
+## L'écran de colonie demande une case indienne pour un colon.
+func _sur_terre_demandee(c: Colonie, d: Vector2i, h: Habitant) -> void:
+	_negocier_terre(c.case + d, ecran_colonie.terre_liberee.bind(d, h))
+
+
+## Fenêtre à plusieurs choix : un bouton par action, plus « Partir » (le bouton OK).
+## « actions » : liste de [texte du bouton, Callable].
+func _choisir(titre: String, texte: String, actions: Array) -> void:
+	var fenetre := AcceptDialog.new()
+	fenetre.title = titre
+	fenetre.dialog_text = texte
+	fenetre.ok_button_text = "Partir"
+	for i in actions.size():
+		# Le nom de l'action est son numéro dans la liste ; custom_action nous le rendra.
+		fenetre.add_button(actions[i][0], false, str(i))
+	fenetre.custom_action.connect(_sur_choix.bind(fenetre, actions))
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
+
+
+func _sur_choix(action: StringName, fenetre: AcceptDialog, actions: Array) -> void:
+	fenetre.queue_free()
+	var faire: Callable = actions[int(String(action))][1]
+	faire.call()
 
 
 # ------------------------------------------------------------------ colonies
@@ -537,12 +735,18 @@ func cases_occupees(sauf: Colonie) -> Dictionary:
 		for h in c.habitants:
 			if h.poste == "case":
 				prises[c.case + Vector2i(h.dx, h.dy)] = c.nom
+	# On ne cultive ni sur un village amérindien, ni sur ses terres (sans les acheter).
+	for v in amerindiens.villages:
+		prises[v.case] = v.titre()
+		for w in v.terres:
+			prises[w] = "les %s" % v.nom_tribu()
 	return prises
 
 
 func ouvrir_colonie(c: Colonie) -> void:
 	# Le dernier argument est une fonction anonyme : l'écran l'appellera pour connaître,
 	# à tout moment, les unités qui attendent aux portes (sur la case de la colonie).
+	ecran_colonie.terres_indiennes = amerindiens.terres_indiennes()
 	ecran_colonie.ouvrir(c, carte, brouillard, cases_occupees(c), texture_carte,
 			unites_en.bind(c.case), navires_en.bind(c.case))
 
@@ -573,6 +777,7 @@ func calculer_chemin(u: Unite, cible: Vector2i) -> Array[Vector2i]:
 		bloquees.append(c.case)
 	for r in unites_rivales:
 		bloquees.append(r.case)
+	bloquees.append_array(amerindiens.cases_des_villages())
 	return Itineraire.chemin(carte, u.est_navire(), cases_des_colonies(), u.case, cible, bloquees)
 
 
@@ -742,6 +947,9 @@ func raison_refus_fondation(u: Unite) -> String:
 		var distance := maxi(absi(c.case.x - u.case.x), absi(c.case.y - u.case.y))
 		if distance == 1:
 			return "Trop près de %s : éloignez-vous d'au moins une case." % c.nom
+	var voisin := amerindiens.village_proche(u.case, 1)
+	if voisin:
+		return "Trop près du %s : éloignez-vous d'une case." % voisin.titre().to_lower()
 	for c in colonies_rivales:
 		if maxi(absi(c.case.x - u.case.x), absi(c.case.y - u.case.y)) < 2:
 			return "Trop près de la colonie %s de %s." % [Regles.NATIONS[c.proprietaire]["adjectif"], c.nom]
@@ -764,7 +972,14 @@ func fonder_colonie() -> void:
 		afficher_message("%s s'installe à %s. %s" % [u.nom(), existante.nom, depot])
 		retirer_unite(u)
 		return
+	# Sur des terres indiennes, il faut d'abord les acheter ou les prendre.
+	_negocier_terre(u.case, _fonder_ici.bind(u))
 
+
+## Fonde la colonie là où se trouve l'unité (les vérifications sont déjà faites).
+func _fonder_ici(u: Unite) -> void:
+	if not u in unites:
+		return
 	# Nom suivant dans la liste (avec un numéro si on a fait le tour de la liste).
 	var n := colonies.size()
 	var nom: String = Colonie.NOMS[n % Colonie.NOMS.size()]
@@ -933,6 +1148,9 @@ func fin_du_tour() -> void:
 	# Les nations rivales jouent.
 	for texte in rivaux.tour():
 		nouvelles.append(texte)
+	# Les Amérindiens : cadeaux, colère, raids.
+	for texte in amerindiens.tour():
+		nouvelles.append(texte)
 	tour += 1
 	for u in unites:
 		u.nouveau_tour()
@@ -951,6 +1169,10 @@ func fin_du_tour() -> void:
 	afficher_message("   ·   ".join(nouvelles))
 	annoncer_rencontres()
 	annoncer_diplomatie()
+	# Les raids méritent une fenêtre : on pourrait ne pas voir la ligne de message.
+	if not amerindiens.alertes.is_empty():
+		_annoncer("Raid !", "\n\n".join(amerindiens.alertes), "Aux armes !")
+		amerindiens.alertes.clear()
 
 
 ## Fenêtre de première rencontre avec une nation rivale.
@@ -967,6 +1189,18 @@ func annoncer_rencontres() -> void:
 			texte += "\nLeurs colonies connues : %s." % ", ".join(noms)
 		texte += "\n\nLa touche D ouvre le rapport diplomatique."
 		_annoncer("Les %s" % Regles.NATIONS[nation]["peuple"], texte, "Saluer")
+	# Premier contact avec une tribu amérindienne.
+	while not amerindiens.contacts_a_annoncer.is_empty():
+		var tribu: String = amerindiens.contacts_a_annoncer.pop_front()
+		var nom: String = Regles.TRIBUS[tribu]["nom"]
+		var n := amerindiens.nombre_de_villages(tribu)
+		var genre: String = Village.GENRES[Regles.TRIBUS[tribu]["genre"]]["nom"]
+		_annoncer("Premier contact : les %s" % nom,
+				("Vos hommes rencontrent les %s. Leurs chefs, curieux de ces étrangers venus de la mer, " +
+				"acceptent de fumer le calumet de la paix.\n\nLes %s vivent dans %d %s%s.\n\n" +
+				"Entrez dans un village avec un éclaireur pour parler au chef, avec un colon libre pour " +
+				"apprendre leur savoir.\nLa touche I ouvre le rapport des affaires indiennes.")
+				% [nom, nom, n, genre, "s" if n > 1 else ""], "Paix et amitié")
 
 
 ## Touche D : le rapport diplomatique, avec un bouton par nation rencontrée
@@ -1057,6 +1291,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			ouvrir_europe()
 		elif event.keycode == KEY_D:
 			ouvrir_diplomatie()
+		elif event.keycode == KEY_I:
+			_annoncer("Affaires indiennes", amerindiens.rapport(), "Fermer")
 		elif event.keycode == KEY_F5:
 			afficher_message(Sauvegarde.enregistrer(self))
 		elif event.keycode == KEY_F9:
@@ -1122,6 +1358,10 @@ func clic_sur_case(case: Vector2i) -> void:
 		return
 	# Une colonie ou une unité rivale : on affiche simplement ce que c'est.
 	if not brouillard.est_explore(case):
+		return
+	var village := amerindiens.village_en(case)
+	if village:
+		afficher_message(village.description().replace("\n", "   "))
 		return
 	var cr := colonie_quelconque_en(case)
 	if cr:

@@ -289,6 +289,8 @@ func _praticable(u: Unite, v: Vector2i) -> bool:
 	var c := jeu.colonie_quelconque_en(v)
 	if c != null and c.proprietaire != u.proprietaire:
 		return false
+	if jeu.amerindiens.village_en(v) != null or jeu.amerindiens.brave_en(v) != null:
+		return false
 	for autre in jeu.unites:
 		if autre.case == v and not autre.est_a_bord() and not autre.est_navire():
 			return false
@@ -338,11 +340,12 @@ func _choisir_site(nation: String) -> Vector2i:
 	return meilleur
 
 
-## Terrain où l'on peut fonder : la terre, ni banquise ni montagne.
+## Terrain où l'on peut fonder : la terre, ni banquise ni montagne, pas collé à un village.
 func _site_possible(v: Vector2i) -> bool:
 	var carte := jeu.carte
 	return carte.dans_la_carte(v.x, v.y) and not carte.est_eau(v.x, v.y) \
-			and carte.terrain_en(v.x, v.y) != "arctique" and carte.relief_en(v.x, v.y) < 2
+			and carte.terrain_en(v.x, v.y) != "arctique" and carte.relief_en(v.x, v.y) < 2 \
+			and jeu.amerindiens.village_proche(v, 1) == null
 
 
 ## Assez loin des autres colonies (2 cases des rivales, 3 de celles du joueur).
