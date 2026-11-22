@@ -448,6 +448,45 @@ def personnage(habit, chapeau="tricorne", objet=None):
     return outline(im)
 
 
+def colonie(grande):
+    """Colonie : maisons de pierre grise. Les toits sont dessinés à part (2e ligne de la planche),
+    en niveaux de gris, pour être teintés dans le jeu à la couleur de la nation."""
+    murs = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+    toits = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+    dm, dt = ImageDraw.Draw(murs), ImageDraw.Draw(toits)
+    clair, ombre, sombre = (188, 186, 176), (136, 134, 128), (60, 56, 52)
+
+    def maison(x, y, w, h):
+        # murs : face éclairée à gauche, face à l'ombre à droite
+        dm.rectangle((x, y, x + w - 1, y + h - 1), fill=clair)
+        dm.rectangle((x + w * 2 // 3, y, x + w - 1, y + h - 1), fill=ombre)
+        dm.rectangle((x + 2, y + h - 4, x + 3, y + h - 1), fill=sombre)       # porte
+        dm.point((x + w - 3, y + 2), fill=(70, 90, 120))                      # fenêtre
+        for i in range(0, w, 3):                                              # joints des pierres
+            dm.point((x + i, y + h // 2), fill=ombre)
+        # toit (gris = sera teinté) : pente claire à gauche, sombre à droite
+        haut = y - (w // 2)
+        dt.polygon([(x - 1, y), (x + w // 2, haut), (x + w, y)], fill=(255, 255, 255, 255))
+        dt.polygon([(x + w // 2, haut), (x + w, y), (x + w // 2, y)], fill=(165, 165, 165, 255))
+        dm.polygon([(x - 1, y), (x + w // 2, haut), (x + w, y)], fill=(1, 1, 1, 255))   # réserve la place
+
+    if grande:
+        maisons = [(17, 9, 9, 7), (3, 14, 10, 8), (20, 20, 10, 8), (8, 22, 11, 8)]
+    else:
+        maisons = [(14, 12, 9, 7), (5, 19, 10, 8), (17, 21, 10, 7)]
+    for m in sorted(maisons, key=lambda m: m[1]):
+        maison(*m)
+    # contour commun aux murs et aux toits
+    a = np.array(murs)
+    t = np.array(toits)
+    occupe = (a[:, :, 3] > 0) | (t[:, :, 3] > 0)
+    ring = grow(occupe, 1) & ~occupe
+    a[ring] = OUTLINE
+    # là où il y a un toit, on retire le pixel « réservé » des murs
+    a[t[:, :, 3] > 0] = (0, 0, 0, 0)
+    return Image.fromarray(a, "RGBA"), Image.fromarray(t, "RGBA")
+
+
 def unites():
     return [caravelle(),
             personnage((120, 84, 52), "large", "baluchon"),     # colon
@@ -487,4 +526,7 @@ if __name__ == "__main__":
     atlas([hills_tile(s) for s in range(4)] + [mountains_tile(s) for s in range(4)], 4).save(f"{OUT}/reliefs_sols.png")
     atlas([mountain(s) for s in range(4)] + [mountain(s + 9, False) for s in range(4)], 4).save(f"{OUT}/montagnes.png")
     atlas(unites(), 4).save(f"{OUT}/unites.png")
+    petite, grande = colonie(False), colonie(True)
+    # ligne 0 : murs (petite, grande) ; ligne 1 : toits à teinter (petite, grande)
+    atlas([petite[0], grande[0], petite[1], grande[1]], 2).save(f"{OUT}/colonies.png")
     print("ok")

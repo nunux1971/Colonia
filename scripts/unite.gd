@@ -11,7 +11,7 @@ const TAILLE := 32
 ## Caractéristiques de chaque type d'unité (reprises de la version Python).
 ## « image » = position du sprite dans unites.png (de gauche à droite).
 const TYPES := {
-	"caravelle": {"nom": "Caravelle", "mouvements": 4, "domaine": "mer", "vue": 1, "image": 0},
+	"caravelle": {"nom": "Caravelle", "mouvements": 4, "domaine": "mer", "vue": 1, "image": 0, "capacite": 2},
 	"colon": {"nom": "Colon libre", "mouvements": 1, "domaine": "terre", "vue": 1, "image": 1},
 	"soldat": {"nom": "Soldat", "mouvements": 1, "domaine": "terre", "vue": 1, "image": 2},
 	"pionnier": {"nom": "Pionnier", "mouvements": 1, "domaine": "terre", "vue": 1, "image": 3},
@@ -24,6 +24,11 @@ var type: String
 var case: Vector2i                 # position sur la carte, en cases
 var couleur_nation: Color
 var mouvements_restants: int
+
+## TRANSPORT : un navire a une « cargaison » (les unités à son bord) ;
+## une unité embarquée connaît son « transporteur ». Les deux liens vont ensemble.
+var cargaison: Array[Unite] = []
+var transporteur: Unite = null
 
 ## Une « propriété avec setter » : à chaque changement, on redessine l'unité.
 var selectionnee := false:
@@ -62,6 +67,47 @@ func est_navire() -> bool:
 	return TYPES[type]["domaine"] == "mer"
 
 
+## Nombre de places à bord (0 pour une unité terrestre).
+## .get(clé, défaut) : renvoie la valeur par défaut si la clé n'existe pas.
+func capacite() -> int:
+	return TYPES[type].get("capacite", 0)
+
+
+func places_libres() -> int:
+	return capacite() - cargaison.size()
+
+
+func est_a_bord() -> bool:
+	return transporteur != null
+
+
+# ------------------------------------------------------------------ transport
+
+## Fait monter une unité à bord de ce navire. Elle disparaît de la carte
+## (visible = false) mais existe toujours : elle voyage avec le navire.
+func embarquer(passager: Unite) -> void:
+	cargaison.append(passager)
+	passager.transporteur = self
+	passager.case = case
+	passager.position = position
+	passager.mouvements_restants = 0
+	passager.selectionnee = false
+	passager.visible = false
+	queue_redraw()   # pour mettre à jour les petits carrés de cargaison
+
+
+## Fait descendre un passager sur une case voisine. Comme dans l'original,
+## débarquer prend tous les mouvements du tour.
+func debarquer(passager: Unite, case_cible: Vector2i) -> void:
+	cargaison.erase(passager)
+	passager.transporteur = null
+	passager.visible = true
+	passager.position = position          # il part du navire…
+	passager.deplacer_vers(case_cible)    # … et glisse jusqu'au rivage
+	passager.mouvements_restants = 0
+	queue_redraw()
+
+
 ## Le clignotement : toutes les 0,3 s environ, l'unité sélectionnée apparaît / disparaît.
 func _process(_delta: float) -> void:
 	var visible_maintenant := not selectionnee or (Time.get_ticks_msec() / 300) % 2 == 0
@@ -89,6 +135,12 @@ func _draw() -> void:
 	draw_rect(fanion, couleur)
 	draw_rect(Rect2(1, 1, 7, 1), couleur.lightened(0.35))   # reflet sur le haut
 
+	# Navire : un petit carré blanc par passager à bord, en haut à droite.
+	for i in cargaison.size():
+		var r := Rect2(TAILLE - 5 - i * 5, 1, 3, 3)
+		draw_rect(r.grow(1), Color(0.06, 0.05, 0.04))
+		draw_rect(r, Color(0.95, 0.95, 0.9))
+
 
 ## Fait glisser l'unité vers une case voisine (petite animation de 0,12 s).
 func deplacer_vers(nouvelle_case: Vector2i) -> void:
@@ -99,6 +151,10 @@ func deplacer_vers(nouvelle_case: Vector2i) -> void:
 	# Un Tween fait varier une propriété au fil du temps : ici la position.
 	_tween = create_tween()
 	_tween.tween_property(self, "position", Vector2(case * TAILLE), 0.12)
+	# Les passagers voyagent avec le navire (ils sont invisibles, on met juste à jour leur case).
+	for passager in cargaison:
+		passager.case = case
+		passager.position = Vector2(case * TAILLE)
 	queue_redraw()
 
 

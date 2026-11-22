@@ -4,6 +4,7 @@
 ## Organisation de la scène (voir l'onglet « Scène » dans l'éditeur) :
 ##   Jeu (Node2D, ce script)
 ##   ├── Carte (Sprite2D)            → l'image de la carte
+##   ├── Colonies (Node2D)           → contient les colonies (créées par le code)
 ##   ├── Unites (Node2D)             → contient les unités (créées par le code)
 ##   ├── Brouillard (Sprite2D)       → brouillard.gd + shader, par-dessus le reste
 ##   ├── Camera (Camera2D)           → camera_carte.gd
@@ -33,6 +34,7 @@ const DIRECTIONS_TOUCHES := {
 # « @onready » : la variable est remplie au moment où le nœud est prêt,
 # donc quand ses enfants existent. « $Carte » = le nœud enfant nommé Carte.
 @onready var carte_sprite: Sprite2D = $Carte
+@onready var conteneur_colonies: Node2D = $Colonies
 @onready var conteneur_unites: Node2D = $Unites
 @onready var brouillard: Brouillard = $Brouillard
 @onready var camera: Camera2D = $Camera
@@ -40,7 +42,11 @@ const DIRECTIONS_TOUCHES := {
 @onready var label_message: Label = $Interface/Message
 
 var carte: DonneesCarte
+var rendu: RenduCarte              # gardé pour redessiner des cases en cours de partie
+var image_carte: Image             # les pixels de la carte…
+var texture_carte: ImageTexture    # … et leur copie dans la carte graphique
 var unites: Array[Unite] = []
+var colonies: Array[Colonie] = []
 var unite_active: Unite = null
 var tour := 0
 
@@ -53,23 +59,27 @@ func _ready() -> void:
 
 	# --- la carte
 	var debut := Time.get_ticks_msec()
-	var image := RenduCarte.new().dessiner(carte)
+	rendu = RenduCarte.new()
+	image_carte = rendu.dessiner(carte)
 	# Une Image est en mémoire « normale » ; une Texture est envoyée à la carte graphique.
-	carte_sprite.texture = ImageTexture.create_from_image(image)
+	texture_carte = ImageTexture.create_from_image(image_carte)
+	carte_sprite.texture = texture_carte
 	print("Carte dessinée en %d ms" % (Time.get_ticks_msec() - debut))
 
 	# --- le brouillard
 	brouillard.initialiser(carte.largeur, carte.hauteur, RenduCarte.TAILLE)
 
 	# --- la caméra
-	camera.taille_carte = Vector2(image.get_size())
+	camera.taille_carte = Vector2(image_carte.get_size())
 
-	# --- la première unité : la caravelle, au point d'arrivée
+	# --- les premières unités : la caravelle, avec un soldat et un pionnier à bord
 	var caravelle := creer_unite("caravelle", carte.depart)
+	caravelle.embarquer(creer_unite("soldat", carte.depart))
+	caravelle.embarquer(creer_unite("pionnier", carte.depart))
 	selectionner(caravelle)
 	camera.position = caravelle.position + Vector2(RenduCarte.TAILLE, RenduCarte.TAILLE) / 2.0
 	camera.limiter()
-	afficher_message("%d : votre caravelle aperçoit les côtes du Nouveau Monde." % annee())
+	afficher_message("%d : votre caravelle aperçoit les côtes du Nouveau Monde. Dirigez-la vers la terre pour débarquer." % annee())
 
 
 # ------------------------------------------------------------------ unités
@@ -85,19 +95,52 @@ func creer_unite(type: String, case: Vector2i) -> Unite:
 func selectionner(u: Unite) -> void:
 	if unite_active:
 		unite_active.selectionnee = false
+		unite_active.z_index = 0
 	unite_active = u
 	if u:
 		u.selectionnee = true
+		# z_index : ordre d'affichage. L'unité active passe devant les autres de sa case.
+		u.z_index = 1
 		camera.suivre(u.position)
+	actualiser_visibilite()
 	mettre_a_jour_infos()
 
 
+## Les unités qui se trouvent dans une colonie sont « à l'intérieur » : on ne les
+## dessine pas, sauf l'unité active (comme dans l'original). Celles à bord d'un navire
+## restent toujours cachées.
+func actualiser_visibilite() -> void:
+	for u in unites:
+		if u.est_a_bord():
+			u.visible = false
+		else:
+			u.visible = u == unite_active or colonie_en(u.case) == null
+
+
 ## Première unité qui peut encore bouger ce tour-ci (ou null s'il n'y en a plus).
+## Les unités à bord d'un navire ne comptent pas : elles attendent le débarquement.
 func unite_suivante() -> Unite:
 	for u in unites:
-		if u.mouvements_restants > 0:
+		if u.mouvements_restants > 0 and not u.est_a_bord():
 			return u
 	return null
+
+
+## Un navire du joueur sur cette case, avec de la place à bord (ou null).
+func navire_avec_place(case: Vector2i) -> Unite:
+	for u in unites:
+		if u.case == case and u.est_navire() and u.places_libres() > 0:
+			return u
+	return null
+
+
+## Les unités visibles (pas à bord) sur une case.
+func unites_en(case: Vector2i) -> Array[Unite]:
+	var liste: Array[Unite] = []
+	for u in unites:
+		if u.case == case and not u.est_a_bord():
+			liste.append(u)
+	return liste
 
 
 ## Essaie de déplacer l'unité active d'une case dans la direction donnée.
@@ -108,13 +151,22 @@ func deplacer_unite_active(direction: Vector2i) -> void:
 	var cible := u.case + direction
 	if not carte.dans_la_carte(cible.x, cible.y):
 		return
-	# Règle de base : un navire reste sur l'eau, une unité terrestre sur la terre.
-	# (Le débarquement viendra à l'étape suivante.)
+	# Un navire qui « avance » vers la terre : ses passagers débarquent.
 	if u.est_navire() and not carte.est_eau(cible.x, cible.y):
-		afficher_message("Un navire ne peut pas aller sur la terre ferme.")
+		if u.cargaison.is_empty():
+			afficher_message("Un navire ne peut pas aller sur la terre ferme.")
+		else:
+			debarquer_tout(u, cible)
 		return
+	# Une unité terrestre qui « avance » vers l'eau : elle monte à bord, s'il y a un navire.
 	if not u.est_navire() and carte.est_eau(cible.x, cible.y):
-		afficher_message("Il faut un navire pour aller en mer.")
+		var navire := navire_avec_place(cible)
+		if navire:
+			navire.embarquer(u)
+			afficher_message("%s monte à bord." % u.nom())
+			selectionner(unite_suivante())
+		else:
+			afficher_message("Vos hommes ne savent pas marcher sur l'eau !")
 		return
 
 	# Avant de révéler : y a-t-il autour de la cible une terre qu'on n'a jamais vue ?
@@ -122,13 +174,29 @@ func deplacer_unite_active(direction: Vector2i) -> void:
 	u.deplacer_vers(cible)
 	brouillard.reveler(cible, u.portee_vue())
 	camera.suivre(Vector2(cible * RenduCarte.TAILLE) + Vector2(RenduCarte.TAILLE, RenduCarte.TAILLE) / 2.0)
-	if nouvelle_terre:
+	if nouvelle_terre and u.est_navire():
 		afficher_message("Terre en vue !")
 
 	# Plus de mouvements : on passe automatiquement à l'unité suivante.
 	if u.mouvements_restants <= 0:
 		selectionner(unite_suivante())
+	actualiser_visibilite()
 	mettre_a_jour_infos()
+
+
+## Tous les passagers d'un navire descendent sur la case « cible ».
+func debarquer_tout(navire: Unite, cible: Vector2i) -> void:
+	# duplicate() : on parcourt une COPIE de la liste, car debarquer() retire
+	# les passagers de navire.cargaison pendant qu'on la parcourt.
+	var passagers := navire.cargaison.duplicate()
+	for p in passagers:
+		navire.debarquer(p, cible)
+		brouillard.reveler(cible, p.portee_vue())
+	afficher_message("Vos hommes débarquent sur le rivage !")
+	# Comme dans la version Python, on sélectionne le premier passager débarqué
+	# (il a déjà joué, mais on voit ainsi où il se trouve).
+	selectionner(passagers[0])
+	camera.suivre(Vector2(cible * RenduCarte.TAILLE))
 
 
 func _terre_inconnue_autour(centre: Vector2i, rayon: int) -> bool:
@@ -138,6 +206,100 @@ func _terre_inconnue_autour(centre: Vector2i, rayon: int) -> bool:
 					and not brouillard.est_explore(Vector2i(x, y)):
 				return true
 	return false
+
+
+# ------------------------------------------------------------------ colonies
+
+func colonie_en(case: Vector2i) -> Colonie:
+	for c in colonies:
+		if c.case == case:
+			return c
+	return null
+
+
+## Peut-on fonder une colonie là où se trouve l'unité ?
+## Renvoie un message d'erreur, ou une chaîne vide si c'est possible.
+## (Mêmes règles que la version Python.)
+func raison_refus_fondation(u: Unite) -> String:
+	if u.est_navire():
+		return "Un navire ne peut pas fonder de colonie."
+	if u.est_a_bord():
+		return "Débarquez d'abord."
+	if carte.terrain_en(u.case.x, u.case.y) == "arctique":
+		return "Impossible de fonder une colonie sur la banquise."
+	if carte.relief_en(u.case.x, u.case.y) == 2:
+		return "Impossible de fonder une colonie dans les montagnes."
+	for c in colonies:
+		# Distance « de roi » (comme aux échecs) : le plus grand des deux écarts.
+		var distance := maxi(absi(c.case.x - u.case.x), absi(c.case.y - u.case.y))
+		if distance == 1:
+			return "Trop près de %s : éloignez-vous d'au moins une case." % c.nom
+	return ""
+
+
+## Touche B : fonder une colonie, ou rejoindre celle qui est sur la case.
+func fonder_colonie() -> void:
+	var u := unite_active
+	if u == null:
+		return
+	var refus := raison_refus_fondation(u)
+	if refus != "":
+		afficher_message(refus)
+		return
+
+	var existante := colonie_en(u.case)
+	if existante:
+		var depot := existante.accueillir(u)
+		afficher_message("%s s'installe à %s. %s" % [u.nom(), existante.nom, depot])
+		retirer_unite(u)
+		return
+
+	# Nom suivant dans la liste (avec un numéro si on a fait le tour de la liste).
+	var n := colonies.size()
+	var nom: String = Colonie.NOMS[n % Colonie.NOMS.size()]
+	if n >= Colonie.NOMS.size():
+		nom += " %d" % (n / Colonie.NOMS.size() + 1)
+
+	var c := Colonie.new(nom, u.case, couleur_joueur, tour)
+	conteneur_colonies.add_child(c)
+	colonies.append(c)
+	c.accueillir(u)
+	retirer_unite(u)
+
+	# On défriche la case si elle était boisée, et on redessine ce coin de carte.
+	if carte.foret_en(c.case.x, c.case.y):
+		carte.retirer_foret(c.case.x, c.case.y)
+		rendu.redessiner_zone(image_carte, carte, Rect2i(c.case, Vector2i.ONE))
+		texture_carte.update(image_carte)
+	# Une colonie voit plus loin qu'une unité.
+	brouillard.reveler(c.case, 2)
+
+	afficher_message("Fondation de %s en %d !" % [nom, annee()])
+	_annoncer("Fondation de %s" % nom,
+			"Les colons dressent une palissade et bâtissent leurs premières maisons.\n%s est née !" % nom)
+	mettre_a_jour_infos()
+
+
+## Une unité quitte la carte (installée dans une colonie, détruite…).
+func retirer_unite(u: Unite) -> void:
+	unites.erase(u)
+	if unite_active == u:
+		unite_active = null
+	u.queue_free()     # le nœud sera supprimé proprement à la fin de l'image en cours
+	selectionner(unite_suivante())
+
+
+## Petite fenêtre d'annonce avec un bouton OK (AcceptDialog est fourni par Godot).
+func _annoncer(titre: String, texte: String) -> void:
+	var fenetre := AcceptDialog.new()
+	fenetre.title = titre
+	fenetre.dialog_text = texte
+	fenetre.ok_button_text = "Vive la colonie !"
+	# Quand on la ferme, on la détruit (sinon elle resterait cachée en mémoire).
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
 
 
 # ------------------------------------------------------------------ tours
@@ -170,28 +332,42 @@ func _unhandled_input(event: InputEvent) -> void:
 			unite_active.mouvements_restants = 0
 			unite_active.queue_redraw()
 			selectionner(unite_suivante())
+		elif event.keycode == KEY_B:
+			fonder_colonie()
 		elif event.keycode == KEY_C and unite_active:
 			camera.position = unite_active.position
 			camera.limiter()
 		get_viewport().set_input_as_handled()   # la touche est « consommée »
 
-	# --- clic gauche : sélectionner l'unité sous la souris
+	# --- clic gauche : sélectionner une unité sous la souris
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		# get_global_mouse_position : position de la souris en coordonnées de carte (zoom compris).
 		var case := Vector2i((get_global_mouse_position() / RenduCarte.TAILLE).floor())
-		for u in unites:
-			if u.case == case:
-				selectionner(u)
-				break
+		var ici := unites_en(case)
+		if ici.is_empty():
+			var c := colonie_en(case)
+			if c:
+				afficher_message("%s : %d habitant(s), %d outils, %d mousquets. (L'écran de colonie arrive bientôt.)"
+						% [c.nom, c.population(), c.entrepot["Outils"], c.entrepot["Mousquets"]])
+			return
+		# Plusieurs unités sur la case : chaque clic passe à la suivante.
+		var i := ici.find(unite_active)     # -1 si l'unité active n'est pas ici
+		selectionner(ici[(i + 1) % ici.size()])
 
 
 # ------------------------------------------------------------------ interface
 
 func mettre_a_jour_infos() -> void:
-	var texte := "%d   ·   Tour %d" % [annee(), tour + 1]
+	var texte := "%d   ·   Tour %d   ·   Colonies : %d" % [annee(), tour + 1, colonies.size()]
 	if unite_active:
 		texte += "   ·   %s : mouvements %d/%d" % [unite_active.nom(),
 				unite_active.mouvements_restants, unite_active.mouvements_max()]
+		if unite_active.est_navire():
+			var noms := PackedStringArray()
+			for p in unite_active.cargaison:
+				noms.append(p.nom())
+			texte += "   ·   Cales (%d/%d) : %s" % [unite_active.cargaison.size(), unite_active.capacite(),
+					", ".join(noms) if not noms.is_empty() else "vides"]
 	else:
 		texte += "   ·   Toutes les unités ont joué : Entrée pour finir le tour"
 	label_infos.text = texte

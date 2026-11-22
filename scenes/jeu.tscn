@@ -10,6 +10,8 @@ script = ExtResource("1_jeu")
 [node name="Carte" type="Sprite2D" parent="."]
 centered = false
 
+[node name="Colonies" type="Node2D" parent="."]
+
 [node name="Unites" type="Node2D" parent="."]
 
 [node name="Brouillard" type="Sprite2D" parent="."]
@@ -49,4 +51,4 @@ offset_bottom = -8.0
 grow_vertical = 0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 5
-text = "Flèches / pavé numérique : déplacer   ·   Espace : passer   ·   Entrée : fin du tour   ·   C : centrer   ·   Clic : choisir une unité   ·   Molette : zoom   ·   Clic droit maintenu : glisser la carte"
+text = "Flèches / pavé numérique : déplacer   ·   Espace : passer   ·   B : fonder une colonie   ·   Entrée : fin du tour   ·   C : centrer   ·   Clic : choisir une unité   ·   Molette : zoom   ·   Clic droit maintenu : glisser la carte"

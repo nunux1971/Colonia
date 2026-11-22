@@ -65,6 +65,11 @@ func foret_en(x: int, y: int) -> bool:
 	return foret[indice(x, y)] == 1
 
 
+## Défricher (par exemple quand on fonde une colonie dans une forêt).
+func retirer_foret(x: int, y: int) -> void:
+	foret[indice(x, y)] = 0
+
+
 func relief_en(x: int, y: int) -> int:
 	return relief[indice(x, y)]
 

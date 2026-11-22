@@ -140,50 +140,59 @@ func _texture(sol: String, x: int, y: int) -> Image:
 ## Dessine toute la carte et renvoie l'image (largeur × 32 par hauteur × 32 pixels).
 func dessiner(carte: DonneesCarte) -> Image:
 	var image := Image.create_empty(carte.largeur * TAILLE, carte.hauteur * TAILLE, false, Image.FORMAT_RGBA8)
+	redessiner_zone(image, carte, Rect2i(0, 0, carte.largeur, carte.hauteur))
+	return image
 
-	for y in carte.hauteur:
-		for x in carte.largeur:
-			var sol := _sol(carte, x, y)
-			var eau := _est_eau(sol)
-			var pos := Vector2i(x, y) * TAILLE
 
-			# 1. Le sol de la case.
-			image.blit_rect(_texture(sol, x, y), RECT, pos)
-
-			# 2. Les franges : les voisins plus « forts » débordent sur nous, en tramé.
-			var variante_masque := h32([x, y, 5]) % 3
-			for i in 8:
-				var d: Vector2i = DECALAGES[i]
-				var voisin := _sol(carte, x + d.x, y + d.y)
-				# Pas de frange entre deux sols identiques, ni entre la terre et l'eau
-				# (les côtes ont leur propre dessin), ni d'un sol plus faible vers un plus fort.
-				if voisin == sol or _est_eau(voisin) != eau or _priorite[voisin] < _priorite[sol]:
-					continue
-				# Coin : inutile si un des deux côtés voisins a déjà débordé (même sol).
-				if i >= 4 and (_sol(carte, x + d.x, y) == voisin or _sol(carte, x, y + d.y) == voisin):
-					continue
-				# blend_rect_mask : copie l'image source seulement là où le masque n'est pas transparent.
-				image.blend_rect_mask(_texture(voisin, x + d.x, y + d.y),
-						_masques[variante_masque * 8 + i], RECT, pos)
-
-			# 3. Les côtes, des deux côtés du rivage.
-			var variante_cote := h32([x, y, 9]) % 3
-			for i in 8:
-				var d: Vector2i = DECALAGES[i]
-				if carte.est_eau(x + d.x, y + d.y) == eau:
-					continue   # même nature que nous : pas de rivage de ce côté
-				if i >= 4 and (carte.est_eau(x + d.x, y) != eau or carte.est_eau(x, y + d.y) != eau):
-					continue   # coin déjà couvert par un côté
-				var cote: Image = _cotes_eau[variante_cote * 8 + i] if eau else _cotes_terre[variante_cote * 8 + i]
-				# blend_rect : copie en respectant la transparence de l'image source.
-				image.blend_rect(cote, RECT, pos)
-
-	# 4. Les sommets des montagnes, posés une fois tout le sol dessiné.
-	for y in carte.hauteur:
-		for x in carte.largeur:
+## Redessine un rectangle de cases (après un défrichage, une route…).
+## Une case dépend de ses voisines (franges, côtes) : on élargit donc la zone d'une case.
+func redessiner_zone(image: Image, carte: DonneesCarte, zone: Rect2i) -> void:
+	zone = zone.grow(1).intersection(Rect2i(0, 0, carte.largeur, carte.hauteur))
+	for y in range(zone.position.y, zone.end.y):
+		for x in range(zone.position.x, zone.end.x):
+			_dessiner_case(image, carte, x, y)
+	# Les sommets des montagnes en dernier : ils débordent un peu sur les cases voisines.
+	for y in range(zone.position.y, zone.end.y):
+		for x in range(zone.position.x, zone.end.x):
 			if carte.relief_en(x, y) == 2 and not carte.est_eau(x, y):
 				var v := h32([x, y, 3]) % 4
 				var sommet: Image = _sommets[4 + v] if carte.terrain_en(x, y) == "desert" else _sommets[v]
 				image.blend_rect(sommet, RECT, Vector2i(x, y) * TAILLE)
 
-	return image
+
+## Dessine le sol d'une case, avec ses franges et ses côtes.
+func _dessiner_case(image: Image, carte: DonneesCarte, x: int, y: int) -> void:
+	var sol := _sol(carte, x, y)
+	var eau := _est_eau(sol)
+	var pos := Vector2i(x, y) * TAILLE
+
+	# 1. Le sol de la case.
+	image.blit_rect(_texture(sol, x, y), RECT, pos)
+
+	# 2. Les franges : les voisins plus « forts » débordent sur nous, en tramé.
+	var variante_masque := h32([x, y, 5]) % 3
+	for i in 8:
+		var d: Vector2i = DECALAGES[i]
+		var voisin := _sol(carte, x + d.x, y + d.y)
+		# Pas de frange entre deux sols identiques, ni entre la terre et l'eau
+		# (les côtes ont leur propre dessin), ni d'un sol plus faible vers un plus fort.
+		if voisin == sol or _est_eau(voisin) != eau or _priorite[voisin] < _priorite[sol]:
+			continue
+		# Coin : inutile si un des deux côtés voisins a déjà débordé (même sol).
+		if i >= 4 and (_sol(carte, x + d.x, y) == voisin or _sol(carte, x, y + d.y) == voisin):
+			continue
+		# blend_rect_mask : copie l'image source seulement là où le masque n'est pas transparent.
+		image.blend_rect_mask(_texture(voisin, x + d.x, y + d.y),
+				_masques[variante_masque * 8 + i], RECT, pos)
+
+	# 3. Les côtes, des deux côtés du rivage.
+	var variante_cote := h32([x, y, 9]) % 3
+	for i in 8:
+		var d: Vector2i = DECALAGES[i]
+		if carte.est_eau(x + d.x, y + d.y) == eau:
+			continue   # même nature que nous : pas de rivage de ce côté
+		if i >= 4 and (carte.est_eau(x + d.x, y) != eau or carte.est_eau(x, y + d.y) != eau):
+			continue   # coin déjà couvert par un côté
+		var cote: Image = _cotes_eau[variante_cote * 8 + i] if eau else _cotes_terre[variante_cote * 8 + i]
+		# blend_rect : copie en respectant la transparence de l'image source.
+		image.blend_rect(cote, RECT, pos)
