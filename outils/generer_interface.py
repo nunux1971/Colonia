@@ -110,9 +110,16 @@ def biseau(a, epaisseur, clair, fonce, contour=(30, 16, 8, 255)):
     return a
 
 
+PARCHEMIN_UNI = (230, 211, 166, 255)
+
+
 def cadre(taille=24, bord=4):
-    """Bois biseauté (4 pixels) autour d'un parchemin. Godot l'étire en « 9 morceaux »."""
-    a = parchemin(taille, taille).copy()
+    """Bois biseauté (4 pixels) autour d'un parchemin. Godot le découpe en « 9 morceaux » :
+    les 5 premiers pixels de chaque côté (bois + liseré) forment le bord, le reste le centre."""
+    # Le centre est d'une couleur UNIE : Godot le répète pour couvrir tout le panneau, et un
+    # motif répété ferait apparaître un quadrillage.
+    a = np.zeros((taille, taille, 4), np.uint8)
+    a[:, :] = PARCHEMIN_UNI
     b = bois(taille, taille)
     masque = np.zeros((taille, taille), bool)
     masque[:bord, :] = masque[-bord:, :] = True

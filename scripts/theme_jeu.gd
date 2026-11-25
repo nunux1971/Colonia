@@ -60,8 +60,10 @@ static func style_image(fichier: String, bord: int, marge_interieure: int) -> St
 
 
 ## Le cadre de bois autour d'un parchemin (panneaux, fenêtres, infobulles).
+## Bord de 10 pixels : 8 de bois + 2 de liseré sombre. Le liseré doit être DANS le bord ;
+## s'il tombait dans le centre, il serait répété et dessinerait un quadrillage.
 static func style_cadre(marge_interieure := 14) -> StyleBoxTexture:
-	return style_image("cadre.png", 8, marge_interieure)
+	return style_image("cadre.png", 10, marge_interieure)
 
 
 ## À appeler une fois, au démarrage, avant de construire l'interface.
