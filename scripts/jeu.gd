@@ -1665,6 +1665,38 @@ func annoncer_diplomatie() -> void:
 		fenetre.canceled.connect(fenetre.queue_free)
 		add_child(fenetre)
 		fenetre.popup_centered()
+	# Les exigences de tribut : payer apaise la nation, refuser l'irrite.
+	while not rivaux.exigences.is_empty():
+		var exigence: Dictionary = rivaux.exigences.pop_front()
+		var nation: String = exigence["nation"]
+		var somme: int = exigence["or"]
+		if rivaux.etat[nation]["posture"] != "paix" or europe.tresor < somme:
+			continue
+		var fenetre := ConfirmationDialog.new()
+		fenetre.title = "Exigence des %s" % rivaux.nom_peuple(nation)
+		fenetre.dialog_text = ("Les %s se plaignent de vos colonies trop proches des leurs.\n"
+				+ "Ils exigent %d pièces d'or en dédommagement.\n"
+				+ "Payer calmera la tension ; refuser risque de mener à la guerre.") % [rivaux.nom_peuple(nation), somme]
+		fenetre.ok_button_text = "Payer %d" % somme
+		fenetre.cancel_button_text = "Refuser"
+		fenetre.confirmed.connect(_repondre_exigence.bind(nation, somme, true))
+		fenetre.canceled.connect(_repondre_exigence.bind(nation, somme, false))
+		fenetre.confirmed.connect(fenetre.queue_free)
+		fenetre.canceled.connect(fenetre.queue_free)
+		add_child(fenetre)
+		fenetre.popup_centered()
+
+
+## La réponse du joueur à une exigence de tribut.
+func _repondre_exigence(nation: String, somme: int, payer: bool) -> void:
+	var e: Dictionary = rivaux.etat[nation]
+	if payer:
+		europe.tresor -= somme
+		e["tension"] = maxf(0.0, e["tension"] - 20.0)
+		Sons.jouer("or")
+	else:
+		e["tension"] = minf(100.0, e["tension"] + 15.0)
+	panneau.actualiser()
 
 
 # ------------------------------------------------------------------ entrées

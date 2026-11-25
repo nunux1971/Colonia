@@ -27,7 +27,8 @@ func _init(le_jeu: Jeu) -> void:
 ## villages et des colonies, et seulement sur des cases encore inexplorées.
 func generer() -> void:
 	var carte := jeu.carte
-	var nombre := carte.largeur * carte.hauteur / 140      # 34 pour une carte de 80 × 60
+	# Une ruine pour 55 cases de terre (environ 35 sur une carte « Normal »).
+	var nombre := Amerindiens._cases_de_terre(carte) / 55
 	var candidates: Array[Vector2i] = []
 	for y in range(2, carte.hauteur - 2):
 		for x in carte.largeur:

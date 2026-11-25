@@ -20,6 +20,8 @@ var rencontres_a_annoncer: Array[String] = []
 ## Les nations qui viennent de déclarer la guerre, ou qui proposent la paix (fenêtres).
 var guerres_a_annoncer: Array[String] = []
 var paix_proposees: Array[String] = []
+## Les exigences des rivaux qui attendent la réponse du joueur : [{ "nation", "or" }].
+var exigences: Array[Dictionary] = []
 
 var jeu: Jeu
 var _hasard := RandomNumberGenerator.new()
@@ -114,6 +116,10 @@ func tour() -> Array[String]:
 			e["tours_guerre"] += 1
 		_croissance(nation, cols)
 		_recrutement(nation, cols, unites)
+		if e["posture"] == "guerre" and _hasard.randf() < 0.08:
+			var expedition := _lancer_expedition(nation, cols)
+			if expedition != "":
+				messages.append(expedition)
 		# Le comportement de chaque unité (on reprend la liste : il a pu en arriver).
 		for u in unites_de(nation):
 			# Une unité tuée pendant ce tour (contre-attaque…) n'est plus dans la liste.
@@ -144,9 +150,10 @@ func tour() -> Array[String]:
 func _tour_naval(nation: String, cols: Array[Colonie]) -> Array[String]:
 	var messages: Array[String] = []
 	var guerre: bool = etat[nation]["posture"] == "guerre"
+	_tour_marchand(nation, cols)
 	var navires: Array[Unite] = []
 	for u in unites_de(nation):
-		if u.est_navire():
+		if u.est_navire() and u.type in ["corsaire", "fregate"]:
 			navires.append(u)
 	if not cols.is_empty() and navires.size() < (2 if guerre else 1) \
 			and _hasard.randf() < (0.04 if guerre else 0.006):
@@ -181,6 +188,50 @@ func _tour_naval(nation: String, cols: Array[Colonie]) -> Array[String]:
 	return messages
 
 
+## Les navires MARCHANDS d'une nation : un seul à la fois fait la navette entre l'Europe
+## (il apparaît et disparaît en haute mer) et une de ses colonies côtières, les cales
+## pleines de marchandises… que nos corsaires peuvent piller.
+func _tour_marchand(nation: String, cols: Array[Colonie]) -> void:
+	var marchand: Unite = null
+	for u in unites_de(nation):
+		if u.type in ["marchand", "galion"]:
+			marchand = u
+	var cotieres: Array[Colonie] = []
+	for c in cols:
+		if c.est_cotiere(jeu.carte):
+			cotieres.append(c)
+	if marchand == null:
+		if cotieres.is_empty() or _hasard.randf() > 0.08:
+			return
+		var port: Colonie = cotieres[_hasard.randi_range(0, cotieres.size() - 1)]
+		var depart := Itineraire.haute_mer_la_plus_proche(jeu.carte, port.case)
+		if depart == Vector2i(-1, -1) or jeu.unite_rivale_en(depart) != null or not jeu.unites_en(depart).is_empty():
+			return
+		marchand = jeu.creer_unite_rivale("galion" if _hasard.randf() < 0.3 else "marchand", depart, nation)
+		for i in _hasard.randi_range(1, 3):
+			var bien: String = ["Outils", "Mousquets", "Tissu", "Rhum", "Chevaux", "Cigares"][_hasard.randi_range(0, 5)]
+			marchand.charger(bien, _hasard.randi_range(5, 10) * 10)
+		marchand.objectif = {"action": "port", "case": port.case}
+		return
+	marchand.nouveau_tour()
+	if marchand.objectif.is_empty():
+		return
+	var cible: Vector2i = marchand.objectif["case"]
+	var pas := 0
+	while marchand.mouvements_restants > 0 and pas < 10 and _distance(marchand.case, cible) > 1:
+		pas += 1
+		if not _naviguer_vers(marchand, cible):
+			break
+	if _distance(marchand.case, cible) <= 1:
+		if marchand.objectif["action"] == "port":
+			# Arrivé au port : il décharge, puis repart vers l'Europe.
+			marchand.marchandises.clear()
+			var retour := Itineraire.haute_mer_la_plus_proche(jeu.carte, marchand.case)
+			marchand.objectif = {"action": "europe", "case": retour}
+		else:
+			jeu.retirer_unite_rivale(marchand)       # il disparaît vers l'Europe
+
+
 ## Un pas d'un navire vers une case, sur l'eau libre. Faux s'il est bloqué.
 func _naviguer_vers(s: Unite, cible: Vector2i) -> bool:
 	var meilleure := Vector2i(-1, -1)
@@ -209,8 +260,15 @@ func _croissance(nation: String, cols: Array[Colonie]) -> void:
 		if c.minuteur >= 14 + 3 * c.population() and c.population() < 9:
 			c.minuteur = 0
 			ajouter_habitant(c)
+		# Ils fortifient leurs colonies à mesure qu'elles grandissent : palissade, fort, forteresse.
 		if c.population() >= 3 and not "palissade" in c.construits and _hasard.randf() < 0.04:
 			c.construits.append("palissade")
+		elif c.population() >= 5 and "palissade" in c.construits and not "fort" in c.construits \
+				and _hasard.randf() < 0.02:
+			c.construits.append("fort")
+		elif c.population() >= 8 and "fort" in c.construits and not "forteresse" in c.construits \
+				and _hasard.randf() < 0.01:
+			c.construits.append("forteresse")
 	# Un immigrant arrive d'Europe tous les 12 tours environ.
 	e["immigration"] += 1
 	if not cols.is_empty() and e["immigration"] >= 12:
@@ -243,6 +301,17 @@ func _recrutement(nation: String, cols: Array[Colonie], unites: Array[Unite]) ->
 ## (en gardant au moins un défenseur dans chaque colonie). Renvoie un compte rendu, ou "".
 func _ia_militaire(u: Unite, nation: String) -> String:
 	var ici := jeu.colonie_quelconque_en(u.case)
+	# Une EXPÉDITION en cours : elle marche sur une colonie du joueur, même lointaine.
+	if not u.objectif.is_empty() and u.objectif["action"] == "assaut":
+		var compte_rendu := _expedition(u, nation)
+		if not u.objectif.is_empty():
+			return compte_rendu
+	# Les conquistadors : en paix, un soldat espagnol attaque parfois un village
+	# amérindien proche de ses colonies.
+	if nation == "espagne" and etat[nation]["posture"] == "paix" and _hasard.randf() < 0.01:
+		var village := jeu.amerindiens.village_proche(u.case, 5)
+		if village != null:
+			return _attaquer_village(u, nation, village)
 	if etat[nation]["posture"] == "guerre":
 		var cible := _cible_la_plus_proche(u)
 		var garnison := 0
@@ -270,6 +339,74 @@ func _ia_militaire(u: Unite, nation: String) -> String:
 			proche = c
 	_marcher_vers(u, proche.case)
 	return ""
+
+
+## Une expédition : l'unité marche (par la terre) vers la colonie visée, puis l'attaque.
+## Si elle n'avance plus pendant 3 tours (une mer à traverser…), elle abandonne.
+func _expedition(u: Unite, nation: String) -> String:
+	var cible: Vector2i = u.objectif["case"]
+	if etat[nation]["posture"] != "guerre" or jeu.colonie_en(cible) == null:
+		u.objectif = {}
+		return ""
+	var avant := _distance(u.case, cible)
+	if avant > 1:
+		_marcher_vers(u, cible)
+	if _distance(u.case, cible) == 1 and u.mouvements_restants > 0:
+		u.objectif = {}
+		return Combat.combattre(jeu, u, cible)
+	if _distance(u.case, cible) >= avant:
+		u.objectif["bloque"] = u.objectif.get("bloque", 0) + 1
+		if u.objectif["bloque"] >= 3:
+			u.objectif = {}
+	return ""
+
+
+## En guerre, une nation forte lance de temps en temps une expédition : 2 ou 3 de ses
+## soldats (pas le dernier défenseur d'une colonie) partent ensemble vers notre colonie
+## la plus proche.
+func _lancer_expedition(nation: String, cols: Array[Colonie]) -> String:
+	if jeu.colonies.is_empty() or cols.is_empty():
+		return ""
+	var disponibles: Array[Unite] = []
+	for u in unites_de(nation):
+		if not u.est_militaire() or not u.objectif.is_empty():
+			continue
+		var c := jeu.colonie_quelconque_en(u.case)
+		var garnison := 0
+		if c != null:
+			for o in unites_de(nation):
+				if o.case == u.case and o.est_militaire():
+					garnison += 1
+		if c == null or garnison > 1:
+			disponibles.append(u)
+	if disponibles.size() < 2:
+		return ""
+	var depart := disponibles[0].case
+	var cible: Colonie = jeu.colonies[0]
+	for c in jeu.colonies:
+		if _distance(c.case, depart) < _distance(cible.case, depart):
+			cible = c
+	for u in disponibles.slice(0, 3):
+		u.objectif = {"action": "assaut", "case": cible.case}
+	return "Les %s lancent une expédition contre %s !" % [nom_peuple(nation), cible.nom]
+
+
+## Un soldat rival attaque un village amérindien.
+func _attaquer_village(u: Unite, nation: String, village: Village) -> String:
+	var a := Combat.puissance(jeu, u, true, u.case)
+	var d: float = Village.GENRES[village.genre]["defense"]
+	u.mouvements_restants = 0
+	if _hasard.randf() >= a / (a + d):
+		var avant := u.nom()
+		Combat.vaincu(jeu, u)
+		return "les %s repoussent %s." % [village.nom_tribu(), avant.to_lower()]
+	village.braves -= 1
+	if village.braves > 0:
+		return ""
+	var connu := village.tribu in jeu.amerindiens.rencontrees
+	var titre := village.titre().to_lower()
+	jeu.amerindiens.retirer_village(village)
+	return "le %s est détruit par leurs soldats." % titre if connu else ""
 
 
 ## La case la plus proche occupée par le joueur (unité à terre ou colonie).
@@ -468,6 +605,11 @@ func _diplomatie(nation: String) -> String:
 	# (La difficulté accélère ou ralentit la montée de la tension.)
 	e["tension"] = clampf(e["tension"] + (mini(voisines, 3) * 0.5 + 0.15) * Regles.reglage("tension") - 0.3,
 			0.0, 100.0)
+	# Quand la tension monte, ils exigent parfois un tribut (le joueur répond : voir
+	# Jeu.annoncer_diplomatie) : payer apaise, refuser envenime.
+	if e["posture"] == "paix" and e["tension"] >= 40 and e["tension"] < 55 and _hasard.randf() < 0.02 \
+			and jeu.europe.tresor >= 200:
+		exigences.append({"nation": nation, "or": clampi(jeu.europe.tresor / 10 / 50 * 50, 100, 1000)})
 	if e["posture"] == "paix" and e["tension"] >= 55 and _hasard.randf() < 0.03:
 		declarer_guerre(nation)
 		guerres_a_annoncer.append(nation)

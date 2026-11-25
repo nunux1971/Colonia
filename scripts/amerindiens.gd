@@ -41,7 +41,9 @@ func _init(le_jeu: Jeu) -> void:
 ## à plus de 7 cases du point d'arrivée du joueur.
 func generer() -> void:
 	var carte := jeu.carte
-	var nombre := carte.largeur * carte.hauteur / 90      # 53 villages pour une carte de 80 × 60
+	# Le nombre de villages dépend de la surface de TERRE (une carte haute n'est pas plus
+	# peuplée qu'une carte basse) : un village pour 40 cases de terre, environ 50 à 60 en « Normal ».
+	var nombre := _cases_de_terre(carte) / 40
 	var candidates: Array[Vector2i] = []
 	for y in range(2, carte.hauteur - 2):
 		for x in carte.largeur:
@@ -260,6 +262,16 @@ func cases_des_villages() -> Array[Vector2i]:
 
 
 ## Distance « de roi » (comme aux échecs) : le plus grand des deux écarts.
+## Le nombre de cases de terre de la carte (hors banquise).
+static func _cases_de_terre(carte: DonneesCarte) -> int:
+	var n := 0
+	for y in carte.hauteur:
+		for x in carte.largeur:
+			if not carte.est_eau(x, y) and carte.terrain_en(x, y) != "arctique":
+				n += 1
+	return n
+
+
 static func _distance(a: Vector2i, b: Vector2i) -> int:
 	return maxi(absi(a.x - b.x), absi(a.y - b.y))
 
