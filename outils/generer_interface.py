@@ -1,0 +1,154 @@
+"""Fabrique les images de l'interface : assets/interface/*.png
+
+  bois.png        : planches de bois, à répéter (fond du panneau latéral, des écrans) ;
+  parchemin.png   : papier, à répéter ;
+  cadre.png       : un cadre de bois biseauté autour d'un parchemin (style « 9 morceaux ») ;
+  bouton.png, bouton_survol.png, bouton_appui.png : boutons en bois ;
+  creux.png       : un cadre enfoncé (autour de la mini-carte).
+
+Tout est dessiné à l'échelle 1 puis agrandi ×2 (pixels de 2 × 2, comme la police).
+Lancer :  python3 outils/generer_interface.py
+"""
+import os
+
+import numpy as np
+from PIL import Image
+
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "interface")
+ECHELLE = 2
+rng = np.random.default_rng(1492)
+
+
+def bruit_doux(h, w, cellule, cellule_x=None):
+    """Bruit de valeur répétable (les bords se raccordent), entre 0 et 1.
+    « cellule_x » : une autre taille en largeur, pour un bruit étiré (les veines du bois)."""
+    cellule_x = cellule_x or cellule
+    gh, gw = max(1, h // cellule), max(1, w // cellule_x)
+    g = rng.random((gh, gw))
+    ys = np.arange(h) / cellule
+    xs = np.arange(w) / cellule_x
+    y0 = np.floor(ys).astype(int) % gh
+    x0 = np.floor(xs).astype(int) % gw
+    ty = ys - np.floor(ys)
+    tx = xs - np.floor(xs)
+    ty = ty * ty * (3 - 2 * ty)
+    tx = tx * tx * (3 - 2 * tx)
+    a = g[y0][:, x0] * (1 - tx) + g[y0][:, (x0 + 1) % gw] * tx
+    b = g[(y0 + 1) % gh][:, x0] * (1 - tx) + g[(y0 + 1) % gh][:, (x0 + 1) % gw] * tx
+    return a * (1 - ty[:, None]) + b * ty[:, None]
+
+
+def tramer(valeurs, palette):
+    """Valeurs 0..1 → couleurs d'une petite palette, avec un tramage de Bayer (rendu rétro)."""
+    bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - 0.5
+    h, w = valeurs.shape
+    seuil = bayer[np.arange(h)[:, None] % 4, np.arange(w)[None, :] % 4]
+    n = len(palette)
+    idx = np.clip(np.floor(valeurs * n + seuil * 0.9), 0, n - 1).astype(int)
+    pal = np.array([list(c) + [255] for c in palette], dtype=np.uint8)
+    return pal[idx]
+
+
+def agrandir(a):
+    return np.repeat(np.repeat(a, ECHELLE, axis=0), ECHELLE, axis=1)
+
+
+def sauver(a, nom):
+    Image.fromarray(agrandir(a).astype(np.uint8), "RGBA").save(os.path.join(OUT, nom))
+
+
+# ------------------------------------------------------------------ bois
+BOIS = [(58, 34, 18), (78, 47, 25), (98, 61, 33), (118, 76, 42), (136, 91, 52)]
+
+
+def bois(w=64, h=64):
+    # Les veines : un bruit étiré dans le sens des planches (horizontal).
+    veines = bruit_doux(h, w, 2, 16)        # fines et très allongées
+    taches = bruit_doux(h, w, 8)
+    v = 0.6 * veines + 0.4 * taches
+    lignes = (np.sin(np.arange(h)[:, None] * 1.7 + v * 6) + 1) / 2
+    v = 0.6 * v + 0.4 * lignes
+    a = tramer(v, BOIS)
+    # Les joints entre planches (toutes les 16 lignes), décalés d'une planche à l'autre.
+    for p in range(h // 16):
+        y = p * 16
+        a[y, :] = (40, 22, 12, 255)
+        a[y + 1, :] = np.minimum(a[y + 1, :].astype(int) + 22, 255)
+        x = (p * 23) % w
+        a[y:y + 16, x] = (40, 22, 12, 255)
+    # Quelques nœuds.
+    for (cx, cy) in [(14, 7), (47, 25), (30, 42), (55, 57)]:
+        for y in range(cy - 2, cy + 3):
+            for x in range(cx - 3, cx + 4):
+                d = ((x - cx) / 3.2) ** 2 + ((y - cy) / 2.2) ** 2
+                if d < 1:
+                    a[y % h, x % w] = BOIS[0] + (255,) if d < 0.4 else BOIS[1] + (255,)
+    return a
+
+
+# ------------------------------------------------------------------ parchemin
+PARCHEMIN = [(196, 170, 120), (212, 188, 138), (224, 203, 155), (233, 215, 170)]
+
+
+def parchemin(w=64, h=64):
+    v = 0.6 * bruit_doux(h, w, 16) + 0.4 * bruit_doux(h, w, 4)
+    return tramer(0.25 + v * 0.75, PARCHEMIN)
+
+
+# ------------------------------------------------------------------ cadres et boutons
+
+def biseau(a, epaisseur, clair, fonce, contour=(30, 16, 8, 255)):
+    """Un cadre biseauté sur les bords de « a » : clair en haut à gauche, foncé en bas à droite."""
+    h, w = a.shape[:2]
+    a[0, :] = a[-1, :] = contour
+    a[:, 0] = a[:, -1] = contour
+    for i in range(1, epaisseur):
+        a[i, i:w - i] = clair
+        a[i:h - i, i] = clair
+        a[h - 1 - i, i:w - i] = fonce
+        a[i:h - i, w - 1 - i] = fonce
+    return a
+
+
+def cadre(taille=24, bord=4):
+    """Bois biseauté (4 pixels) autour d'un parchemin. Godot l'étire en « 9 morceaux »."""
+    a = parchemin(taille, taille).copy()
+    b = bois(taille, taille)
+    masque = np.zeros((taille, taille), bool)
+    masque[:bord, :] = masque[-bord:, :] = True
+    masque[:, :bord] = masque[:, -bord:] = True
+    a[masque] = b[masque]
+    a = biseau(a, 2, (150, 102, 60, 255), (50, 29, 15, 255))
+    # liseré sombre côté parchemin
+    a[bord, bord:-bord] = a[-bord - 1, bord:-bord] = (120, 92, 56, 255)
+    a[bord:-bord, bord] = a[bord:-bord, -bord - 1] = (120, 92, 56, 255)
+    return a
+
+
+def bouton(etat):
+    h, w = 16, 24
+    teinte = {"normal": 0, "survol": 18, "appui": -14}[etat]
+    a = bois(w, h).astype(int)
+    a[:, :, :3] = np.clip(a[:, :, :3] + 14 + teinte, 0, 255)
+    if etat == "appui":
+        a = biseau(a, 2, (52, 30, 16, 255), (150, 104, 62, 255))
+    else:
+        a = biseau(a, 2, (176, 126, 78, 255), (52, 30, 16, 255))
+    return a
+
+
+def creux(taille=16):
+    a = np.zeros((taille, taille, 4), np.uint8)
+    a[:, :] = (20, 12, 6, 255)
+    return biseau(a, 2, (40, 24, 12, 255), (150, 102, 60, 255))
+
+
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    sauver(bois(), "bois.png")
+    sauver(parchemin(), "parchemin.png")
+    sauver(cadre(), "cadre.png")
+    for etat in ("normal", "survol", "appui"):
+        sauver(bouton(etat), "bouton.png" if etat == "normal" else "bouton_%s.png" % etat)
+    sauver(creux(), "creux.png")
+    print("Interface écrite dans", os.path.abspath(OUT))

@@ -75,10 +75,11 @@ func _creer_etiquette() -> void:
 	# La boîte du texte : 4 cases de large, centrée sous la colonie.
 	etiquette.position = Vector2(-1.5 * TAILLE, TAILLE - 3)
 	etiquette.size = Vector2(4 * TAILLE, 14)
-	etiquette.add_theme_font_size_override("font_size", 11)
+	# Police pixel à sa taille ×1 : c'est la caméra qui l'agrandit, avec la carte.
+	etiquette.add_theme_font_size_override("font_size", ThemeJeu.PETITE)
 	etiquette.add_theme_color_override("font_color", Color.WHITE)
 	etiquette.add_theme_color_override("font_outline_color", Color.BLACK)
-	etiquette.add_theme_constant_override("outline_size", 3)
+	etiquette.add_theme_constant_override("outline_size", 2)
 	# Le texte ne doit pas « attraper » les clics de souris destinés à la carte.
 	etiquette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(etiquette)
@@ -416,7 +417,9 @@ func _draw() -> void:
 	draw_texture_rect_region(_planche, ici, toits, couleur_nation)
 
 	# Population, en haut à droite, en cyan comme dans l'original.
-	var police := ThemeDB.fallback_font
+	# (Aligné à droite : on mesure la largeur du nombre avec get_string_size.)
+	var police := ThemeJeu.charger_police()
 	var pop := str(population())
-	draw_string_outline(police, Vector2(TAILLE - 9, 10), pop, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color.BLACK)
-	draw_string(police, Vector2(TAILLE - 9, 10), pop, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.4, 1, 1))
+	var x := TAILLE - 2 - police.get_string_size(pop, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE).x
+	draw_string_outline(police, Vector2(x, 9), pop, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE, 2, Color.BLACK)
+	draw_string(police, Vector2(x, 9), pop, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE, Color(0.4, 1, 1))

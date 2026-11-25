@@ -169,8 +169,12 @@ func _en_mer() -> Control:
 		return pile.get_parent()
 	# Une bande bleue (PanelContainer avec un fond « mer ») qui contient les navires.
 	var mer := PanelContainer.new()
-	var style := _style(Color(0.10, 0.22, 0.55))
+	# La mer : un simple fond bleu uni (StyleBoxFlat), bordé de bleu sombre.
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.10, 0.22, 0.55)
 	style.border_color = Color(0.05, 0.10, 0.30)
+	style.set_border_width_all(3)
+	style.set_content_margin_all(8)
 	mer.add_theme_stylebox_override("panel", style)
 	pile.add_child(mer)
 	var rangee := HBoxContainer.new()

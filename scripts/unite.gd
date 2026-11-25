@@ -296,7 +296,7 @@ func _draw() -> void:
 	# Une lettre blanche sur le fanion, comme dans l'original : T = au travail, F = fortifiée.
 	var lettre := "T" if travail != "" else ("F" if fortifie else "")
 	if lettre != "":
-		draw_string(ThemeDB.fallback_font, Vector2(1.5, 9), lettre, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
+		draw_string(ThemeJeu.charger_police(), Vector2(2, 9), lettre, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE, Color.WHITE)
 
 	# Navire : un petit carré par cale occupée, en haut à droite :
 	# blanc pour un passager, brun pour une marchandise.

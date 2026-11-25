@@ -8,6 +8,7 @@
 ## Le zoom n'utilise que des nombres ENTIERS : un pixel de tuile devient exactement
 ## 1, 2, 3 ou 4 pixels d'écran. Avec un zoom de 1,5 certains pixels seraient doublés
 ## et d'autres non : c'est ce qui rendait l'ancienne version floue et irrégulière.
+class_name CameraCarte
 extends Camera2D
 
 const NIVEAUX_ZOOM := [1, 2, 3, 4]
@@ -20,6 +21,12 @@ const NIVEAUX_ZOOM := [1, 2, 3, 4]
 
 ## Taille de la carte en pixels (donnée par jeu.gd une fois la carte dessinée).
 var taille_carte := Vector2.ZERO
+## Largeur (en pixels d'écran) cachée à droite par le panneau latéral. La carte visible
+## s'arrête là : tous les calculs de la caméra en tiennent compte.
+var marge_droite := 0.0:
+	set(valeur):
+		marge_droite = valeur
+		_ajuster_decalage()
 
 var _niveau := 1          # indice dans NIVEAUX_ZOOM (on démarre en ×2)
 var _glisse := false      # vrai pendant qu'on fait glisser la carte à la souris
@@ -27,6 +34,24 @@ var _glisse := false      # vrai pendant qu'on fait glisser la carte à la souri
 
 func _ready() -> void:
 	zoom = Vector2.ONE * NIVEAUX_ZOOM[_niveau]
+	_ajuster_decalage()
+
+
+## Taille de la partie VISIBLE de la carte (sans le panneau), en pixels de carte.
+func taille_vue() -> Vector2:
+	return (get_viewport_rect().size - Vector2(marge_droite, 0)) / zoom.x
+
+
+## Une Camera2D vise le centre de l'écran. Avec le panneau à droite, on veut que « position »
+## soit le centre de la partie visible : « offset » décale tout de la moitié du panneau.
+## (marge_droite est choisie pour que ce décalage tombe sur un pixel entier à tous les zooms.)
+func _ajuster_decalage() -> void:
+	offset = Vector2(marge_droite / 2.0 / zoom.x, 0).round()
+
+
+## Le centre de la partie visible, en pixels d'écran.
+func _centre_vue() -> Vector2:
+	return Vector2((get_viewport_rect().size.x - marge_droite) / 2.0, get_viewport_rect().size.y / 2.0)
 
 
 ## _unhandled_input reçoit les événements (souris, clavier) qui n'ont pas été
@@ -49,8 +74,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Recentre la caméra sur un point de la carte s'il sort de la zone centrale de l'écran.
 func suivre(point: Vector2) -> void:
-	var vue := get_viewport_rect().size / zoom.x
-	var zone := Rect2(position - vue / 2.0, vue).grow(-vue.x * marge_suivi)
+	var vue := taille_vue()
+	var zone := Rect2(position - vue / 2.0, vue).grow(-minf(vue.x, vue.y) * marge_suivi)
 	if not zone.has_point(point):
 		position = point
 		limiter()
@@ -61,12 +86,13 @@ func changer_zoom(sens: int, pos_ecran: Vector2) -> void:
 	var nouveau := clampi(_niveau + sens, 0, NIVEAUX_ZOOM.size() - 1)
 	if nouveau == _niveau:
 		return
-	# La caméra est au CENTRE de l'écran : un point de l'écran correspond au point
-	# de la carte  position + (point - centre de l'écran) / zoom.
-	var centre := get_viewport_rect().size / 2.0
+	# « position » est au centre de la partie visible : un point de l'écran correspond au
+	# point de la carte  position + (point - centre de la vue) / zoom.
+	var centre := _centre_vue()
 	var point_carte := position + (pos_ecran - centre) / zoom.x
 	_niveau = nouveau
 	zoom = Vector2.ONE * NIVEAUX_ZOOM[_niveau]
+	_ajuster_decalage()
 	# On replace la caméra pour que ce même point de la carte reste sous la souris.
 	position = point_carte - (pos_ecran - centre) / zoom.x
 	limiter()
@@ -76,7 +102,7 @@ func changer_zoom(sens: int, pos_ecran: Vector2) -> void:
 func limiter() -> void:
 	if taille_carte == Vector2.ZERO:
 		return
-	var demi_vue := get_viewport_rect().size / 2.0 / zoom.x
+	var demi_vue := taille_vue() / 2.0
 	var p := position   # on travaille sur une copie, puis on la réaffecte d'un coup
 	for axe in 2:   # 0 = x, 1 = y  (un Vector2 s'indexe comme un petit tableau)
 		if taille_carte[axe] <= demi_vue[axe] * 2.0:

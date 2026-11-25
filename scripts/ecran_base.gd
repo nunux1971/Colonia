@@ -39,8 +39,10 @@ func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
-	var fond := ColorRect.new()
-	fond.color = BOIS
+	# Le fond : des planches de bois, répétées sur tout l'écran.
+	var fond := TextureRect.new()
+	fond.texture = load(ThemeJeu.DOSSIER + "bois.png")
+	fond.stretch_mode = TextureRect.STRETCH_TILE
 	fond.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(fond)
 	_icones = load("res://assets/tuiles/marchandises.png")
@@ -118,20 +120,19 @@ func _panneau(titre: String, parent: Control, fond := PARCHEMIN) -> VBoxContaine
 	return pile
 
 
-## Un style de cadre : fond uni, bordure brune, marges intérieures.
-func _style(fond: Color) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = fond
-	s.border_color = Color(0.30, 0.18, 0.08)
-	s.set_border_width_all(3)
-	s.set_content_margin_all(8)
+## Un style de cadre : le parchemin encadré de bois du thème, teinté de la couleur
+## demandée (modulate_color multiplie chaque pixel : PARCHEMIN donne l'image telle quelle).
+func _style(fond: Color) -> StyleBoxTexture:
+	var s := ThemeJeu.style_cadre(10)
+	s.modulate_color = Color(fond.r / PARCHEMIN.r, fond.g / PARCHEMIN.g, fond.b / PARCHEMIN.b, fond.a)
 	return s
 
 
 func _label(texte: String, taille: int, couleur := ENCRE, contour := false) -> Label:
 	var l := Label.new()
 	l.text = texte
-	l.add_theme_font_size_override("font_size", taille)
+	# La police pixel n'est nette qu'à 18 ou 27 : on ramène la taille demandée à l'une des deux.
+	l.add_theme_font_size_override("font_size", ThemeJeu.taille_pixel(taille))
 	l.add_theme_color_override("font_color", couleur)
 	if contour:
 		l.add_theme_color_override("font_outline_color", Color.BLACK)

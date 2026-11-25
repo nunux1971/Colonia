@@ -29,6 +29,19 @@ extends Node2D
 ## Couleur de la nation du joueur (bleu de France).
 @export var couleur_joueur := Color8(40, 78, 190)
 
+## Le texte de l'aide (touche H).
+const AIDE := """Flèches / pavé numérique : déplacer l'unité active
+Espace : passer   ·   Entrée : fin du tour   ·   C : centrer
+B : fonder une colonie (ou y entrer)
+F : fortifier   ·   P : labourer / défricher   ·   R : route
+G : aller à (aussi : glisser l'unité active avec la souris)
+V : vers l'Europe   ·   E : écran de l'Europe
+D : diplomatie   ·   I : affaires indiennes
+F2 : nouvelle partie   ·   F5 / F9 : sauver / charger
+Clic : choisir une unité, ouvrir une colonie
+Molette : zoom   ·   Clic droit maintenu : faire glisser la carte
+Mini-carte : cliquer pour s'y rendre"""
+
 ## Touches de déplacement → direction. Le pavé numérique permet les diagonales ;
 ## Début / Pg préc. / Fin / Pg suiv. aussi (pavé numérique verrouillage désactivé).
 const DIRECTIONS_TOUCHES := {
@@ -45,9 +58,13 @@ const DIRECTIONS_TOUCHES := {
 @onready var conteneur_villages: Node2D = $Villages
 @onready var conteneur_unites: Node2D = $Unites
 @onready var brouillard: Brouillard = $Brouillard
-@onready var camera: Camera2D = $Camera
-@onready var label_infos: Label = $Interface/Infos
-@onready var label_message: Label = $Interface/Message
+@onready var camera: CameraCarte = $Camera
+@onready var couche_interface: CanvasLayer = $Interface
+
+## L'interface, construite dans _ready : le panneau en bois à droite, la bande des messages.
+var panneau: PanneauLateral
+var bande_message: PanelContainer
+var label_message: Label
 
 ## Partie à reconstruire au prochain démarrage de la scène (touche F9 : on relance la
 ## scène). « static » : la variable appartient à la classe, elle survit au rechargement.
@@ -112,6 +129,11 @@ func _ready() -> void:
 
 	# --- la caméra
 	camera.taille_carte = Vector2(image_carte.get_size())
+	camera.marge_droite = PanneauLateral.LARGEUR
+
+	# --- l'interface : le thème (police pixel, bois, parchemin) vaut pour tout le jeu
+	ThemeJeu.appliquer()
+	_construire_interface()
 
 	# --- le trajet en pointillés, dessiné au-dessus de tout le reste de la carte
 	trajet = Trajet.new()
@@ -140,6 +162,40 @@ func _ready() -> void:
 		nouvelle_partie()
 	else:
 		restaurer_partie(sauvegarde)
+	# La mini-carte a besoin de tout : carte dessinée, brouillard, villages, colonies.
+	panneau.preparer(self)
+	mettre_a_jour_infos()
+
+
+## Le panneau latéral et la bande des messages (en bas, à gauche du panneau).
+func _construire_interface() -> void:
+	panneau = PanneauLateral.new()
+	couche_interface.add_child(panneau)
+	panneau.fin_du_tour_demandee.connect(fin_du_tour)
+	panneau.aide_demandee.connect(afficher_aide)
+
+	bande_message = PanelContainer.new()
+	bande_message.add_theme_stylebox_override("panel", ThemeJeu.style_cadre(12))
+	# Ancrée en bas, sur toute la largeur de la carte visible ; elle grandit vers le HAUT
+	# (GROW_DIRECTION_BEGIN) quand le message prend plusieurs lignes.
+	bande_message.anchor_left = 0.0
+	bande_message.anchor_right = 1.0
+	bande_message.anchor_top = 1.0
+	bande_message.anchor_bottom = 1.0
+	bande_message.offset_left = 8
+	bande_message.offset_right = -PanneauLateral.LARGEUR - 8
+	bande_message.offset_bottom = -8
+	bande_message.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bande_message.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label_message = Label.new()
+	label_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bande_message.add_child(label_message)
+	bande_message.visible = false
+	couche_interface.add_child(bande_message)
+
+
+func afficher_aide() -> void:
+	_annoncer("Aide", AIDE, "Fermer")
 
 
 ## Début d'une nouvelle partie : les rivaux s'installent, la caravelle arrive.
@@ -1292,6 +1348,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Pendant que l'écran de colonie est ouvert, la carte ne réagit pas.
 	if (ecran_colonie and ecran_colonie.visible) or (ecran_europe and ecran_europe.visible):
 		return
+	# --- la souris bouge : le panneau décrit la case survolée
+	if event is InputEventMouseMotion and panneau:
+		panneau.survoler(case_sous_souris())
 	# --- clavier (event.echo = touche maintenue enfoncée : on l'ignore)
 	if event is InputEventKey and event.pressed and not event.echo:
 		if DIRECTIONS_TOUCHES.has(event.keycode):
@@ -1318,6 +1377,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					[["Nouvelle partie", _nouvelle_partie_aleatoire]])
 		elif event.keycode == KEY_I:
 			_annoncer("Affaires indiennes", amerindiens.rapport(), "Fermer")
+		elif event.keycode == KEY_H:
+			afficher_aide()
 		elif event.keycode == KEY_F5:
 			afficher_message(Sauvegarde.enregistrer(self))
 		elif event.keycode == KEY_F9:
@@ -1408,40 +1469,17 @@ func clic_sur_case(case: Vector2i) -> void:
 
 # ------------------------------------------------------------------ interface
 
+## Tout ce qui est affiché dans le panneau latéral (date, trésor, unité active…).
 func mettre_a_jour_infos() -> void:
-	var texte := "%d   ·   Tour %d   ·   Trésor : %d   ·   Colonies : %d" % [annee(), tour + 1,
-			europe.tresor, colonies.size()]
-	if unite_active:
-		texte += "   ·   %s : mouvements %s" % [unite_active.nom(), unite_active.texte_mouvements()]
-		if unite_active.type == "pionnier":
-			texte += "   ·   %d outils" % unite_active.outils
-		if not unite_active.chemin.is_empty():
-			texte += "   ·   en route (%d case%s)" % [unite_active.chemin.size(),
-					"s" if unite_active.chemin.size() > 1 else ""]
-		if unite_active.travail != "":
-			texte += "   ·   au travail (encore %d tour%s)" % [unite_active.tours_travail,
-					"s" if unite_active.tours_travail > 1 else ""]
-		if unite_active.est_navire():
-			var noms := PackedStringArray()
-			for p in unite_active.cargaison:
-				noms.append(p.nom())
-			for cale in unite_active.marchandises:
-				noms.append("%d %s" % [cale["quantite"], String(cale["bien"]).to_lower()])
-			texte += "   ·   Cales (%d/%d) : %s" % [unite_active.capacite() - unite_active.places_libres(),
-					unite_active.capacite(), ", ".join(noms) if not noms.is_empty() else "vides"]
-	else:
-		texte += "   ·   Toutes les unités ont joué : Entrée pour finir le tour"
-	# Rappel des navires hors de la carte (en mer, ou au port de La Rochelle).
-	for v in europe.voyages:
-		texte += "\nEn mer : %s → %s (encore %d tour%s)" % [v["navire"].nom(),
-				"Europe" if v["vers"] == "europe" else "Nouveau Monde", v["tours"], "s" if v["tours"] > 1 else ""]
-	for navire in europe.navires_au_port:
-		texte += "\n%s attend au port de %s (touche E)" % [navire.nom(), Europe.PORT]
-	label_infos.text = texte
+	if panneau:
+		panneau.actualiser()
 
 
 func afficher_message(texte: String) -> void:
+	if label_message == null:
+		return
 	label_message.text = texte
+	bande_message.visible = texte != ""
 
 
 ## Le trajet prévu, dessiné en pointillés pendant qu'on fait glisser une unité.
