@@ -20,8 +20,12 @@
 class_name Jeu      # nom de classe : rivaux.gd peut ainsi garder une référence typée vers le jeu
 extends Node2D
 
-## Fichier de la carte à charger (modifiable dans l'inspecteur).
-@export_file("*.json") var fichier_carte := "res://data/carte_test.json"
+## La carte d'une nouvelle partie est GÉNÉRÉE (GenerateurCarte). Réglages dans l'inspecteur :
+## « graine » 0 = une carte au hasard à chaque partie ; un autre nombre = toujours la même.
+@export var graine := 0
+@export var taille_carte := Vector2i(80, 60)
+## Ou bien : charger une carte toute faite (laisser vide pour générer).
+@export_file("*.json") var fichier_carte := ""
 ## Couleur de la nation du joueur (bleu de France).
 @export var couleur_joueur := Color8(40, 78, 190)
 
@@ -71,6 +75,8 @@ var tour := 0
 var _glisse_depuis := Vector2i(-1, -1)
 ## Le trajet affiché en pointillés pendant le glisser (voir la classe Trajet en bas).
 var trajet: Trajet
+## La graine de la carte de cette partie (0 si elle vient d'un fichier ou d'une sauvegarde).
+var graine_partie := 0
 
 
 ## _ready est appelé une fois, quand la scène est chargée et que tous les nœuds existent.
@@ -78,8 +84,15 @@ func _ready() -> void:
 	# Partie sauvegardée à reprendre, ou nouvelle partie ?
 	var sauvegarde := partie_a_charger
 	partie_a_charger = {}
-	if sauvegarde.is_empty():
+	if sauvegarde.is_empty() and fichier_carte != "":
 		carte = DonneesCarte.charger(fichier_carte)
+	elif sauvegarde.is_empty():
+		# Une graine au hasard si on n'en a pas choisi : randi() tire un entier au hasard.
+		var g := graine if graine != 0 else randi() % 1000000 + 1
+		var debut_generation := Time.get_ticks_msec()
+		carte = GenerateurCarte.generer(g, taille_carte.x, taille_carte.y)
+		print("Carte générée (graine %d) en %d ms" % [g, Time.get_ticks_msec() - debut_generation])
+		graine_partie = g
 	else:
 		carte = Sauvegarde.carte_depuis(sauvegarde["carte"])
 	if carte == null:
@@ -144,7 +157,11 @@ func nouvelle_partie() -> void:
 	selectionner(caravelle)
 	camera.position = caravelle.position + Vector2(RenduCarte.TAILLE, RenduCarte.TAILLE) / 2.0
 	camera.limiter()
-	afficher_message("%d : votre caravelle aperçoit les côtes du Nouveau Monde. Dirigez-la vers la terre pour débarquer." % annee())
+	var texte := "%d : votre caravelle aperçoit les côtes du Nouveau Monde. Dirigez-la vers la terre pour débarquer." % annee()
+	if graine_partie != 0:
+		# La graine permet de rejouer exactement la même carte (réglage « graine » de Jeu).
+		texte += "   (Carte n° %d)" % graine_partie
+	afficher_message(texte)
 
 
 # ------------------------------------------------------------------ sauvegarde
@@ -588,6 +605,11 @@ func visiter_village(u: Unite, v: Village) -> void:
 			texte += "Un colon libre pourrait apprendre leur savoir ; un éclaireur, parler au chef."
 	_choisir(v.titre(), texte, actions)
 	mettre_a_jour_infos()
+
+
+## F2 : on recharge la scène ; partie_a_charger étant vide, une nouvelle carte est générée.
+func _nouvelle_partie_aleatoire() -> void:
+	get_tree().reload_current_scene()
 
 
 ## Une action choisie dans la fenêtre du village.
@@ -1291,6 +1313,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			ouvrir_europe()
 		elif event.keycode == KEY_D:
 			ouvrir_diplomatie()
+		elif event.keycode == KEY_F2:
+			_choisir("Nouvelle partie", "Abandonner cette partie et partir vers un Nouveau Monde inconnu ?\n(Pensez à sauvegarder avec F5.)",
+					[["Nouvelle partie", _nouvelle_partie_aleatoire]])
 		elif event.keycode == KEY_I:
 			_annoncer("Affaires indiennes", amerindiens.rapport(), "Fermer")
 		elif event.keycode == KEY_F5:

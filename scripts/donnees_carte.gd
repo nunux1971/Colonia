@@ -32,6 +32,25 @@ var cibles_rivaux := {}
 var regions_tribus := {}
 
 
+## Une carte vide (tout à zéro) de la taille voulue : le générateur la remplit ensuite.
+static func creer(largeur_carte: int, hauteur_carte: int) -> DonneesCarte:
+	var c := DonneesCarte.new()
+	c.largeur = largeur_carte
+	c.hauteur = hauteur_carte
+	var n := largeur_carte * hauteur_carte
+	c.terrain.resize(n)
+	# (Les Packed…Array se copient quand on les met dans une liste : on les traite un par un.)
+	c.foret.resize(n)
+	c.relief.resize(n)
+	c.laboure.resize(n)
+	c.route.resize(n)
+	c.foret.fill(0)
+	c.relief.fill(0)
+	c.laboure.fill(0)
+	c.route.fill(0)
+	return c
+
+
 ## Charge une carte depuis un fichier JSON (produit par outils/exporter_carte.py).
 ## « static » : on l'appelle sur la classe elle-même → DonneesCarte.charger("res://…")
 static func charger(chemin: String) -> DonneesCarte:

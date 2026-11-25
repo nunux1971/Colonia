@@ -121,19 +121,20 @@ func _tribu_pour(case: Vector2i, rang: int, total: int, compte: Dictionary, plaf
 	var tribus: Array = Regles.TRIBUS.keys()
 	if regions.is_empty():
 		return tribus[mini(tribus.size() - 1, rang * tribus.size() / total)]
-	# Distance « en degrés » : sur la carte, un degré de latitude est plus petit qu'un degré
-	# de longitude (130° sur 60 cases contre 110° sur 80) ; on corrige pour comparer justement.
+	# Distance « en degrés » : la carte couvre 110° de longitude en largeur et 130° de latitude
+	# en hauteur ; une case ne fait donc pas le même nombre de degrés dans les deux sens.
+	# (Le 0.8 : un degré de longitude est un peu plus court que de latitude à nos latitudes.)
+	var echelle := Vector2(110.0 / jeu.carte.largeur * 0.8, 130.0 / jeu.carte.hauteur)
 	var centre := Vector2(case) + Vector2(0.5, 0.5)
-	tribus.sort_custom(func(a: String, b: String) -> bool: return _ecart_region(centre, regions[a]) < _ecart_region(centre, regions[b]))
+	tribus.sort_custom(func(a: String, b: String) -> bool: return _ecart_region(centre, regions[a], echelle) < _ecart_region(centre, regions[b], echelle))
 	for tribu in tribus.slice(0, 3):
 		if compte[tribu] < plafond:
 			return tribu
 	return tribus[0]
 
 
-static func _ecart_region(centre: Vector2, region: Vector2) -> float:
-	var d := centre - region
-	return Vector2(d.x * 1.1, d.y * 2.17).length()
+static func _ecart_region(centre: Vector2, region: Vector2, echelle: Vector2) -> float:
+	return ((centre - region) * echelle).length()
 
 
 ## Ce que le village enseigne, produit et désire, selon le terrain qui l'entoure.
