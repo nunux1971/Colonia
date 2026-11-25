@@ -12,6 +12,10 @@ const TAILLE := 32
 ## « mouvements » : nombre de cases par tour sur terrain dégagé.
 const TYPES := {
 	"caravelle": {"nom": "Caravelle", "mouvements": 4, "domaine": "mer", "vue": 1, "capacite": 2},
+	"marchand": {"nom": "Navire marchand", "mouvements": 5, "domaine": "mer", "vue": 1, "capacite": 4},
+	"galion": {"nom": "Galion", "mouvements": 6, "domaine": "mer", "vue": 2, "capacite": 6},
+	"corsaire": {"nom": "Corsaire", "mouvements": 8, "domaine": "mer", "vue": 2, "capacite": 2},
+	"fregate": {"nom": "Frégate", "mouvements": 6, "domaine": "mer", "vue": 2, "capacite": 4},
 	"colon": {"nom": "Colon libre", "mouvements": 1, "domaine": "terre", "vue": 1},
 	"soldat": {"nom": "Soldat", "mouvements": 1, "domaine": "terre", "vue": 1},
 	"pionnier": {"nom": "Pionnier", "mouvements": 1, "domaine": "terre", "vue": 1},
@@ -42,6 +46,8 @@ const OUTILS_PAR_TRAVAIL := 20
 ## Le résultat est un AtlasTexture : un « morceau » d'une grande image. On le garde
 ## en cache pour ne pas le recréer à chaque image affichée.
 static var _cache_sprites := {}
+## La place des navires et du canon dans unites.png (voir outils/generer_tuiles.py, unites()).
+const INDEX_UNITES := {"caravelle": 0, "artillerie": 6, "marchand": 7, "galion": 8, "corsaire": 9, "fregate": 10}
 static var _planche_unites: Texture2D
 static var _planche_personnages: Texture2D
 
@@ -55,12 +61,11 @@ static func sprite(type_unite: String, specialite_unite: String) -> AtlasTexture
 		_planche_personnages = load("res://assets/tuiles/personnages.png")
 	var morceau := AtlasTexture.new()
 	match type_unite:
-		"caravelle":
+		"caravelle", "artillerie", "marchand", "galion", "corsaire", "fregate":
+			# Ces unités sont dans unites.png (6 dessins par rangée) : n° → colonne et rangée.
+			var n: int = INDEX_UNITES[type_unite]
 			morceau.atlas = _planche_unites
-			morceau.region = Rect2(0, 0, TAILLE, TAILLE)
-		"artillerie":                       # 7e dessin de unites.png (2e rangée)
-			morceau.atlas = _planche_unites
-			morceau.region = Rect2(0, TAILLE, TAILLE, TAILLE)
+			morceau.region = Rect2((n % 6) * TAILLE, (n / 6) * TAILLE, TAILLE, TAILLE)
 		_:
 			var ligne := maxi(0, Regles.ORDRE_SPECIALITES.find(specialite_unite))
 			var colonne: int = COLONNE_ROLE.get(type_unite, 0)
@@ -132,6 +137,8 @@ var mouvements_restants: int       # en tiers de point (voir MP)
 var specialite := ""
 ## Outils portés (pionnier). Un pionnier neuf en a 100 ; chaque travail en consomme 20.
 var outils := 0
+## Navire endommagé : tours de réparation restants (il ne bouge pas en attendant).
+var reparation := 0
 ## Travail en cours d'un pionnier : "" (aucun), "defricher", "labourer" ou "route".
 var travail := ""
 var tours_travail := 0
@@ -181,7 +188,9 @@ func nom() -> String:
 
 
 func mouvements_max() -> int:
-	return TYPES[type]["mouvements"] * MP
+	# Magellan : nos navires gagnent un mouvement.
+	var bonus := 1 if est_navire() and proprietaire == "" and Congres.a("magellan") else 0
+	return (TYPES[type]["mouvements"] + bonus) * MP
 
 
 ## Les mouvements restants en texte : « 1 », « 2/3 », « 1 1/3 »…
@@ -208,7 +217,9 @@ func est_militaire() -> bool:
 
 
 func portee_vue() -> int:
-	return TYPES[type]["vue"]
+	# De Soto : nos unités terrestres voient une case plus loin.
+	var bonus := 1 if not est_navire() and proprietaire == "" and Congres.a("desoto") else 0
+	return TYPES[type]["vue"] + bonus
 
 
 func est_navire() -> bool:
@@ -312,7 +323,7 @@ func _draw() -> void:
 	draw_rect(fanion, couleur)
 	draw_rect(Rect2(1, 1, 7, 1), couleur.lightened(0.35))   # reflet sur le haut
 	# Une lettre blanche sur le fanion, comme dans l'original : T = au travail, F = fortifiée.
-	var lettre := "T" if travail != "" else ("F" if fortifie else "")
+	var lettre := "T" if travail != "" else ("F" if fortifie else ("R" if reparation > 0 else ""))
 	if lettre != "":
 		draw_string(ThemeJeu.charger_police(), Vector2(2, 9), lettre, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE, Color.WHITE)
 
@@ -376,4 +387,8 @@ func changer_type(nouveau_type: String) -> void:
 
 func nouveau_tour() -> void:
 	mouvements_restants = mouvements_max()
+	# Un navire en réparation reste au port.
+	if reparation > 0:
+		reparation -= 1
+		mouvements_restants = 0
 	queue_redraw()

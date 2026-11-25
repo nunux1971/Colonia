@@ -87,6 +87,10 @@ static func combattre(jeu: Jeu, attaquant: Unite, cible: Vector2i) -> String:
 		defenseur = null
 		d = 1.0 * (2.0 if "palissade" in colonie.construits else 1.0) * (1.5 if colonie.population() >= 6 else 1.0)
 		nom_defense = "les habitants de %s" % colonie.nom
+		# Paul Revere : nos colons prennent les mousquets de l'entrepôt (ils se battent en soldats).
+		if colonie.proprietaire == "" and Congres.a("revere") and colonie.entrepot["Mousquets"] >= 50:
+			d *= 2.0
+			nom_defense = "les miliciens de %s" % colonie.nom
 	else:
 		return "Il n'y a rien à attaquer ici."
 
@@ -104,7 +108,9 @@ static func combattre(jeu: Jeu, attaquant: Unite, cible: Vector2i) -> String:
 
 	var texte := debut + "victoire ! "
 	# Promotion : un soldat ou un dragon sans spécialité peut devenir vétéran.
-	if attaquant.est_militaire() and attaquant.specialite == "" and randf() < 0.2:
+	# (Avec George Washington, toute victoire de nos troupes fait un vétéran.)
+	var chance_promotion := 1.0 if attaquant.proprietaire == "" and Congres.a("washington") else 0.2
+	if attaquant.est_militaire() and attaquant.specialite == "" and randf() < chance_promotion:
 		attaquant.specialite = "veteran"
 		attaquant.queue_redraw()
 		texte += "(Il gagne ses galons de vétéran !) "
@@ -140,8 +146,67 @@ static func vaincu(jeu: Jeu, u: Unite) -> String:
 	return "%s est %s." % [nom, "détruite" if u.type == "artillerie" else "tué"]
 
 
+# ================================================================== combat naval
+
+## Un navire armé attaque un autre navire. Le vainqueur pille la cargaison du vaincu.
+static func combat_naval(jeu: Jeu, attaquant: Unite, defenseur: Unite) -> String:
+	var a := float(Regles.COMBAT_NAVAL.get(attaquant.type, [0, 1])[0]) * 1.5
+	if attaquant.type == "corsaire" and attaquant.proprietaire == "" and Congres.a("drake"):
+		a *= 1.5                           # Francis Drake : nos corsaires +50 %
+	var d := float(Regles.COMBAT_NAVAL.get(defenseur.type, [0, 1])[1])
+	if a <= 0.0:
+		return "%s n'est pas armé : il ne peut pas attaquer." % attaquant.nom()
+	attaquant.mouvements_restants = 0
+	attaquant.queue_redraw()
+	var debut := "%s (%.0f) attaque %s (%.0f) : " % [_nom_navire(attaquant), a, _nom_navire(defenseur), d]
+	if randf() >= a / (a + d):
+		return debut + "défaite ! " + navire_vaincu(jeu, attaquant)
+	# Le butin : on charge ce qu'on peut des cales du vaincu.
+	var butin := PackedStringArray()
+	for cale in defenseur.marchandises:
+		var pris := attaquant.charger(cale["bien"], cale["quantite"])
+		if pris > 0:
+			butin.append("%d %s" % [pris, String(cale["bien"]).to_lower()])
+	var texte := debut + "victoire ! " + navire_vaincu(jeu, defenseur)
+	if not butin.is_empty():
+		texte += " Butin : %s." % ", ".join(butin)
+	return texte
+
+
+## « Caravelle » pour nous, « Corsaire (Anglais) » pour un rival.
+static func _nom_navire(u: Unite) -> String:
+	return u.nom() if u.proprietaire == "" else "%s (%s)" % [u.nom(), Regles.nation(u.proprietaire)["peuple"]]
+
+
+## Un navire vaincu perd sa cargaison et ses passagers. Le nôtre rentre se faire réparer
+## dans notre colonie côtière la plus proche (6 tours), s'il en a la chance ; sinon il coule.
+## Celui d'un rival coule, ou s'enfuit vers l'Europe (il disparaît de la carte).
+static func navire_vaincu(jeu: Jeu, s: Unite) -> String:
+	s.marchandises.clear()
+	if s.proprietaire != "":
+		jeu.retirer_unite_rivale(s)
+		return "%s sombre corps et biens." % _nom_navire(s) if randf() < 0.6 \
+				else "%s s'enfuit, couvert d'avaries." % _nom_navire(s)
+	for p in s.cargaison.duplicate():
+		jeu.retirer_unite(p)
+	s.cargaison.clear()
+	var port := jeu.port_de_reparation(s.case)
+	if port != null and randf() < 0.6:
+		s.deplacer_vers(port.case, 0)
+		s.reparation = 6
+		s.mouvements_restants = 0
+		s.chemin.clear()
+		s.queue_redraw()
+		return "%s, gravement endommagé, rentre à %s pour 6 tours de réparations." % [s.nom(), port.nom]
+	var nom := s.nom()
+	jeu.retirer_unite(s)
+	return "%s sombre corps et biens." % nom
+
+
 ## Chance que la paix soit acceptée quand le joueur la propose.
 static func chance_de_paix(jeu: Jeu, nation: String) -> float:
+	if Congres.a("franklin"):
+		return 1.0                         # Benjamin Franklin : la paix est toujours acceptée
 	var nos := 0
 	for u in jeu.unites:
 		if u.est_militaire():

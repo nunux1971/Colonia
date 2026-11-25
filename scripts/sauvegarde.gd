@@ -55,6 +55,9 @@ static func vers_dictionnaire(jeu: Jeu) -> Dictionary:
 	for u in jeu.unites + jeu.unites_rivales:
 		if not u.est_a_bord():
 			unites.append(unite_vers(u))
+	var ruines := []
+	for c in jeu.rumeurs.cases():
+		ruines.append(case_vers(c))
 	return {
 		"version": VERSION,
 		"tour": jeu.tour,
@@ -66,6 +69,9 @@ static func vers_dictionnaire(jeu: Jeu) -> Dictionary:
 		"europe": europe_vers(jeu.europe),
 		"rivaux": jeu.rivaux.etat,
 		"amerindiens": amerindiens_vers(jeu.amerindiens),
+		"rumeurs": ruines,
+		"congres": {"membres": jeu.congres.membres, "candidat": jeu.congres.candidat,
+				"cloches": jeu.congres.cloches},
 		"independance": {"etat": jeu.independance.etat, "armee": jeu.independance.armee,
 				"minuteur": jeu.independance.minuteur},
 		"camera": [jeu.camera.position.x, jeu.camera.position.y],
@@ -111,6 +117,7 @@ static func unite_vers(u: Unite) -> Dictionary:
 		"chemin": chemin, "vers_europe": u.vers_europe,
 		"case_depart_europe": case_vers(u.case_depart_europe),
 		"objectif": objectif, "marchandises": u.marchandises, "cargaison": passagers,
+		"reparation": u.reparation,
 	}
 
 
@@ -141,7 +148,7 @@ static func europe_vers(e: Europe) -> Dictionary:
 	return {
 		"tresor": e.tresor, "impot": e.impot, "marche": e.marche, "recrues": e.recrues,
 		"candidats": e.candidats, "quais": quais, "navires_au_port": au_port, "voyages": voyages,
-		"croix": e.croix, "immigres_croix": e.immigres_croix,
+		"croix": e.croix, "immigres_croix": e.immigres_croix, "achats_artillerie": e.achats_artillerie,
 	}
 
 
@@ -206,6 +213,7 @@ static func unite_depuis(d: Dictionary, jeu: Jeu) -> Unite:
 	u.travail = d["travail"]
 	u.tours_travail = int(d["tours_travail"])
 	u.fortifie = d["fortifie"]
+	u.reparation = int(d.get("reparation", 0))
 	for c in d["chemin"]:
 		u.chemin.append(case_depuis(c))
 	u.vers_europe = d["vers_europe"]
@@ -255,6 +263,7 @@ static func europe_depuis(d: Dictionary, e: Europe, jeu: Jeu) -> void:
 	e.recrues = int(d["recrues"])
 	e.croix = int(d.get("croix", 0))
 	e.immigres_croix = int(d.get("immigres_croix", 0))
+	e.achats_artillerie = int(d.get("achats_artillerie", 0))
 	for bien in d["marche"]:
 		var m: Dictionary = d["marche"][bien]
 		e.marche[bien] = {"vente": int(m["vente"]), "ecart": int(m["ecart"]),
@@ -268,6 +277,13 @@ static func europe_depuis(d: Dictionary, e: Europe, jeu: Jeu) -> void:
 		e.navires_au_port.append(unite_depuis(ud, jeu))
 	for v in d["voyages"]:
 		e.voyages.append({"navire": unite_depuis(v["navire"], jeu), "vers": v["vers"], "tours": int(v["tours"])})
+
+
+static func congres_depuis(d: Dictionary, c: Congres) -> void:
+	for cle in d["membres"]:
+		c.membres.append(cle)
+	c.candidat = d["candidat"]
+	c.cloches = int(d["cloches"])
 
 
 static func independance_depuis(d: Dictionary, i: Independance) -> void:

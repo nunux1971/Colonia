@@ -641,7 +641,56 @@ def unites():
             personnage(marron, "large", "pioche"),
             personnage(marron, "large", None),
             personnage(lin, "tricorne", "pioche"),
-            artillerie()]
+            artillerie(),
+            navire("marchand"), navire("galion"), navire("corsaire"), navire("fregate")]
+
+
+def navire(genre):
+    """Les autres navires (index 7 à 10 de unites.png), sur le modèle de la caravelle :
+    marchand (2 mâts, coque ventrue), galion (3 mâts, haut château), corsaire (voiles
+    sombres, coque fine), frégate (3 mâts, deux rangées de sabords)."""
+    im = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    bois, sombre, clair = (128, 76, 34), (84, 48, 20), (184, 128, 64)
+    if genre == "corsaire":
+        voile, voile_ombre = (96, 94, 100), (66, 64, 70)
+        bois, sombre, clair = (70, 50, 36), (40, 28, 20), (110, 80, 56)
+    else:
+        voile, voile_ombre = (244, 240, 228), (196, 190, 176)
+    mats = {"marchand": [11, 20], "galion": [8, 16, 24], "corsaire": [12, 21], "fregate": [8, 16, 24]}[genre]
+    haut = {"marchand": 3, "galion": 1, "corsaire": 4, "fregate": 1}[genre]
+    for i, x in enumerate(mats):
+        d.line((x, haut, x, 21), fill=sombre)
+        # voile carrée sur chaque mât ; la plus grande au milieu
+        h = 12 if (len(mats) == 3 and i == 1) else 10
+        y0 = haut + 2
+        d.rectangle((x - 3, y0, x + 3, y0 + h), fill=voile)
+        d.rectangle((x + 1, y0, x + 3, y0 + h), fill=voile_ombre)
+        d.line((x - 4, y0, x + 4, y0), fill=sombre)                     # vergue
+    flamme = (20, 20, 20) if genre == "corsaire" else (220, 40, 40)
+    d.polygon([(mats[-1], haut - 1), (mats[-1] + 4, haut), (mats[-1], haut + 1)], fill=flamme)
+    # coque
+    if genre in ("galion", "fregate"):
+        d.polygon([(1, 19), (30, 18), (27, 27), (5, 27)], fill=bois)
+        d.polygon([(23, 15), (31, 15), (30, 19), (23, 19)], fill=bois)    # château arrière
+        d.line((23, 15, 31, 15), fill=clair)
+    elif genre == "marchand":
+        d.polygon([(3, 19), (29, 19), (26, 27), (6, 27)], fill=bois)
+    else:   # corsaire : coque basse et fine
+        d.polygon([(2, 20), (30, 20), (26, 25), (6, 25)], fill=bois)
+    d.line((3, 19, 28, 19), fill=clair)
+    d.line((6, 22, 27, 22), fill=sombre)
+    sabords = {"marchand": [10, 18], "galion": [7, 13, 19], "corsaire": [9, 15, 21],
+               "fregate": [5, 9, 13, 17, 21, 25]}[genre]
+    for x in sabords:
+        d.point((x, 21), fill=(40, 24, 10))
+        if genre == "fregate":
+            d.point((x, 24), fill=(40, 24, 10))
+    im = outline(im)
+    d = ImageDraw.Draw(im)
+    for x, y in ((4, 29), (8, 29), (24, 29), (28, 29)):
+        d.point((x, y), fill=(236, 244, 255))
+    return im
 
 
 def artillerie():
@@ -734,6 +783,26 @@ def village(kind):
             db.rectangle((hx, 23, hx + 5, 28), fill=(200, 186, 150))
             db.rectangle((hx, 22, hx + 5, 23), fill=(150, 130, 100))
             db.point((hx + 2, 27), fill=(60, 40, 22))
+    elif kind == "ruines":
+        # Ruines d'une cité oubliée : colonnes brisées, blocs épars, herbes folles.
+        # (Rien à teinter : la ligne 1 reste vide.)
+        pierre, pierre_o, pierre_c = (176, 168, 146), (120, 114, 98), (214, 206, 184)
+        herbe = (78, 120, 46)
+        db.rectangle((4, 24, 27, 27), fill=pierre_o)                     # dallage
+        db.line((4, 24, 27, 24), fill=pierre)
+        for x, h in ((6, 14), (13, 8), (20, 16), (25, 6)):              # colonnes brisées
+            db.rectangle((x, 24 - h, x + 2, 23), fill=pierre)
+            db.line((x + 2, 24 - h, x + 2, 23), fill=pierre_o)
+            db.line((x, 24 - h, x + 1, 24 - h), fill=pierre_c)
+            db.point((x + 1, 25 - h), fill=pierre_o)
+        db.rectangle((5, 8, 15, 10), fill=pierre)                        # linteau encore debout
+        db.line((5, 10, 15, 10), fill=pierre_o)
+        for x, y in ((10, 27), (17, 26), (28, 25), (2, 26)):            # blocs tombés
+            db.rectangle((x, y, x + 2, y + 2), fill=pierre_o)
+            db.point((x, y), fill=pierre_c)
+        for x, y in ((3, 23), (9, 22), (16, 23), (23, 22), (27, 23), (12, 21)):   # herbes
+            db.line((x, y, x, y + 2), fill=herbe)
+            db.point((x + 1, y + 1), fill=herbe)
     else:   # brave : guerrier à pied avec un arc, plume et pagne aux couleurs de la tribu
         peau, peau_o = (190, 120, 76), (146, 86, 50)
         db.rectangle((13, 22, 14, 28), fill=peau); db.rectangle((17, 22, 18, 28), fill=peau_o)
@@ -763,9 +832,10 @@ def village(kind):
 
 
 def villages():
-    """villages.png : colonnes camp, village, ville, brave ; ligne 0 = base, ligne 1 = à teinter."""
-    v = [village(k) for k in ("camp", "village", "ville", "brave")]
-    return atlas([x[0] for x in v] + [x[1] for x in v], 4)
+    """villages.png : colonnes camp, village, ville, brave, ruines ;
+    ligne 0 = base, ligne 1 = à teinter."""
+    v = [village(k) for k in ("camp", "village", "ville", "brave", "ruines")]
+    return atlas([x[0] for x in v] + [x[1] for x in v], 5)
 
 
 if __name__ == "__main__":

@@ -66,6 +66,8 @@ func nom_tribu() -> String:
 
 ## Prix d'une case de leurs terres : plus ils sont fâchés, plus c'est cher.
 func prix_terre() -> int:
+	if Congres.a("minuit"):
+		return 0                      # Peter Minuit : ils cèdent leurs terres sans paiement
 	return int(GENRES[genre]["prix"]) + 10 * (int(alarme) / 10)
 
 

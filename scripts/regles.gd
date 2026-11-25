@@ -80,6 +80,10 @@ const COMBAT := {
 	"colon": [0, 1], "pionnier": [0, 1], "eclaireur": [1, 1], "soldat": [2, 2], "dragon": [3, 3],
 	"artillerie": [5, 3],
 }
+## Combat NAVAL : (attaque, défense). Seuls le corsaire et la frégate sont armés ;
+## les navires de commerce ne font que se défendre.
+const COMBAT_NAVAL := {"caravelle": [0, 2], "marchand": [0, 5], "galion": [0, 8],
+		"corsaire": [8, 8], "fregate": [16, 16]}
 ## Bonus de force selon la spécialité d'une unité militaire.
 const BONUS_COMBAT := {"veteran": 1.5, "royal": 1.5, "continental": 2.0}
 ## Règles militaires (voir combat.gd et Unite.retrograder) :

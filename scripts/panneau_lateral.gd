@@ -157,6 +157,9 @@ func actualiser() -> void:
 	_tresor.text = "Tour %d   ·   %d colonie%s\nTrésor : %d or\nImpôt : %d %%\nCroix : %d / %d" % [jeu.tour + 1,
 			jeu.colonies.size(), "s" if jeu.colonies.size() > 1 else "", jeu.europe.tresor, jeu.europe.impot,
 			jeu.europe.croix, jeu.europe.seuil_croix()]
+	if jeu.congres.candidat != "":
+		_tresor.text += "\nCongrès : %s\n(%d / %d cloches)" % [Congres.PERES[jeu.congres.candidat]["nom"],
+				jeu.congres.cloches, jeu.congres.cout()]
 	match jeu.independance.etat:
 		"":
 			_tresor.text += "\nSoutien à l'indépendance : %d %%" % jeu.independance.soutien_global()

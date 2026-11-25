@@ -59,7 +59,7 @@ func recruter(i: int) -> void:
 
 func faire_partir(navire: Unite) -> void:
 	europe.partir_pour_amerique(navire)
-	_apres("%s quitte %s pour le Nouveau Monde (%d tours)." % [navire.nom(), Europe.PORT, Europe.DUREE_TRAVERSEE])
+	_apres("%s quitte %s pour le Nouveau Monde (%d tours)." % [navire.nom(), Europe.PORT, Europe.duree_traversee()])
 
 
 # ------------------------------------------------------------------ règles de dépôt
@@ -121,6 +121,7 @@ func rafraichir() -> void:
 	milieu.add_child(droite)
 	droite.add_child(_quais())
 	droite.add_child(_recrutement())
+	droite.add_child(_arsenal())
 
 	pile.add_child(_marche())
 	pile.add_child(_label(_texte_message, 15, Color(1, 0.93, 0.7)))
@@ -216,6 +217,45 @@ func _quais() -> Control:
 	if europe.quais.is_empty():
 		pile.add_child(_label("Personne n'attend. Recrutez des colons ci-dessous.", 12))
 	return zone
+
+
+## L'arsenal et le chantier naval : un bouton par achat possible.
+func _arsenal() -> Control:
+	var pile := _panneau("Arsenal et chantier naval", null)
+	var grille := GridContainer.new()
+	grille.columns = 3
+	grille.add_theme_constant_override("h_separation", 12)
+	grille.add_theme_constant_override("v_separation", 6)
+	pile.add_child(grille)
+	for type in ["artillerie"] + Europe.NAVIRES_A_VENDRE.keys():
+		var prix := europe.prix_achat_unite(type)
+		var ligne := HBoxContainer.new()
+		ligne.add_child(_image(Unite.sprite(type, ""), 32, TextureRect.STRETCH_SCALE))
+		var bouton := Button.new()
+		bouton.text = "%s  %d" % [Unite.TYPES[type]["nom"], prix]
+		bouton.tooltip_text = _description_achat(type)
+		bouton.disabled = europe.tresor < prix
+		bouton.pressed.connect(_acheter.bind(type))
+		ligne.add_child(bouton)
+		grille.add_child(ligne)
+	return pile.get_parent()
+
+
+func _description_achat(type: String) -> String:
+	if type == "artillerie":
+		return "Canon : attaque 5, défense 3. Redoutable contre les colonies."
+	var t: Dictionary = Unite.TYPES[type]
+	var force: Array = Regles.COMBAT_NAVAL[type]
+	var texte := "%d cales, %d cases par tour" % [t["capacite"], t["mouvements"]]
+	if force[0] > 0:
+		texte += ", navire armé (attaque %d)" % force[0]
+	if type == "corsaire":
+		texte += ".\nIl peut attaquer sans déclarer la guerre."
+	return texte
+
+
+func _acheter(type: String) -> void:
+	_apres(europe.acheter_unite(type, _fabrique))
 
 
 func _recrutement() -> Control:

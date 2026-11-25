@@ -12,7 +12,11 @@ class_name Europe
 extends RefCounted
 
 const PORT := "La Rochelle"
-const DUREE_TRAVERSEE := 3      # tours
+const DUREE_TRAVERSEE := 3      # tours (un de moins avec Magellan : voir duree_traversee)
+
+
+static func duree_traversee() -> int:
+	return DUREE_TRAVERSEE - (1 if Congres.a("magellan") else 0)
 const CALE := 100               # une cale contient 100 unités d'une marchandise
 
 ## Marché : prix de vente de départ, écart avec le prix d'achat, et volume échangé
@@ -50,6 +54,8 @@ var voyages: Array[Dictionary] = []
 ## il apparaît gratuitement sur les quais. Chaque départ rend le suivant plus difficile.
 var croix := 0
 var immigres_croix := 0
+## Canons déjà achetés : chacun rend le suivant plus cher (+100).
+var achats_artillerie := 0
 ## Les trois candidats proposés au recrutement (spécialités).
 var candidats: Array[String] = []
 var recrues := 0                    # nombre de recrutements : le prix augmente
@@ -143,11 +149,16 @@ func _tirer_immigrant() -> String:
 	for c in IMMIGRANTS:
 		total += c[1]
 	var tirage := _hasard.randi_range(1, total)
+	var choix := ""
 	for c in IMMIGRANTS:
 		tirage -= c[1]
 		if tirage <= 0:
-			return c[0]
-	return ""
+			choix = c[0]
+			break
+	# William Brewster choisit les immigrants : plus de criminels ni de serviteurs.
+	if choix in ["criminel", "serviteur"] and Congres.a("brewster"):
+		return ""
+	return choix
 
 
 ## Ce que devient un candidat une fois recruté : [rôle de l'unité, spécialité].
@@ -204,17 +215,44 @@ func ajouter_croix(n: int, fabrique: Callable) -> String:
 	return "Fuyant l'intolérance religieuse, un %s attend sur les quais de %s !" % [u.nom().to_lower(), PORT]
 
 
+# ------------------------------------------------------------------ arsenal et chantier naval
+
+## Ce qu'on peut acheter au roi : l'artillerie et les navires (prix de l'original).
+const NAVIRES_A_VENDRE := {"caravelle": 1000, "marchand": 2000, "galion": 3000, "corsaire": 2000, "fregate": 5000}
+
+
+func prix_achat_unite(type: String) -> int:
+	if type == "artillerie":
+		return 500 + 100 * achats_artillerie
+	return NAVIRES_A_VENDRE[type]
+
+
+## Achète une unité : un navire attend au port, un canon sur les quais.
+func acheter_unite(type: String, fabrique: Callable) -> String:
+	var prix := prix_achat_unite(type)
+	if tresor < prix:
+		return "Pas assez d'or (%d pièces)." % prix
+	tresor -= prix
+	var u: Unite = fabrique.call(type, "")
+	if u.est_navire():
+		navires_au_port.append(u)
+		return "%s acheté (%d pièces d'or) : il vous attend au port." % [u.nom(), prix]
+	achats_artillerie += 1
+	quais.append(u)
+	return "%s achetée (%d pièces d'or) : elle vous attend sur les quais." % [u.nom(), prix]
+
+
 # ------------------------------------------------------------------ traversées
 
 ## Un navire quitte la carte pour l'Europe (il emporte cargaison et passagers).
 func partir_pour_europe(navire: Unite) -> void:
-	voyages.append({"navire": navire, "vers": "europe", "tours": DUREE_TRAVERSEE})
+	voyages.append({"navire": navire, "vers": "europe", "tours": duree_traversee()})
 
 
 ## Un navire quitte le port d'Europe pour le Nouveau Monde.
 func partir_pour_amerique(navire: Unite) -> void:
 	navires_au_port.erase(navire)
-	voyages.append({"navire": navire, "vers": "amerique", "tours": DUREE_TRAVERSEE})
+	voyages.append({"navire": navire, "vers": "amerique", "tours": duree_traversee()})
 
 
 ## Fin de tour : les navires avancent. Renvoie les navires qui arrivent en Amérique

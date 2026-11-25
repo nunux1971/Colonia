@@ -346,6 +346,8 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 				n = n + 2 if h.specialite in ["fermier", "pecheur"] else n * 2
 			if n > 0:
 				n += bonus
+			if h.bien == "Fourrures" and Congres.a("hudson"):
+				n *= 2                       # Henry Hudson : fourrures doublées
 			prod[h.bien] += n
 			cases[Vector2i(h.dx, h.dy)] = [h.bien, n]
 
@@ -362,8 +364,18 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 		var possible: int = b.get("base", 0)
 		for h in dans_batiment(cle):
 			possible += _taux_ouvrier(h, cle, b["taux"]) + bonus
-		if cle == "hotel" and "imprimerie" in construits:
-			possible = possible * 3 / 2
+			if b["entree"] != "" and Congres.a("smith"):
+				possible += 1                # Adam Smith : +1 par ouvrier dans les ateliers
+		if cle == "hotel":
+			# Imprimerie +50 %, Jefferson +20 %, Paine + le taux d'impôt.
+			var multiplicateur := 1.0 + (0.5 if "imprimerie" in construits else 0.0)
+			if Congres.a("jefferson"):
+				multiplicateur += 0.2
+			if Congres.a("paine"):
+				multiplicateur += Congres.actuel.jeu.europe.impot / 100.0
+			possible = int(possible * multiplicateur)
+		if cle == "chapelle" and Congres.a("penn"):
+			possible = possible * 3 / 2      # William Penn : +50 % de croix
 		var reel := possible
 		if b["entree"] != "":
 			var dispo: int = entrepot[b["entree"]] + prod[b["entree"]] - cons[b["entree"]]
@@ -450,7 +462,8 @@ func tour(carte: DonneesCarte) -> Dictionary:
 		evenements.append("Entrepôt de %s plein : %s perdus." % [nom, ", ".join(perdus)])
 
 	queue_redraw()
-	return {"evenements": evenements, "naissances": naissances, "croix": r["prod"]["Croix"]}
+	return {"evenements": evenements, "naissances": naissances, "croix": r["prod"]["Croix"],
+			"cloches": r["prod"]["Cloches"]}
 
 
 ## Les constructions pas encore réalisées, dans l'ordre conseillé.

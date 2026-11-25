@@ -36,7 +36,7 @@ B : fonder une colonie (ou y entrer)
 F : fortifier   ·   P : labourer / défricher   ·   R : route
 G : aller à (aussi : glisser l'unité active avec la souris)
 V : vers l'Europe   ·   E : écran de l'Europe
-D : diplomatie   ·   I : affaires indiennes
+D : diplomatie   ·   I : affaires indiennes   ·   K : Congrès
 F2 : nouvelle partie   ·   F5 / F9 : sauver / charger
 Clic : choisir une unité, ouvrir une colonie
 Molette : zoom   ·   Clic droit maintenu : faire glisser la carte
@@ -84,6 +84,10 @@ var rivaux: Rivaux
 var amerindiens: Amerindiens
 ## Le soutien à l'indépendance, la déclaration et la guerre contre le roi.
 var independance: Independance
+## Le Congrès continental et ses pères fondateurs.
+var congres: Congres
+## Les ruines à explorer (rumeurs de trésors).
+var rumeurs: Rumeurs
 var ecran_colonie: EcranColonie
 var ecran_europe: EcranEurope
 ## L'Europe : trésor, marché, quais, navires en mer (voir europe.gd).
@@ -161,6 +165,8 @@ func _ready() -> void:
 	amerindiens = Amerindiens.new(self)
 	rivaux = Rivaux.new(self)
 	independance = Independance.new(self)
+	congres = Congres.new(self)
+	rumeurs = Rumeurs.new(self)
 	if sauvegarde.is_empty():
 		nouvelle_partie()
 	else:
@@ -205,6 +211,7 @@ func afficher_aide() -> void:
 func nouvelle_partie() -> void:
 	# --- les villages amérindiens, puis les nations rivales s'installent sur le continent
 	amerindiens.generer()
+	rumeurs.generer()
 	rivaux.installer()
 
 	# --- les premières unités : la caravelle, avec un soldat et un pionnier à bord
@@ -241,6 +248,14 @@ func restaurer_partie(d: Dictionary) -> void:
 	brouillard.restaurer(Marshalls.base64_to_raw(d["explore"]))
 	Sauvegarde.rivaux_depuis(d["rivaux"], rivaux)
 	Sauvegarde.europe_depuis(d["europe"], europe, self)
+	# Une sauvegarde d'avant les rumeurs n'a pas de ruines : on en place sur les terres inconnues.
+	if d.has("rumeurs"):
+		for c in d["rumeurs"]:
+			rumeurs.ajouter(Sauvegarde.case_depuis(c))
+	else:
+		rumeurs.generer()
+	if d.has("congres"):
+		Sauvegarde.congres_depuis(d["congres"], congres)
 	if d.has("independance"):
 		Sauvegarde.independance_depuis(d["independance"], independance)
 	# Une sauvegarde d'avant les Amérindiens n'a pas de villages : on les crée.
@@ -419,8 +434,24 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 		if not manuel:
 			return false                 # un trajet automatique n'attaque jamais
 		if u.est_navire():
-			afficher_message("Un navire ne peut pas attaquer à terre.")
-			return false
+			var proie := unite_rivale_en(cible)
+			if proie == null or not proie.est_navire():
+				afficher_message("Un navire ne peut pas attaquer à terre.")
+				return false
+			# Combat naval : il faut un navire armé (corsaire ou frégate).
+			if Regles.COMBAT_NAVAL.get(u.type, [0, 0])[0] == 0:
+				afficher_message("%s n'est pas armé : seuls le corsaire et la frégate peuvent attaquer." % u.nom())
+				return false
+			# Un corsaire attaque sans déclarer la guerre (mais la tension monte) ;
+			# une frégate, elle, est un navire du roi : attaquer en paix, c'est la guerre.
+			if camp != "roi" and rivaux.etat[camp]["posture"] != "guerre":
+				if u.type == "corsaire":
+					rivaux.etat[camp]["tension"] = minf(100.0, rivaux.etat[camp]["tension"] + 15.0)
+				else:
+					_proposer_guerre(u, cible, camp)
+					return false
+			attaquer(u, cible)
+			return true
 		if Combat.puissance(self, u, true, u.case) <= 0.0:
 			afficher_message("%s ne peut pas attaquer : il faut un soldat, un dragon ou un éclaireur." % u.nom())
 			return false
@@ -454,6 +485,7 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 	brouillard.reveler(cible, u.portee_vue())
 	if not u.est_navire():
 		amerindiens.verifier_contact(cible)
+		_fouiller(u)
 	camera.suivre(Vector2(cible * RenduCarte.TAILLE) + Vector2(RenduCarte.TAILLE, RenduCarte.TAILLE) / 2.0)
 	if nouvelle_terre and u.est_navire():
 		afficher_message("Terre en vue !")
@@ -477,7 +509,13 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 
 ## Une unité attaque la case « cible » (voir combat.gd).
 func attaquer(u: Unite, cible: Vector2i) -> void:
-	afficher_message(Combat.combattre(self, u, cible))
+	var proie := unite_rivale_en(cible)
+	if u.est_navire() and proie != null and proie.est_navire():
+		var texte := Combat.combat_naval(self, u, proie)
+		afficher_message(texte)
+		_annoncer("Combat naval", texte, "Bien")
+	else:
+		afficher_message(Combat.combattre(self, u, cible))
 	actualiser_visibilite()
 	if unite_active == u and (u.mouvements_restants <= 0 or not u in unites):
 		selectionner(unite_suivante())
@@ -528,6 +566,28 @@ func transferer_unite(u: Unite, nouveau: String) -> void:
 	u.queue_redraw()
 
 
+## Où un de nos navires endommagés va se faire réparer : la colonie côtière la plus proche
+## (de préférence une colonie avec des docks). null s'il n'y en a pas.
+func port_de_reparation(case: Vector2i) -> Colonie:
+	var meilleur: Colonie = null
+	var meilleur_score := INF
+	for c in colonies:
+		var cotiere := false
+		for d in Colonie.VOISINES:
+			var v: Vector2i = c.case + d
+			if carte.dans_la_carte(v.x, v.y) and carte.est_eau(v.x, v.y):
+				cotiere = true
+		if not cotiere:
+			continue
+		var score := float(maxi(absi(c.case.x - case.x), absi(c.case.y - case.y)))
+		if not "docks" in c.construits:
+			score += 20.0               # sans docks : seulement à défaut
+		if score < meilleur_score:
+			meilleur = c
+			meilleur_score = score
+	return meilleur
+
+
 ## Une colonie est prise. « attaquant » entre dans la colonie et s'y fortifie.
 func capturer_colonie(c: Colonie, nouveau: String, attaquant: Unite) -> void:
 	if c.proprietaire == "":
@@ -574,7 +634,7 @@ func _proposer_europe(navire: Unite) -> void:
 	var fenetre := ConfirmationDialog.new()
 	fenetre.title = "Haute mer"
 	fenetre.dialog_text = "%s a atteint la haute mer.\nFaire voile vers %s ? (traversée : %d tours)" % [
-			navire.nom(), Europe.PORT, Europe.DUREE_TRAVERSEE]
+			navire.nom(), Europe.PORT, Europe.duree_traversee()]
 	fenetre.ok_button_text = "Cap sur l'Europe"
 	fenetre.cancel_button_text = "Rester ici"
 	fenetre.confirmed.connect(partir_vers_europe.bind(navire))
@@ -612,6 +672,8 @@ func debarquer_tout(navire: Unite, cible: Vector2i) -> void:
 		brouillard.reveler(cible, p.portee_vue())
 	amerindiens.verifier_contact(cible)
 	afficher_message("Vos hommes débarquent sur le rivage !")
+	if not passagers.is_empty():
+		_fouiller(passagers[0])
 	# Comme dans la version Python, on sélectionne le premier passager débarqué
 	# (il a déjà joué, mais on voit ainsi où il se trouve).
 	selectionner(passagers[0])
@@ -954,7 +1016,10 @@ func ouvrir_europe() -> void:
 
 ## Crée une unité HORS de la carte (recrue en Europe) : elle n'entre pas dans la scène.
 func fabriquer_unite(type: String, specialite: String) -> Unite:
-	return Unite.new(type, Vector2i.ZERO, couleur_joueur, specialite)
+	var u := Unite.new(type, Vector2i.ZERO, couleur_joueur, specialite)
+	# Un navire neuf arrivera au large de notre point d'arrivée.
+	u.case_depart_europe = carte.depart
+	return u
 
 
 ## Touche V : un navire en haute mer fait voile vers l'Europe, avec tout son chargement.
@@ -982,7 +1047,7 @@ func partir_vers_europe(navire: Unite = null) -> void:
 	if unite_active == navire:
 		unite_active = null
 	europe.partir_pour_europe(navire)
-	afficher_message("%s fait voile vers %s (%d tours)." % [navire.nom(), Europe.PORT, Europe.DUREE_TRAVERSEE])
+	afficher_message("%s fait voile vers %s (%d tours)." % [navire.nom(), Europe.PORT, Europe.duree_traversee()])
 	selectionner(unite_suivante())
 
 
@@ -1227,6 +1292,7 @@ func fin_du_tour() -> void:
 	# Les colonies produisent, grandissent, construisent…
 	var nouvelles := PackedStringArray()
 	var croix_du_tour := 0
+	var cloches_du_tour := 0
 	for c in colonies:
 		var bilan := c.tour(carte)
 		for texte in bilan["evenements"]:
@@ -1234,6 +1300,11 @@ func fin_du_tour() -> void:
 		for i in bilan["naissances"]:
 			creer_unite("colon", c.case)
 		croix_du_tour += bilan["croix"]
+		cloches_du_tour += bilan["cloches"]
+	# Les cloches de toutes les colonies convainquent les pères fondateurs.
+	var arrivee_congres := congres.tour(cloches_du_tour)
+	if arrivee_congres != "":
+		nouvelles.append(arrivee_congres)
 	# Les croix de toutes les colonies attirent des immigrants (voir Europe.ajouter_croix).
 	# (Plus d'immigrants une fois l'indépendance proclamée : les ports d'Europe sont fermés.)
 	var immigration := europe.ajouter_croix(croix_du_tour, fabriquer_unite) if independance.etat == "" else ""
@@ -1281,6 +1352,11 @@ func fin_du_tour() -> void:
 	if not alertes_guerre.is_empty():
 		_annoncer("Guerre d'indépendance", "\n\n".join(alertes_guerre), "Aux armes !")
 	_verifier_fin_de_guerre()
+	if arrivee_congres != "":
+		_annoncer("Congrès continental", arrivee_congres, "Bienvenue !")
+	# Pas encore de candidat, et nous avons au moins une colonie : le Congrès en cherche un.
+	if congres.candidat == "" and not colonies.is_empty() and not congres.candidats_possibles().is_empty():
+		ouvrir_congres()
 	# Un navire vient d'arriver à La Rochelle : on ouvre directement l'écran du port.
 	if arrivee_en_europe:
 		ouvrir_europe()
@@ -1360,6 +1436,35 @@ func _sur_action_diplomatie(action: StringName, fenetre: AcceptDialog) -> void:
 	else:
 		rivaux.etat[nation]["tours_guerre"] = maxi(0, rivaux.etat[nation]["tours_guerre"] - 3)
 		_annoncer("Refus", "Les %s rejettent votre proposition." % rivaux.nom_peuple(nation), "Tant pis")
+
+
+## Des ruines sur la case de l'unité ? Elle les fouille, et on raconte la découverte.
+func _fouiller(u: Unite) -> void:
+	var recit := rumeurs.explorer(u)
+	if recit != "":
+		afficher_message(recit)
+		_annoncer("Rumeurs de trésors", recit, "Bien")
+		mettre_a_jour_infos()
+
+
+## Touche K : le Congrès continental. S'il n'a pas de candidat, on en propose un par domaine.
+func ouvrir_congres() -> void:
+	var texte := congres.rapport()
+	var actions := []
+	if congres.candidat == "":
+		texte += "\n\nLe Congrès cherche un nouveau père fondateur. Les cloches de vos colonies\n" \
+				+ "le convaincront de rejoindre la cause. Choisissez :\n"
+		for cle in congres.candidats_possibles():
+			var p: Dictionary = Congres.PERES[cle]
+			texte += "\n· %s (%s) : %s" % [p["nom"], String(p["domaine"]).to_lower(), p["effet"]]
+			actions.append([p["nom"], _choisir_pere.bind(cle)])
+	_choisir("Congrès continental", texte, actions)
+
+
+func _choisir_pere(cle: String) -> void:
+	congres.candidat = cle
+	afficher_message("Le Congrès tente de convaincre %s (%d cloches)." % [Congres.PERES[cle]["nom"], congres.cout()])
+	mettre_a_jour_infos()
 
 
 ## « Proclamer l'indépendance » : refus s'il n'y a pas assez de soutien, sinon on
@@ -1470,6 +1575,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_annoncer("Affaires indiennes", amerindiens.rapport(), "Fermer")
 		elif event.keycode == KEY_H:
 			afficher_aide()
+		elif event.keycode == KEY_K:
+			ouvrir_congres()
 		elif event.keycode == KEY_F5:
 			afficher_message(Sauvegarde.enregistrer(self))
 		elif event.keycode == KEY_F9:

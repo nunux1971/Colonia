@@ -126,11 +126,79 @@ func tour() -> Array[String]:
 					messages.append("%s : %s" % [nom_peuple(nation), compte_rendu])
 			elif u.type == "colon":
 				_ia_colon(u, nation)
+		# Les navires de guerre : corsaires (même en paix) et frégates (en guerre).
+		for texte in _tour_naval(nation, cols):
+			messages.append(texte)
 		var message := _diplomatie(nation)
 		if message != "":
 			messages.append(message)
 		_verifier_contact(nation)
 	return messages
+
+
+# ================================================================== marine
+
+## Les navires armés d'une nation. De temps en temps, un corsaire (ou, en guerre, une
+## frégate) sort en haute mer près de ses colonies et chasse nos navires dans un rayon
+## de 10 cases. Un navire qui n'a plus de proie retourne parfois en Europe (il disparaît).
+func _tour_naval(nation: String, cols: Array[Colonie]) -> Array[String]:
+	var messages: Array[String] = []
+	var guerre: bool = etat[nation]["posture"] == "guerre"
+	var navires: Array[Unite] = []
+	for u in unites_de(nation):
+		if u.est_navire():
+			navires.append(u)
+	if not cols.is_empty() and navires.size() < (2 if guerre else 1) \
+			and _hasard.randf() < (0.04 if guerre else 0.006):
+		var depart := Itineraire.haute_mer_la_plus_proche(jeu.carte, cols[0].case)
+		if depart != Vector2i(-1, -1) and jeu.unite_rivale_en(depart) == null and jeu.unites_en(depart).is_empty():
+			var genre := "fregate" if guerre and _hasard.randf() < 0.5 else "corsaire"
+			navires.append(jeu.creer_unite_rivale(genre, depart, nation))
+	for s in navires:
+		if not s in jeu.unites_rivales:
+			continue
+		s.nouveau_tour()
+		# Une frégate n'attaque qu'en temps de guerre ; un corsaire, toujours.
+		var proie: Unite = null
+		if s.type == "corsaire" or guerre:
+			for p in jeu.unites:
+				if p.est_navire() and p.reparation == 0 and jeu.colonie_en(p.case) == null \
+						and _distance(p.case, s.case) <= 10 \
+						and (proie == null or _distance(p.case, s.case) < _distance(proie.case, s.case)):
+					proie = p
+		if proie == null:
+			if _hasard.randf() < 0.02:
+				jeu.retirer_unite_rivale(s)         # retour en Europe
+			continue
+		var pas := 0
+		while s.mouvements_restants > 0 and pas < 10:
+			pas += 1
+			if _distance(proie.case, s.case) <= 1:
+				messages.append("%s : %s" % [nom_peuple(nation), Combat.combat_naval(jeu, s, proie)])
+				break
+			if not _naviguer_vers(s, proie.case):
+				break
+	return messages
+
+
+## Un pas d'un navire vers une case, sur l'eau libre. Faux s'il est bloqué.
+func _naviguer_vers(s: Unite, cible: Vector2i) -> bool:
+	var meilleure := Vector2i(-1, -1)
+	var meilleure_distance := _distance(s.case, cible) + 1
+	for d in Colonie.VOISINES:
+		var v: Vector2i = s.case + d
+		if not jeu.carte.dans_la_carte(v.x, v.y) or not jeu.carte.est_eau(v.x, v.y):
+			continue
+		if jeu.unite_rivale_en(v) != null or not jeu.unites_en(v).is_empty():
+			continue
+		var dist := _distance(v, cible)
+		if dist < meilleure_distance:
+			meilleure = v
+			meilleure_distance = dist
+	if meilleure == Vector2i(-1, -1):
+		return false
+	s.deplacer_vers(meilleure, Unite.MP)
+	return true
 
 
 ## Les colonies grandissent avec le temps (sans économie détaillée).
