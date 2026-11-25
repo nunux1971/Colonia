@@ -90,6 +90,8 @@ func population() -> int:
 
 
 func capacite() -> int:
+	if "entrepot_agrandi" in construits:
+		return Regles.CAPACITE_ENTREPOT * 3
 	return Regles.CAPACITE_ENTREPOT * (2 if "entrepot" in construits else 1)
 
 
@@ -255,23 +257,75 @@ func dans_batiment(cle: String) -> Array[Habitant]:
 	return liste
 
 
+## Le NIVEAU d'un bâtiment : 0 s'il n'existe pas encore, puis 1, 2 ou 3 selon les
+## constructions faites (voir Regles.NIVEAUX : maison → atelier → usine).
+func niveau_batiment(cle: String) -> int:
+	var niveau := 0
+	for etape in Regles.NIVEAUX[cle]:
+		if etape[0] == "" or etape[0] in construits:
+			niveau += 1
+		else:
+			break
+	return niveau
+
+
+## Son nom au niveau atteint (« Maison du forgeron », « Forge », « Fonderie »…).
+func nom_batiment(cle: String) -> String:
+	var niveaux: Array = Regles.NIVEAUX[cle]
+	return niveaux[maxi(0, niveau_batiment(cle) - 1)][1]
+
+
+## Ce qu'il faut construire pour l'avoir (« » s'il existe déjà).
+func construction_requise(cle: String) -> String:
+	if niveau_batiment(cle) > 0:
+		return ""
+	return Regles.PROJETS[Regles.NIVEAUX[cle][0][0]]["nom"]
+
+
 func batiment_disponible(cle: String) -> bool:
-	var b: Dictionary = Regles.BATIMENTS[cle]
-	return not b.has("requis") or b["requis"] in construits
+	return niveau_batiment(cle) > 0
+
+
+## Nombre de places : 3, sauf l'école (1 maître, 2 au collège, 3 à l'université).
+func places_batiment(cle: String) -> int:
+	return niveau_batiment(cle) if cle == "ecole" else Regles.PLACES_PAR_BATIMENT
+
+
+## Défense de la colonie : palissade ×2, fort ×2,5, forteresse ×3.
+func defense() -> float:
+	if "forteresse" in construits:
+		return 3.0
+	if "fort" in construits:
+		return 2.5
+	if "palissade" in construits:
+		return 2.0
+	return 1.0
+
+
+## Le nom de la défense (pour les messages), ou "".
+func nom_defense() -> String:
+	for cle in ["forteresse", "fort", "palissade"]:
+		if cle in construits:
+			return Regles.PROJETS[cle]["nom"]
+	return ""
 
 
 ## Envoie un habitant travailler dans un bâtiment. Renvoie un message d'erreur, ou "".
 func affecter_batiment(h: Habitant, cle: String) -> String:
 	if not batiment_disponible(cle):
-		return "Il faut d'abord construire : %s." % Regles.PROJETS[Regles.BATIMENTS[cle]["requis"]]["nom"]
+		return "Il faut d'abord construire : %s." % construction_requise(cle)
 	var occupants := dans_batiment(cle)
 	if h in occupants:
 		return ""
-	var places: int = Regles.BATIMENTS[cle].get("places", Regles.PLACES_PAR_BATIMENT)
+	var places := places_batiment(cle)
 	if occupants.size() >= places:
-		return "%s est complet (%d places)." % [Regles.BATIMENTS[cle]["nom"], places]
-	if cle == "ecole" and h.specialite in ["", "serviteur", "criminel", "converti"]:
-		return "Seul un expert peut enseigner à l'école."
+		return "%s est complet (%d place%s)." % [nom_batiment(cle), places, "s" if places > 1 else ""]
+	if cle == "ecole":
+		if not Regles.NIVEAU_SAVOIR.has(h.specialite):
+			return "Seul un expert peut enseigner."
+		if Regles.NIVEAU_SAVOIR[h.specialite] > niveau_batiment("ecole"):
+			return "Pour enseigner ce savoir, il faut %s." % ("un collège" if Regles.NIVEAU_SAVOIR[h.specialite] == 2
+					else "une université")
 	h.affecter_batiment(cle)
 	return ""
 
@@ -364,14 +418,16 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 		if not batiment_disponible(cle):
 			batiments[cle] = [0, 0]
 			continue
-		var possible: int = b.get("base", 0)
+		# Niveau 2 et plus (atelier, scierie, église…) : chaque ouvrier produit le double.
+		var niveau := niveau_batiment(cle)
+		var double := 2 if niveau >= 2 else 1
+		var possible: int = b.get("base", 0) * double
 		for h in dans_batiment(cle):
-			possible += _taux_ouvrier(h, cle, b["taux"]) + bonus
-			if b["entree"] != "" and Congres.a("smith"):
-				possible += 1                # Adam Smith : +1 par ouvrier dans les ateliers
+			possible += _taux_ouvrier(h, cle, b["taux"]) * double + bonus
 		if cle == "hotel":
-			# Imprimerie +50 %, Jefferson +20 %, Paine + le taux d'impôt.
-			var multiplicateur := 1.0 + (0.5 if "imprimerie" in construits else 0.0)
+			# Presse +50 %, journal +50 %, Jefferson +20 %, Paine + le taux d'impôt.
+			var multiplicateur := 1.0 + (0.5 if "imprimerie" in construits else 0.0) \
+					+ (0.5 if "journal" in construits else 0.0)
 			if Congres.a("jefferson"):
 				multiplicateur += 0.2
 			if Congres.a("paine"):
@@ -384,8 +440,10 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 			var dispo: int = entrepot[b["entree"]] + prod[b["entree"]] - cons[b["entree"]]
 			reel = clampi(dispo, 0, possible)
 			cons[b["entree"]] += reel
-		prod[b["sortie"]] += reel
-		batiments[cle] = [reel, possible]
+		# Une usine (niveau 3) produit 50 % de plus que ce qu'elle consomme.
+		var produit := reel * 3 / 2 if niveau >= 3 else reel
+		prod[b["sortie"]] += produit
+		batiments[cle] = [produit, possible * 3 / 2 if niveau >= 3 else possible]
 
 	var net := {}
 	for bien in prod:
@@ -462,7 +520,7 @@ func tour(carte: DonneesCarte) -> Dictionary:
 					construits.append(projet)
 					evenements.append("%s a terminé : %s !" % [nom, p["nom"]])
 				# On passe au premier bâtiment qui reste à construire (sinon on continue).
-				var restants := projets_possibles()
+				var restants := projets_possibles(carte)
 				for cle in restants:
 					if not Regles.PROJETS[cle].has("unite"):
 						projet = cle
@@ -493,6 +551,9 @@ func _enseigner() -> Array[String]:
 		if maitre.enseignement < Regles.DUREE_ENSEIGNEMENT:
 			continue
 		var eleve: Habitant = null
+		# (Un maître dont le savoir dépasse le niveau de l'école attend, sans élève.)
+		if Regles.NIVEAU_SAVOIR.get(maitre.specialite, 9) > niveau_batiment("ecole"):
+			continue
 		for niveau in ["criminel", "serviteur", ""]:
 			for h in habitants:
 				if h.specialite == niveau and not h in maitres:
@@ -516,17 +577,30 @@ func _enseigner() -> Array[String]:
 	return nouvelles
 
 
-## Les constructions pas encore réalisées, dans l'ordre conseillé.
-func projets_possibles() -> Array[String]:
+## Les constructions possibles, dans l'ordre conseillé. « carte » sert à savoir si la
+## colonie est au bord de l'eau (pour les navires) ; sans elle, pas de navires.
+func projets_possibles(carte: DonneesCarte = null) -> Array[String]:
 	var liste: Array[String] = []
 	for cle in Regles.ORDRE_PROJETS:
 		var p: Dictionary = Regles.PROJETS[cle]
 		if p.has("requis") and not p["requis"] in construits:
 			continue
+		if p.has("pere") and not Congres.a(p["pere"]):
+			continue
+		if p.get("navire", false) and (carte == null or not est_cotiere(carte)):
+			continue
 		# Un bâtiment ne se construit qu'une fois ; une unité, autant de fois qu'on veut.
 		if p.has("unite") or not cle in construits:
 			liste.append(cle)
 	return liste
+
+
+func est_cotiere(carte: DonneesCarte) -> bool:
+	for d in VOISINES:
+		var v: Vector2i = case + d
+		if carte.dans_la_carte(v.x, v.y) and carte.est_eau(v.x, v.y):
+			return true
+	return false
 
 
 func _draw() -> void:

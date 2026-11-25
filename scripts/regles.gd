@@ -43,47 +43,144 @@ const NOURRITURE_FORET := {
 }
 
 ## Bâtiments où travaillent les colons. « entree » = matière première consommée.
-## « base » = production sans personne dedans. « requis » = construction nécessaire.
+## « base » = production sans personne dedans. Le NOM et le NIVEAU dépendent des
+## constructions faites : voir NIVEAUX ci-dessous et Colonie.niveau_batiment().
 const BATIMENTS := {
 	"hotel":    {"nom": "Hôtel de ville", "sortie": "Cloches", "entree": "", "taux": 3, "base": 1},
 	"chapelle": {"nom": "Chapelle", "sortie": "Croix", "entree": "", "taux": 2, "base": 1},
 	"charp":    {"nom": "Charpenterie", "sortie": "Marteaux", "entree": "Bois", "taux": 3},
 	"forge":    {"nom": "Forge", "sortie": "Outils", "entree": "Minerai", "taux": 3},
-	"armu":     {"nom": "Armurerie", "sortie": "Mousquets", "entree": "Outils", "taux": 3, "requis": "armurerie"},
+	"armu":     {"nom": "Armurerie", "sortie": "Mousquets", "entree": "Outils", "taux": 3},
 	"distil":   {"nom": "Distillerie", "sortie": "Rhum", "entree": "Sucre", "taux": 3},
 	"tabagie":  {"nom": "Tabagie", "sortie": "Cigares", "entree": "Tabac", "taux": 3},
 	"tisser":   {"nom": "Atelier de tissage", "sortie": "Tissu", "entree": "Coton", "taux": 3},
 	"pellet":   {"nom": "Pelleterie", "sortie": "Manteaux", "entree": "Fourrures", "taux": 3},
-	# L'école ne produit rien : ses 2 maîtres (des experts) forment les autres colons.
-	"ecole":    {"nom": "École", "sortie": "", "entree": "", "taux": 0, "requis": "ecole", "places": 2},
+	# L'école ne produit rien : ses maîtres (des experts) forment les autres colons.
+	"ecole":    {"nom": "École", "sortie": "", "entree": "", "taux": 0},
+}
+## Les NIVEAUX de chaque bâtiment, comme dans l'original : [construction nécessaire, nom].
+## "" = disponible dès la fondation. Effets :
+##   niveau 2 (atelier) : chaque ouvrier produit le double ;
+##   niveau 3 (usine)   : en plus, 50 % de produit en PLUS de la matière consommée
+##                        (les usines demandent Adam Smith au Congrès) ;
+##   école / collège / université : 1, 2 ou 3 maîtres, et des savoirs plus avancés.
+const NIVEAUX := {
+	"hotel": [["", "Hôtel de ville"]],
+	"chapelle": [["", "Chapelle"], ["eglise", "Église"]],
+	"charp": [["", "Maison du charpentier"], ["scierie", "Scierie"]],
+	"forge": [["", "Maison du forgeron"], ["atelier_forge", "Forge"], ["fonderie", "Fonderie"]],
+	"armu": [["armurerie", "Armurerie"], ["magasin_armes", "Magasin d'armes"], ["arsenal", "Arsenal"]],
+	"distil": [["", "Maison du distillateur"], ["distillerie", "Distillerie"], ["rhumerie", "Rhumerie"]],
+	"tabagie": [["", "Maison du tabagiste"], ["tabagie", "Tabagie"], ["manufacture_tabac", "Manufacture de tabac"]],
+	"tisser": [["", "Maison du tisserand"], ["atelier_tissage", "Atelier de tissage"], ["filature", "Filature"]],
+	"pellet": [["", "Maison du pelletier"], ["comptoir_fourrures", "Comptoir de fourrures"], ["pelleterie", "Usine de fourrures"]],
+	"ecole": [["ecole", "École"], ["college", "Collège"], ["universite", "Université"]],
 }
 ## Ordre d'affichage à l'écran…
 const ORDRE_BATIMENTS := ["hotel", "chapelle", "charp", "forge", "armu", "distil", "tabagie", "tisser", "pellet", "ecole"]
 ## … et ordre de calcul : la forge passe avant l'armurerie, qui utilise ses outils.
 const ORDRE_PRODUCTION := ["charp", "forge", "armu", "distil", "tabagie", "tisser", "pellet", "hotel", "chapelle"]
 
-## Constructions : marteaux, outils et population minimale nécessaires.
+## Les savoirs qu'on peut ENSEIGNER, par niveau d'école (1 = école, 2 = collège,
+## 3 = université). Un maître ne peut enseigner que dans une école de son niveau ou plus.
+const NIVEAU_SAVOIR := {
+	"fermier": 1, "pecheur": 1, "bucheron": 1, "trappeur": 1, "mineur": 1, "argentier": 1,
+	"sucrier": 1, "tabaculteur": 1, "cotonnier": 1,
+	"charpentier": 2, "forgeron": 2, "armurier": 2, "distillateur": 2, "tabagiste": 2,
+	"tisserand": 2, "pelletier": 2, "pionnier": 2, "eclaireur": 2, "veteran": 2,
+	"homme_etat": 3, "predicateur": 3, "continental": 3,
+}
+
+## CONSTRUCTIONS (prix de l'original) : marteaux, outils, population minimale.
+##   « requis » : construction nécessaire avant ;  « pere » : père fondateur nécessaire ;
+##   « unite »  : fabrique une unité (on peut la refaire) ;  « navire » : seulement sur la côte.
 const PROJETS := {
+	# --- port
 	"docks":      {"nom": "Docks", "marteaux": 52, "outils": 0, "pop": 1,
 			"desc": "Permet aux colons de pêcher sur les cases d'eau."},
+	"cale_seche": {"nom": "Cale sèche", "marteaux": 80, "outils": 50, "pop": 4, "requis": "docks",
+			"desc": "Nos navires endommagés viennent s'y faire réparer."},
+	"chantier_naval": {"nom": "Chantier naval", "marteaux": 240, "outils": 100, "pop": 8, "requis": "cale_seche",
+			"desc": "Permet de construire des navires dans la colonie."},
+	# --- stockage
 	"entrepot":   {"nom": "Entrepôt", "marteaux": 80, "outils": 0, "pop": 1,
 			"desc": "Porte la capacité de stockage de 100 à 200."},
+	"entrepot_agrandi": {"nom": "Entrepôt agrandi", "marteaux": 80, "outils": 20, "pop": 1, "requis": "entrepot",
+			"desc": "Porte la capacité de stockage à 300."},
+	# --- défense
+	"palissade":  {"nom": "Palissade", "marteaux": 64, "outils": 0, "pop": 3,
+			"desc": "Défense de la colonie ×2."},
+	"fort":       {"nom": "Fort", "marteaux": 120, "outils": 100, "pop": 4, "requis": "palissade",
+			"desc": "Défense de la colonie ×2,5."},
+	"forteresse": {"nom": "Forteresse", "marteaux": 320, "outils": 100, "pop": 8, "requis": "fort",
+			"desc": "Défense de la colonie ×3."},
+	# --- cloches et croix
+	"imprimerie": {"nom": "Presse à imprimer", "marteaux": 52, "outils": 20, "pop": 1,
+			"desc": "+50 % de cloches à l'hôtel de ville."},
+	"journal":    {"nom": "Journal", "marteaux": 120, "outils": 50, "pop": 4, "requis": "imprimerie",
+			"desc": "Encore +50 % de cloches (+100 % en tout)."},
+	"eglise":     {"nom": "Église", "marteaux": 64, "outils": 0, "pop": 3,
+			"desc": "Remplace la chapelle : croix doublées."},
+	# --- enseignement
+	"ecole":      {"nom": "École", "marteaux": 64, "outils": 30, "pop": 4,
+			"desc": "1 maître ; enseigne les métiers simples (fermier, pêcheur, mineur…)."},
+	"college":    {"nom": "Collège", "marteaux": 160, "outils": 50, "pop": 8, "requis": "ecole",
+			"desc": "2 maîtres ; enseigne aussi les métiers d'artisan, éclaireur, pionnier, vétéran."},
+	"universite": {"nom": "Université", "marteaux": 240, "outils": 100, "pop": 10, "requis": "college",
+			"desc": "3 maîtres ; enseigne tout, y compris homme d'État et prédicateur."},
+	# --- ateliers (niveau 2) et usines (niveau 3)
+	"scierie":    {"nom": "Scierie", "marteaux": 52, "outils": 0, "pop": 3,
+			"desc": "Les charpentiers produisent deux fois plus de marteaux."},
+	"atelier_forge": {"nom": "Forge", "marteaux": 64, "outils": 20, "pop": 4,
+			"desc": "Les forgerons produisent deux fois plus d'outils."},
+	"fonderie":   {"nom": "Fonderie", "marteaux": 240, "outils": 100, "pop": 8, "requis": "atelier_forge", "pere": "smith",
+			"desc": "Usine : +50 % d'outils pour le même minerai."},
 	"armurerie":  {"nom": "Armurerie", "marteaux": 52, "outils": 0, "pop": 1,
 			"desc": "Fabrique des mousquets à partir d'outils."},
-	"palissade":  {"nom": "Palissade", "marteaux": 64, "outils": 0, "pop": 3,
-			"desc": "Protège la colonie (utile quand viendront les combats)."},
-	"imprimerie": {"nom": "Imprimerie", "marteaux": 52, "outils": 20, "pop": 1,
-			"desc": "Augmente de 50 % les cloches de l'hôtel de ville."},
-	"ecole":      {"nom": "École", "marteaux": 64, "outils": 30, "pop": 4,
-			"desc": "Un expert y forme les colons de la colonie (voir le bâtiment École)."},
-	# Projets qui fabriquent une UNITÉ (« unite ») au lieu d'un bâtiment : on peut les
-	# refaire autant de fois qu'on veut. « requis » : un bâtiment nécessaire.
+	"magasin_armes": {"nom": "Magasin d'armes", "marteaux": 120, "outils": 50, "pop": 4, "requis": "armurerie",
+			"desc": "Les armuriers produisent deux fois plus de mousquets."},
+	"arsenal":    {"nom": "Arsenal", "marteaux": 240, "outils": 100, "pop": 8, "requis": "magasin_armes", "pere": "smith",
+			"desc": "Usine : +50 % de mousquets pour les mêmes outils."},
+	"distillerie": {"nom": "Distillerie", "marteaux": 64, "outils": 20, "pop": 4,
+			"desc": "Les distillateurs produisent deux fois plus de rhum."},
+	"rhumerie":   {"nom": "Rhumerie", "marteaux": 240, "outils": 100, "pop": 8, "requis": "distillerie", "pere": "smith",
+			"desc": "Usine : +50 % de rhum pour le même sucre."},
+	"tabagie":    {"nom": "Tabagie", "marteaux": 64, "outils": 20, "pop": 4,
+			"desc": "Les tabagistes produisent deux fois plus de cigares."},
+	"manufacture_tabac": {"nom": "Manufacture de tabac", "marteaux": 240, "outils": 100, "pop": 8, "requis": "tabagie",
+			"pere": "smith", "desc": "Usine : +50 % de cigares pour le même tabac."},
+	"atelier_tissage": {"nom": "Atelier de tissage", "marteaux": 64, "outils": 20, "pop": 4,
+			"desc": "Les tisserands produisent deux fois plus de tissu."},
+	"filature":   {"nom": "Filature", "marteaux": 240, "outils": 100, "pop": 8, "requis": "atelier_tissage", "pere": "smith",
+			"desc": "Usine : +50 % de tissu pour le même coton."},
+	"comptoir_fourrures": {"nom": "Comptoir de fourrures", "marteaux": 64, "outils": 20, "pop": 4,
+			"desc": "Les pelletiers produisent deux fois plus de manteaux."},
+	"pelleterie": {"nom": "Usine de fourrures", "marteaux": 240, "outils": 100, "pop": 8, "requis": "comptoir_fourrures",
+			"pere": "smith", "desc": "Usine : +50 % de manteaux pour les mêmes fourrures."},
+	# --- commerce
+	"douane":     {"nom": "Douane", "marteaux": 150, "outils": 50, "pop": 1, "pere": "stuyvesant",
+			"desc": "Vend chaque tour en Europe le surplus de l'entrepôt (au-delà de 50), même sans navire."},
+	# --- unités
 	"chariot":    {"nom": "Chariot", "marteaux": 40, "outils": 0, "pop": 1, "unite": "chariot",
 			"desc": "Transporte 2 cales de marchandises par voie de terre."},
 	"artillerie": {"nom": "Artillerie", "marteaux": 192, "outils": 40, "pop": 1, "unite": "artillerie",
 			"requis": "armurerie", "desc": "Canon redoutable en attaque, solide derrière les murs."},
+	"n_caravelle": {"nom": "Caravelle", "marteaux": 128, "outils": 40, "pop": 1, "unite": "caravelle", "navire": true,
+			"requis": "chantier_naval", "desc": "Petit navire : 2 cales."},
+	"n_marchand": {"nom": "Navire marchand", "marteaux": 192, "outils": 80, "pop": 1, "unite": "marchand", "navire": true,
+			"requis": "chantier_naval", "desc": "4 cales."},
+	"n_galion":   {"nom": "Galion", "marteaux": 320, "outils": 100, "pop": 1, "unite": "galion", "navire": true,
+			"requis": "chantier_naval", "desc": "6 cales."},
+	"n_corsaire": {"nom": "Corsaire", "marteaux": 256, "outils": 120, "pop": 1, "unite": "corsaire", "navire": true,
+			"requis": "chantier_naval", "desc": "Navire armé, rapide ; attaque sans déclarer la guerre."},
+	"n_fregate":  {"nom": "Frégate", "marteaux": 512, "outils": 200, "pop": 1, "unite": "fregate", "navire": true,
+			"requis": "chantier_naval", "desc": "Le plus puissant navire de guerre : 4 cales."},
 }
-const ORDRE_PROJETS := ["docks", "entrepot", "armurerie", "palissade", "imprimerie", "ecole", "chariot", "artillerie"]
+const ORDRE_PROJETS := ["docks", "entrepot", "palissade", "imprimerie", "scierie", "armurerie", "ecole", "eglise",
+		"atelier_forge", "distillerie", "tabagie", "atelier_tissage", "comptoir_fourrures", "magasin_armes",
+		"cale_seche", "fort", "journal", "entrepot_agrandi", "college", "douane", "chantier_naval", "forteresse",
+		"universite", "fonderie", "arsenal", "rhumerie", "manufacture_tabac", "filature", "pelleterie",
+		"chariot", "artillerie", "n_caravelle", "n_marchand", "n_galion", "n_corsaire", "n_fregate"]
 ## Tours nécessaires à un maître d'école pour former un élève.
 const DUREE_ENSEIGNEMENT := 6
 

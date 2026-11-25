@@ -31,8 +31,8 @@ static func puissance(jeu: Jeu, u: Unite, attaque: bool, case: Vector2i) -> floa
 		p *= 1.5
 	var colonie := jeu.colonie_quelconque_en(case)
 	if colonie:
-		if "palissade" in colonie.construits and u.est_militaire():
-			p *= 2.0
+		if u.est_militaire():
+			p *= colonie.defense()         # palissade ×2, fort ×2,5, forteresse ×3
 	elif jeu.carte.relief_en(case.x, case.y) == 2:
 		p *= 2.0
 	elif jeu.carte.relief_en(case.x, case.y) == 1 or jeu.carte.foret_en(case.x, case.y):
@@ -85,7 +85,7 @@ static func combattre(jeu: Jeu, attaquant: Unite, cible: Vector2i) -> String:
 	elif colonie != null:
 		# Pas de militaire dans la colonie : les habitants se défendent comme ils peuvent.
 		defenseur = null
-		d = 1.0 * (2.0 if "palissade" in colonie.construits else 1.0) * (1.5 if colonie.population() >= 6 else 1.0)
+		d = 1.0 * colonie.defense() * (1.5 if colonie.population() >= 6 else 1.0)
 		nom_defense = "les habitants de %s" % colonie.nom
 		# Paul Revere : nos colons prennent les mousquets de l'entrepôt (ils se battent en soldats).
 		if colonie.proprietaire == "" and Congres.a("revere") and colonie.entrepot["Mousquets"] >= 50:

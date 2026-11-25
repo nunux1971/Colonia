@@ -387,7 +387,7 @@ func _dessiner_colonie(zone: Control) -> void:
 ## Construction en cours.
 func _chantier(r: Dictionary) -> Control:
 	var chantier := _panneau("Construction", null)
-	var possibles := colonie.projets_possibles()
+	var possibles := colonie.projets_possibles(carte)
 	if colonie.projet == "":
 		chantier.add_child(_label("Tout est construit !", 14))
 		return chantier.get_parent()
@@ -470,7 +470,7 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 
 	var titre := HBoxContainer.new()
 	titre.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	titre.add_child(_label(b["nom"], 15))
+	titre.add_child(_label(colonie.nom_batiment(cle), 15))
 	if b["entree"] != "":
 		titre.add_child(_label("  ", 12))
 		titre.add_child(_icone(b["entree"], 16))
@@ -481,14 +481,14 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 
 	if not colonie.batiment_disponible(cle):
 		zone.modulate = Color(1, 1, 1, 0.5)
-		pile.add_child(_label("À construire : %s" % Regles.PROJETS[b["requis"]]["nom"], 12))
+		pile.add_child(_label("À construire : %s" % colonie.construction_requise(cle), 12))
 		return zone
 
 	# Les places : un jeton par travailleur, un emplacement vide sinon.
 	var places := HBoxContainer.new()
 	places.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var occupants := colonie.dans_batiment(cle)
-	for i in b.get("places", Regles.PLACES_PAR_BATIMENT):
+	for i in colonie.places_batiment(cle):
 		if i < occupants.size():
 			var h := occupants[i]
 			places.add_child(_jeton(Unite.sprite(h.type, h.specialite), {"habitant": h}, zone,
@@ -499,8 +499,10 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 
 	if cle == "ecole":
 		# L'école ne produit rien : on montre où en est chaque maître.
-		zone.tooltip_text = "Glissez ici un expert : il formera les colons de la colonie\n" \
-				+ "(criminel → serviteur → colon libre → expert), un élève tous les %d tours." % Regles.DUREE_ENSEIGNEMENT
+		zone.tooltip_text = ("Glissez ici un expert : il formera les colons de la colonie\n" +
+				"(criminel → serviteur → colon libre → expert), un élève tous les %d tours.\n" +
+				"École : métiers simples. Collège : artisans, éclaireur, pionnier, vétéran.\n" +
+				"Université : tous les savoirs, y compris homme d'État et prédicateur.") % Regles.DUREE_ENSEIGNEMENT
 		for maitre in occupants:
 			pile.add_child(_label("%s : %d / %d tours" % [maitre.nom(), maitre.enseignement, Regles.DUREE_ENSEIGNEMENT], 12))
 		if occupants.is_empty():

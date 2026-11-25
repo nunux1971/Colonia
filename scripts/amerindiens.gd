@@ -366,7 +366,7 @@ func _colonie_la_plus_proche(case: Vector2i, distance_max: int) -> Colonie:
 func _assaut(b: Brave, c: Colonie) -> String:
 	var v := b.village
 	var defenseur: Unite = null
-	var d := 1.0 * (2.0 if "palissade" in c.construits else 1.0)
+	var d := 1.0 * c.defense()
 	for u in jeu.unites_en(c.case):
 		var p := Combat.puissance(jeu, u, false, c.case)
 		if u.est_militaire() and p > d:

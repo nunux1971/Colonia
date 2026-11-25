@@ -614,8 +614,9 @@ func port_de_reparation(case: Vector2i) -> Colonie:
 		if not cotiere:
 			continue
 		var score := float(maxi(absi(c.case.x - case.x), absi(c.case.y - case.y)))
-		if not "docks" in c.construits:
-			score += 20.0               # sans docks : seulement à défaut
+		# De préférence une cale sèche, sinon des docks, sinon n'importe quel port.
+		if not "cale_seche" in c.construits:
+			score += 20.0 if "docks" in c.construits else 40.0
 		if score < meilleur_score:
 			meilleur = c
 			meilleur_score = score
@@ -649,8 +650,8 @@ func capturer_colonie(c: Colonie, nouveau: String, attaquant: Unite) -> void:
 		colonies_rivales.erase(c)
 		colonies.append(c)
 		brouillard.reveler(c.case, 2)
-		if c.projet == "" and not c.projets_possibles().is_empty():
-			c.projet = c.projets_possibles()[0]
+		if c.projet == "" and not c.projets_possibles(carte).is_empty():
+			c.projet = c.projets_possibles(carte)[0]
 	c.proprietaire = nouveau
 	c.couleur_nation = couleur_joueur if nouveau == "" else Regles.nation(nouveau)["couleur"]
 	c.minuteur = 0
@@ -1058,6 +1059,28 @@ func ouvrir_europe() -> void:
 	ecran_europe.ouvrir(europe, fabriquer_unite, _jeter_a_la_mer)
 
 
+## La DOUANE d'une colonie vend chaque tour, au prix de l'Europe (impôt déduit), ce qui
+## dépasse 50 dans l'entrepôt. Sauf la nourriture, les outils, les mousquets et les chevaux
+## (on en a besoin sur place), et les marchandises boycottées. Renvoie un message ou "".
+func _douane(c: Colonie) -> String:
+	if not "douane" in c.construits:
+		return ""
+	var total := 0
+	for bien in Regles.MARCHANDISES:
+		if bien in ["Nourriture", "Outils", "Mousquets", "Chevaux"] or bien in europe.boycotts:
+			continue
+		var surplus: int = c.entrepot[bien] - 50
+		if surplus <= 0:
+			continue
+		var brut := surplus * europe.prix_vente(bien)
+		total += brut - brut * europe.impot / 100
+		c.entrepot[bien] -= surplus
+	if total == 0:
+		return ""
+	europe.tresor += total
+	return "La douane de %s vend le surplus : %d pièces d'or." % [c.nom, total]
+
+
 ## Refus de l'impôt : la colonie qui a le plus de cette marchandise la jette à la mer.
 ## Les esprits s'échauffent : la colonie gagne des cloches (soutien à l'indépendance).
 ## Renvoie le nom de la colonie ("" si aucune n'en a).
@@ -1365,9 +1388,14 @@ func fin_du_tour() -> void:
 			nouvelles.append(texte)
 		for i in bilan["naissances"]:
 			creer_unite("colon", c.case)
-		# Un chariot ou un canon sort de l'atelier de la colonie.
+		# Un chariot, un canon ou un navire sort de l'atelier de la colonie.
 		if bilan["unite"] != "":
-			creer_unite(bilan["unite"], c.case)
+			var neuve := creer_unite(bilan["unite"], c.case)
+			neuve.case_depart_europe = carte.depart
+		# La douane vend le surplus en Europe.
+		var douane := _douane(c)
+		if douane != "":
+			nouvelles.append(douane)
 		croix_du_tour += bilan["croix"]
 		cloches_du_tour += bilan["cloches"]
 	# Les cloches de toutes les colonies convainquent les pères fondateurs.

@@ -12,7 +12,8 @@ extends RefCounted
 
 const DOMAINES := ["Commerce", "Politique", "Militaire", "Religion", "Exploration"]
 const PERES := {
-	"smith": {"nom": "Adam Smith", "domaine": "Commerce", "effet": "+1 de production par ouvrier dans les ateliers."},
+	"smith": {"nom": "Adam Smith", "domaine": "Commerce", "effet": "Permet de construire les usines (+50 % de production)."},
+	"stuyvesant": {"nom": "Peter Stuyvesant", "domaine": "Commerce", "effet": "Permet de construire des douanes."},
 	"minuit": {"nom": "Peter Minuit", "domaine": "Commerce", "effet": "Les Amérindiens cèdent leurs terres sans paiement."},
 	"fugger": {"nom": "Jakob Fugger", "domaine": "Commerce", "effet": "Les prix européens retrouvent leur niveau d'origine."},
 	"jefferson": {"nom": "Thomas Jefferson", "domaine": "Politique", "effet": "+20 % de cloches."},
