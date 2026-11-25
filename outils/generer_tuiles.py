@@ -642,7 +642,39 @@ def unites():
             personnage(marron, "large", None),
             personnage(lin, "tricorne", "pioche"),
             artillerie(),
-            navire("marchand"), navire("galion"), navire("corsaire"), navire("fregate")]
+            navire("marchand"), navire("galion"), navire("corsaire"), navire("fregate"),
+            chariot()]
+
+
+def chariot():
+    """Chariot bâché tiré par un cheval (index 11 de unites.png)."""
+    im = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    toile, toile_o = (234, 226, 200), (190, 180, 152)
+    bois, bois_o = (128, 80, 38), (84, 50, 22)
+    robe, robe_o, criniere = (132, 84, 44), (92, 56, 28), (52, 32, 18)
+    # la bâche (demi-cercle) et ses arceaux
+    d.pieslice((2, 6, 20, 26), 180, 360, fill=toile)
+    d.rectangle((2, 15, 20, 17), fill=toile)
+    for x in (6, 11, 16):
+        d.line((x, 8, x, 17), fill=toile_o)
+    # la caisse et les roues
+    d.rectangle((1, 17, 21, 21), fill=bois)
+    d.line((1, 21, 21, 21), fill=bois_o)
+    for cx in (5, 17):
+        d.ellipse((cx - 4, 19, cx + 4, 27), fill=bois_o)
+        d.ellipse((cx - 2, 21, cx + 2, 25), fill=bois)
+        d.point((cx, 23), fill=(40, 26, 12))
+    d.line((21, 19, 25, 19), fill=bois_o)                         # timon
+    # le cheval, à droite
+    d.rectangle((23, 14, 29, 19), fill=robe)
+    d.line((23, 19, 29, 19), fill=robe_o)
+    d.polygon([(28, 15), (31, 9), (31, 13), (30, 16)], fill=robe)
+    d.line((29, 10, 28, 13), fill=criniere)
+    for x in (24, 28):
+        d.line((x, 20, x, 26), fill=robe_o)
+        d.point((x, 27), fill=(30, 20, 12))
+    return outline(im)
 
 
 def navire(genre):

@@ -16,6 +16,8 @@ const TYPES := {
 	"galion": {"nom": "Galion", "mouvements": 6, "domaine": "mer", "vue": 2, "capacite": 6},
 	"corsaire": {"nom": "Corsaire", "mouvements": 8, "domaine": "mer", "vue": 2, "capacite": 2},
 	"fregate": {"nom": "Frégate", "mouvements": 6, "domaine": "mer", "vue": 2, "capacite": 4},
+	# Le chariot transporte des marchandises par la terre (pas de passagers).
+	"chariot": {"nom": "Chariot", "mouvements": 2, "domaine": "terre", "vue": 1, "capacite": 2},
 	"colon": {"nom": "Colon libre", "mouvements": 1, "domaine": "terre", "vue": 1},
 	"soldat": {"nom": "Soldat", "mouvements": 1, "domaine": "terre", "vue": 1},
 	"pionnier": {"nom": "Pionnier", "mouvements": 1, "domaine": "terre", "vue": 1},
@@ -47,7 +49,8 @@ const OUTILS_PAR_TRAVAIL := 20
 ## en cache pour ne pas le recréer à chaque image affichée.
 static var _cache_sprites := {}
 ## La place des navires et du canon dans unites.png (voir outils/generer_tuiles.py, unites()).
-const INDEX_UNITES := {"caravelle": 0, "artillerie": 6, "marchand": 7, "galion": 8, "corsaire": 9, "fregate": 10}
+const INDEX_UNITES := {"caravelle": 0, "artillerie": 6, "marchand": 7, "galion": 8, "corsaire": 9, "fregate": 10,
+		"chariot": 11}
 static var _planche_unites: Texture2D
 static var _planche_personnages: Texture2D
 
@@ -61,7 +64,7 @@ static func sprite(type_unite: String, specialite_unite: String) -> AtlasTexture
 		_planche_personnages = load("res://assets/tuiles/personnages.png")
 	var morceau := AtlasTexture.new()
 	match type_unite:
-		"caravelle", "artillerie", "marchand", "galion", "corsaire", "fregate":
+		"caravelle", "artillerie", "marchand", "galion", "corsaire", "fregate", "chariot":
 			# Ces unités sont dans unites.png (6 dessins par rangée) : n° → colonne et rangée.
 			var n: int = INDEX_UNITES[type_unite]
 			morceau.atlas = _planche_unites

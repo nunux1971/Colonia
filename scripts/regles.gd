@@ -54,9 +54,11 @@ const BATIMENTS := {
 	"tabagie":  {"nom": "Tabagie", "sortie": "Cigares", "entree": "Tabac", "taux": 3},
 	"tisser":   {"nom": "Atelier de tissage", "sortie": "Tissu", "entree": "Coton", "taux": 3},
 	"pellet":   {"nom": "Pelleterie", "sortie": "Manteaux", "entree": "Fourrures", "taux": 3},
+	# L'école ne produit rien : ses 2 maîtres (des experts) forment les autres colons.
+	"ecole":    {"nom": "École", "sortie": "", "entree": "", "taux": 0, "requis": "ecole", "places": 2},
 }
 ## Ordre d'affichage à l'écran…
-const ORDRE_BATIMENTS := ["hotel", "chapelle", "charp", "forge", "armu", "distil", "tabagie", "tisser", "pellet"]
+const ORDRE_BATIMENTS := ["hotel", "chapelle", "charp", "forge", "armu", "distil", "tabagie", "tisser", "pellet", "ecole"]
 ## … et ordre de calcul : la forge passe avant l'armurerie, qui utilise ses outils.
 const ORDRE_PRODUCTION := ["charp", "forge", "armu", "distil", "tabagie", "tisser", "pellet", "hotel", "chapelle"]
 
@@ -72,8 +74,18 @@ const PROJETS := {
 			"desc": "Protège la colonie (utile quand viendront les combats)."},
 	"imprimerie": {"nom": "Imprimerie", "marteaux": 52, "outils": 20, "pop": 1,
 			"desc": "Augmente de 50 % les cloches de l'hôtel de ville."},
+	"ecole":      {"nom": "École", "marteaux": 64, "outils": 30, "pop": 4,
+			"desc": "Un expert y forme les colons de la colonie (voir le bâtiment École)."},
+	# Projets qui fabriquent une UNITÉ (« unite ») au lieu d'un bâtiment : on peut les
+	# refaire autant de fois qu'on veut. « requis » : un bâtiment nécessaire.
+	"chariot":    {"nom": "Chariot", "marteaux": 40, "outils": 0, "pop": 1, "unite": "chariot",
+			"desc": "Transporte 2 cales de marchandises par voie de terre."},
+	"artillerie": {"nom": "Artillerie", "marteaux": 192, "outils": 40, "pop": 1, "unite": "artillerie",
+			"requis": "armurerie", "desc": "Canon redoutable en attaque, solide derrière les murs."},
 }
-const ORDRE_PROJETS := ["docks", "entrepot", "armurerie", "palissade", "imprimerie"]
+const ORDRE_PROJETS := ["docks", "entrepot", "armurerie", "palissade", "imprimerie", "ecole", "chariot", "artillerie"]
+## Tours nécessaires à un maître d'école pour former un élève.
+const DUREE_ENSEIGNEMENT := 6
 
 ## COMBAT : [attaque, défense] de base de chaque type d'unité (voir combat.gd).
 const COMBAT := {

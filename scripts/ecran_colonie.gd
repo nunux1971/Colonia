@@ -140,6 +140,9 @@ func debarquer_au_port(u: Unite) -> void:
 
 
 func embarquer_au_port(navire: Unite, u: Unite) -> void:
+	if not navire.est_navire():
+		_apres("Un chariot ne transporte que des marchandises.")
+		return
 	if navire.places_libres() <= 0:
 		_apres("Plus de place à bord de %s." % navire.nom().to_lower())
 		return
@@ -426,7 +429,8 @@ func _portes() -> Control:
 	rangee.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rangee.custom_minimum_size = Vector2(0, TAILLE_JETON)
 	for u in _unites_dehors.call():
-		if u.est_navire():
+		# Navires, chariots et canons ne deviennent pas des habitants : pas aux portes.
+		if u.est_navire() or u.type in ["chariot", "artillerie"]:
 			continue
 		var j := _jeton_unite(u, portes, "%s : glissez-le vers un poste pour qu'il s'installe" % u.nom())
 		# Le jeton accepte lui-même les marchandises : c'est ainsi qu'on équipe une unité.
@@ -471,7 +475,8 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 		titre.add_child(_label("  ", 12))
 		titre.add_child(_icone(b["entree"], 16))
 		titre.add_child(_label("→", 14))
-	titre.add_child(_icone(b["sortie"], 16))
+	if b["sortie"] != "":
+		titre.add_child(_icone(b["sortie"], 16))
 	pile.add_child(titre)
 
 	if not colonie.batiment_disponible(cle):
@@ -483,7 +488,7 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 	var places := HBoxContainer.new()
 	places.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var occupants := colonie.dans_batiment(cle)
-	for i in Regles.PLACES_PAR_BATIMENT:
+	for i in b.get("places", Regles.PLACES_PAR_BATIMENT):
 		if i < occupants.size():
 			var h := occupants[i]
 			places.add_child(_jeton(Unite.sprite(h.type, h.specialite), {"habitant": h}, zone,
@@ -491,6 +496,16 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 		else:
 			places.add_child(_place_vide())
 	pile.add_child(places)
+
+	if cle == "ecole":
+		# L'école ne produit rien : on montre où en est chaque maître.
+		zone.tooltip_text = "Glissez ici un expert : il formera les colons de la colonie\n" \
+				+ "(criminel → serviteur → colon libre → expert), un élève tous les %d tours." % Regles.DUREE_ENSEIGNEMENT
+		for maitre in occupants:
+			pile.add_child(_label("%s : %d / %d tours" % [maitre.nom(), maitre.enseignement, Regles.DUREE_ENSEIGNEMENT], 12))
+		if occupants.is_empty():
+			pile.add_child(_label("Aucun maître.", 12))
+		return zone
 
 	var reel: int = r["batiments"][cle][0]
 	var possible: int = r["batiments"][cle][1]
@@ -507,10 +522,10 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 
 ## Les navires sur la case de la colonie, avec leurs cales.
 func _port() -> Control:
-	var pile := _panneau("Navires au port", null)
+	var pile := _panneau("Navires et chariots", null)
 	var navires: Array = _navires_au_port.call()
 	if navires.is_empty():
-		pile.add_child(_label("Aucun navire au port. Amenez un navire sur la case de la colonie pour charger des marchandises.", 12))
+		pile.add_child(_label("Aucun navire ni chariot ici. Amenez-en un sur la case de la colonie pour charger des marchandises.", 12))
 		return pile.get_parent()
 	var rangee := HBoxContainer.new()
 	rangee.add_theme_constant_override("separation", 10)

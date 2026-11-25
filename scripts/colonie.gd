@@ -267,8 +267,11 @@ func affecter_batiment(h: Habitant, cle: String) -> String:
 	var occupants := dans_batiment(cle)
 	if h in occupants:
 		return ""
-	if occupants.size() >= Regles.PLACES_PAR_BATIMENT:
-		return "%s est complet (%d places)." % [Regles.BATIMENTS[cle]["nom"], Regles.PLACES_PAR_BATIMENT]
+	var places: int = Regles.BATIMENTS[cle].get("places", Regles.PLACES_PAR_BATIMENT)
+	if occupants.size() >= places:
+		return "%s est complet (%d places)." % [Regles.BATIMENTS[cle]["nom"], places]
+	if cle == "ecole" and h.specialite in ["", "serviteur", "criminel", "converti"]:
+		return "Seul un expert peut enseigner à l'école."
 	h.affecter_batiment(cle)
 	return ""
 
@@ -434,7 +437,11 @@ func tour(carte: DonneesCarte) -> Dictionary:
 			evenements.append("%s : à force de pratique, un colon libre devient %s !" % [nom,
 					String(Regles.SPECIALITES[m]["nom"]).to_lower()])
 
+	# L'école : chaque maître forme un élève en DUREE_ENSEIGNEMENT tours.
+	evenements.append_array(_enseigner())
+
 	# Construction
+	var unite_construite := ""
 	if projet != "":
 		var p: Dictionary = Regles.PROJETS[projet]
 		if marteaux >= p["marteaux"]:
@@ -447,10 +454,19 @@ func tour(carte: DonneesCarte) -> Dictionary:
 			else:
 				entrepot["Outils"] -= p["outils"]
 				marteaux -= p["marteaux"]
-				construits.append(projet)
-				evenements.append("%s a terminé : %s !" % [nom, p["nom"]])
+				if p.has("unite"):
+					# Une unité : le jeu la fera apparaître sur la case de la colonie.
+					unite_construite = p["unite"]
+					evenements.append("%s a fabriqué : %s !" % [nom, p["nom"]])
+				else:
+					construits.append(projet)
+					evenements.append("%s a terminé : %s !" % [nom, p["nom"]])
+				# On passe au premier bâtiment qui reste à construire (sinon on continue).
 				var restants := projets_possibles()
-				projet = restants[0] if not restants.is_empty() else ""
+				for cle in restants:
+					if not Regles.PROJETS[cle].has("unite"):
+						projet = cle
+						break
 
 	# Entrepôt plein : le surplus est perdu (sauf la nourriture).
 	var perdus: Array[String] = []
@@ -463,14 +479,52 @@ func tour(carte: DonneesCarte) -> Dictionary:
 
 	queue_redraw()
 	return {"evenements": evenements, "naissances": naissances, "croix": r["prod"]["Croix"],
-			"cloches": r["prod"]["Cloches"]}
+			"cloches": r["prod"]["Cloches"], "unite": unite_construite}
+
+
+## Ce qu'un maître d'école enseigne, comme dans l'original : un petit criminel devient
+## serviteur, un serviteur devient colon libre, un colon libre prend la spécialité du maître.
+## Les plus « bas » passent en premier. Renvoie les nouvelles.
+func _enseigner() -> Array[String]:
+	var nouvelles: Array[String] = []
+	var maitres := dans_batiment("ecole")
+	for maitre in maitres:
+		maitre.enseignement += 1
+		if maitre.enseignement < Regles.DUREE_ENSEIGNEMENT:
+			continue
+		var eleve: Habitant = null
+		for niveau in ["criminel", "serviteur", ""]:
+			for h in habitants:
+				if h.specialite == niveau and not h in maitres:
+					eleve = h
+					break
+			if eleve:
+				break
+		if eleve == null:
+			maitre.enseignement = Regles.DUREE_ENSEIGNEMENT    # il attend un élève
+			continue
+		maitre.enseignement = 0
+		var avant := eleve.nom()
+		match eleve.specialite:
+			"criminel":
+				eleve.specialite = "serviteur"
+			"serviteur":
+				eleve.specialite = ""
+			_:
+				eleve.specialite = maitre.specialite
+		nouvelles.append("École de %s : %s devient %s." % [nom, avant.to_lower(), eleve.nom().to_lower()])
+	return nouvelles
 
 
 ## Les constructions pas encore réalisées, dans l'ordre conseillé.
 func projets_possibles() -> Array[String]:
 	var liste: Array[String] = []
 	for cle in Regles.ORDRE_PROJETS:
-		if not cle in construits:
+		var p: Dictionary = Regles.PROJETS[cle]
+		if p.has("requis") and not p["requis"] in construits:
+			continue
+		# Un bâtiment ne se construit qu'une fois ; une unité, autant de fois qu'on veut.
+		if p.has("unite") or not cle in construits:
 			liste.append(cle)
 	return liste
 

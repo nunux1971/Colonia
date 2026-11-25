@@ -417,7 +417,7 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 	# Un village amérindien : on lui rend VISITE (jamais pendant un trajet automatique).
 	var village := amerindiens.village_en(cible)
 	if village:
-		if manuel and u.est_navire():
+		if manuel and (u.est_navire() or u.type == "chariot"):
 			commercer(u, village)
 		elif manuel:
 			visiter_village(u, village)
@@ -897,10 +897,19 @@ func ouvrir_colonie(c: Colonie) -> void:
 	# à tout moment, les unités qui attendent aux portes (sur la case de la colonie).
 	ecran_colonie.terres_indiennes = amerindiens.terres_indiennes()
 	ecran_colonie.ouvrir(c, carte, brouillard, cases_occupees(c), texture_carte,
-			unites_en.bind(c.case), navires_en.bind(c.case))
+			unites_en.bind(c.case), transports_en.bind(c.case))
 
 
 ## Les navires du joueur sur une case (au port d'une colonie, par exemple).
+## Ce qui peut charger des marchandises dans une colonie : navires et chariots.
+func transports_en(case: Vector2i) -> Array[Unite]:
+	var liste: Array[Unite] = []
+	for u in unites:
+		if u.case == case and u.capacite() > 0:
+			liste.append(u)
+	return liste
+
+
 func navires_en(case: Vector2i) -> Array[Unite]:
 	var liste: Array[Unite] = []
 	for u in unites:
@@ -1094,6 +1103,8 @@ func _sur_ecran_ferme() -> void:
 func raison_refus_fondation(u: Unite) -> String:
 	if u.est_navire():
 		return "Un navire ne peut pas fonder de colonie."
+	if u.type in ["chariot", "artillerie"]:
+		return "Un %s ne peut ni fonder ni rejoindre une colonie." % u.nom().to_lower()
 	if u.est_a_bord():
 		return "Débarquez d'abord."
 	if carte.terrain_en(u.case.x, u.case.y) == "arctique":
@@ -1299,6 +1310,9 @@ func fin_du_tour() -> void:
 			nouvelles.append(texte)
 		for i in bilan["naissances"]:
 			creer_unite("colon", c.case)
+		# Un chariot ou un canon sort de l'atelier de la colonie.
+		if bilan["unite"] != "":
+			creer_unite(bilan["unite"], c.case)
 		croix_du_tour += bilan["croix"]
 		cloches_du_tour += bilan["cloches"]
 	# Les cloches de toutes les colonies convainquent les pères fondateurs.

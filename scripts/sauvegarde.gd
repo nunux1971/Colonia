@@ -126,7 +126,8 @@ static func colonie_vers(c: Colonie) -> Dictionary:
 	for h in c.habitants:
 		habitants.append({"type": h.type, "specialite": h.specialite, "poste": h.poste,
 				"dx": h.dx, "dy": h.dy, "bien": h.bien, "batiment": h.batiment,
-				"metier_pratique": h.metier_pratique, "experience": h.experience})
+				"metier_pratique": h.metier_pratique, "experience": h.experience,
+				"enseignement": h.enseignement})
 	return {
 		"nom": c.nom, "case": case_vers(c.case), "proprietaire": c.proprietaire,
 		"tour_fondation": c.tour_fondation, "habitants": habitants, "entrepot": c.entrepot,
@@ -245,6 +246,7 @@ static func colonie_depuis(d: Dictionary, jeu: Jeu) -> Colonie:
 		h.batiment = hd["batiment"]
 		h.metier_pratique = hd.get("metier_pratique", "")
 		h.experience = int(hd.get("experience", 0))
+		h.enseignement = int(hd.get("enseignement", 0))
 		c.habitants.append(h)
 	for bien in d["entrepot"]:
 		c.entrepot[bien] = int(d["entrepot"][bien])

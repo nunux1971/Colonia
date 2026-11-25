@@ -15,6 +15,8 @@ var specialite := ""      # son expertise : un expert produit deux fois plus à 
 ## de tours. Plus il pratique, plus il a de chances de devenir expert (voir Colonie.tour).
 var metier_pratique := ""
 var experience := 0
+## Maître d'école : tours passés à former l'élève en cours.
+var enseignement := 0
 ## Où il travaille : "" (sans emploi), "case" ou "batiment".
 var poste := ""
 var dx := 0
