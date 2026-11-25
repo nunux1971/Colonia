@@ -11,7 +11,9 @@
 class_name Europe
 extends RefCounted
 
-const PORT := "La Rochelle"
+## Le port d'Europe de notre nation (La Rochelle pour la France, Londres…).
+static func port() -> String:
+	return Regles.NATIONS[Regles.joueur]["port"]
 const DUREE_TRAVERSEE := 3      # tours (un de moins avec Magellan : voir duree_traversee)
 
 
@@ -42,7 +44,7 @@ const IMMIGRANTS := [
 	["veteran", 3], ["dragon", 1],
 ]
 
-var tresor := 1000
+var tresor := 1000                  # (fixé par la difficulté : voir Jeu.nouvelle_partie)
 var impot := 0                      # en pourcentage, prélevé sur les ventes
 var marche := {}                    # bien → { "vente", "ecart", "volume", "cumul" }
 var quais: Array[Unite] = []        # unités qui attendent au port d'Europe
@@ -94,7 +96,8 @@ func _mouvement_marche(bien: String, quantite: int) -> String:
 	var m: Dictionary = marche[bien]
 	var plafond: int = MARCHE_DEPART[bien][0] * 3 + 4
 	var message := ""
-	m["cumul"] += quantite
+	# Atout de la Hollande : les ventes font baisser les prix deux fois moins vite.
+	m["cumul"] += quantite / 2 if Regles.joueur == "hollande" and quantite > 0 else quantite
 	while m["cumul"] >= m["volume"]:
 		m["cumul"] -= m["volume"]
 		if m["vente"] > 1:
@@ -112,7 +115,7 @@ func _mouvement_marche(bien: String, quantite: int) -> String:
 func vendre(navire: Unite, i: int) -> String:
 	var cale: Dictionary = navire.marchandises[i]
 	if cale["bien"] in boycotts:
-		return "%s est boycotté : les marchands de %s refusent d'en acheter." % [cale["bien"], PORT]
+		return "%s est boycotté : les marchands de %s refusent d'en acheter." % [cale["bien"], port()]
 	navire.marchandises.remove_at(i)
 	var bien: String = cale["bien"]
 	var n: int = cale["quantite"]
@@ -219,7 +222,9 @@ func recruter(i: int, fabrique: Callable) -> String:
 
 ## Croix nécessaires pour le prochain immigrant.
 func seuil_croix() -> int:
-	return 20 + 6 * immigres_croix
+	var seuil := 20 + 6 * immigres_croix
+	# Atout de l'Angleterre : un tiers de croix en moins.
+	return seuil * 2 / 3 if Regles.joueur == "angleterre" else seuil
 
 
 ## Ajoute les croix du tour. Si le seuil est atteint, un candidat (au hasard parmi les
@@ -235,7 +240,7 @@ func ajouter_croix(n: int, fabrique: Callable) -> String:
 	candidats[i] = _tirer_immigrant()
 	var u: Unite = fabrique.call(r[0], r[1])
 	quais.append(u)
-	return "Fuyant l'intolérance religieuse, un %s attend sur les quais de %s !" % [u.nom().to_lower(), PORT]
+	return "Fuyant l'intolérance religieuse, un %s attend sur les quais de %s !" % [u.nom().to_lower(), port()]
 
 
 # ------------------------------------------------------------------ arsenal et chantier naval
@@ -294,7 +299,7 @@ func avancer_voyages() -> Dictionary:
 		if v["vers"] == "europe":
 			navires_au_port.append(navire)
 			arrives_europe.append(navire)
-			messages.append("%s est arrivée à %s." % [navire.nom(), PORT])
+			messages.append("%s est arrivée à %s." % [navire.nom(), port()])
 		else:
 			arrives_amerique.append(navire)
 			messages.append("%s est de retour dans le Nouveau Monde." % navire.nom())

@@ -23,14 +23,17 @@ const VOISINES := [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(
 var largeur: int
 var hauteur: int
 var hasard := RandomNumberGenerator.new()
+## La nation du joueur : il arrive au large de sa région historique.
+var nation := "france"
 
 
 ## Point d'entrée : GenerateurCarte.generer(1234) renvoie une carte toute neuve.
-static func generer(graine: int, largeur_carte := 80, hauteur_carte := 60) -> DonneesCarte:
+static func generer(graine: int, largeur_carte := 80, hauteur_carte := 60, nation := "france") -> DonneesCarte:
 	var g := GenerateurCarte.new()
 	g.largeur = largeur_carte
 	g.hauteur = hauteur_carte
 	g.hasard.seed = graine
+	g.nation = nation
 	return g._fabriquer()
 
 
@@ -143,10 +146,11 @@ func _fabriquer() -> DonneesCarte:
 
 	# --- 5. haute mer, arrivée, rivaux, tribus
 	_haute_mer(carte, terre)
-	carte.depart = _point_d_arrivee(terre, GeographieAmeriques.CIBLES_NATIONS["france"])
-	for nation in ["angleterre", "espagne", "hollande"]:
-		var p := vers_carte(GeographieAmeriques.CIBLES_NATIONS[nation])
-		carte.cibles_rivaux[nation] = Vector2i(roundi(p.x), roundi(p.y))
+	carte.depart = _point_d_arrivee(terre, GeographieAmeriques.CIBLES_NATIONS[nation])
+	for rivale in GeographieAmeriques.CIBLES_NATIONS:
+		if rivale != nation:
+			var p := vers_carte(GeographieAmeriques.CIBLES_NATIONS[rivale])
+			carte.cibles_rivaux[rivale] = Vector2i(roundi(p.x), roundi(p.y))
 	for tribu in GeographieAmeriques.REGIONS_TRIBUS:
 		carte.regions_tribus[tribu] = vers_carte(GeographieAmeriques.REGIONS_TRIBUS[tribu])
 	return carte

@@ -10,14 +10,6 @@ extends Node2D
 
 const TAILLE := 32
 
-## Noms des colonies françaises, dans l'ordre (repris de la version Python).
-const NOMS := [
-	"Port-Royal", "Bellerive", "Saint-Laurent", "Fort-Dauphin", "Belle-Anse",
-	"Sainte-Croix", "Beaupré", "Montmagny", "Pointe-Noire", "Fort-Louis",
-	"Saint-Denis", "Clairefontaine", "Portneuf", "Val-d'Or", "Bonaventure",
-	"Saint-Pierre", "Rochebrune", "Fort-Royal", "Mirebeau", "Trois-Rivières",
-]
-
 static var _planche: Texture2D
 
 var nom: String

@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Nouveau Monde"
 config/description="Jeu de colonisation au tour par tour, hommage aux jeux de stratégie des années 90."
-run/main_scene="res://scenes/jeu.tscn"
+run/main_scene="res://scenes/titre.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.svg"
 

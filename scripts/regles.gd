@@ -201,17 +201,58 @@ const BONUS_COMBAT := {"veteran": 1.5, "royal": 1.5, "continental": 2.0}
 ##   - après la déclaration d'indépendance, les vétérans FORTIFIÉS dans une colonie
 ##     sont promus au niveau supérieur : l'armée continentale (voir independance.gd).
 
-## Les NATIONS européennes rivales (le joueur est la France).
-## « couleur » : fanions et toits des colonies.
+## Les NATIONS européennes. Le joueur en choisit une (écran de titre) ; les trois autres
+## sont ses rivales. « couleur » : fanions et toits ; « port » : leur port en Europe ;
+## « atout » : l'avantage de la nation, comme dans l'original.
 const NATIONS := {
+	"france": {"nom": "France", "peuple": "Français", "adjectif": "française",
+			"couleur": Color(0.157, 0.306, 0.745), "port": "La Rochelle",
+			"atout": "Coopération : les Amérindiens s'inquiètent deux fois moins de vos colonies."},
 	"angleterre": {"nom": "Angleterre", "peuple": "Anglais", "adjectif": "anglaise",
-			"couleur": Color(0.769, 0.157, 0.157)},
+			"couleur": Color(0.769, 0.157, 0.157), "port": "Londres",
+			"atout": "Immigration : il faut un tiers de croix en moins pour attirer des immigrants."},
 	"espagne": {"nom": "Espagne", "peuple": "Espagnols", "adjectif": "espagnole",
-			"couleur": Color(0.910, 0.745, 0.157)},
+			"couleur": Color(0.910, 0.745, 0.157), "port": "Séville",
+			"atout": "Conquête : +50 % d'attaque contre les Amérindiens."},
 	"hollande": {"nom": "Hollande", "peuple": "Hollandais", "adjectif": "hollandaise",
-			"couleur": Color(0.925, 0.471, 0.118)},
+			"couleur": Color(0.925, 0.471, 0.118), "port": "Amsterdam",
+			"atout": "Commerce : les prix d'Europe baissent deux fois moins vite, et vous partez avec un navire marchand."},
 }
-## La COURONNE : le roi de France, qui enverra son armée si l'on proclame l'indépendance.
+
+## Les NIVEAUX DE DIFFICULTÉ de l'original. « or » : trésor de départ ; les autres sont
+## des multiplicateurs : armée du roi, colère des Amérindiens, tension avec les rivaux.
+const DIFFICULTES := [
+	{"nom": "Découvreur", "or": 1000, "armee": 0.6, "colere": 0.6, "tension": 0.6,
+			"desc": "Pour découvrir le jeu : tout est plus facile."},
+	{"nom": "Explorateur", "or": 800, "armee": 0.8, "colere": 0.8, "tension": 0.8,
+			"desc": "Un peu d'aide pour vos débuts."},
+	{"nom": "Conquistador", "or": 600, "armee": 1.0, "colere": 1.0, "tension": 1.0,
+			"desc": "L'équilibre voulu : le défi normal."},
+	{"nom": "Gouverneur", "or": 400, "armee": 1.3, "colere": 1.2, "tension": 1.2,
+			"desc": "Les rivaux, les tribus et le roi sont plus exigeants."},
+	{"nom": "Vice-roi", "or": 200, "armee": 1.6, "colere": 1.5, "tension": 1.5,
+			"desc": "Pour les vétérans du Nouveau Monde."},
+]
+
+## La partie en cours : la nation du joueur et le niveau de difficulté (indice dans
+## DIFFICULTES). Ce sont des « static var » : une seule valeur, lisible partout.
+static var joueur := "france"
+static var difficulte := 2
+
+
+## Les trois nations rivales du joueur.
+static func nations_rivales() -> Array[String]:
+	var liste: Array[String] = []
+	for cle in NATIONS:
+		if cle != joueur:
+			liste.append(cle)
+	return liste
+
+
+## Un réglage du niveau de difficulté : Regles.reglage("or") …
+static func reglage(cle: String) -> Variant:
+	return DIFFICULTES[difficulte][cle]
+## La COURONNE : notre roi, qui enverra son armée si l'on proclame l'indépendance.
 ## Elle n'est pas dans NATIONS (ce n'est pas une nation rivale qui colonise).
 const COURONNE := {"nom": "la Couronne", "peuple": "Troupes royales", "adjectif": "royale",
 		"couleur": Color(0.85, 0.85, 0.80)}
@@ -251,7 +292,12 @@ static func humeur(alarme: float) -> String:
 	return "hostiles"
 
 
-const NOMS_COLONIES_RIVALES := {
+## Les noms des colonies de chaque nation (dans l'ordre de fondation).
+const NOMS_COLONIES := {
+	"france": ["Port-Royal", "Bellerive", "Saint-Laurent", "Fort-Dauphin", "Belle-Anse",
+			"Sainte-Croix", "Beaupré", "Montmagny", "Pointe-Noire", "Fort-Louis",
+			"Saint-Denis", "Clairefontaine", "Portneuf", "Val-d'Or", "Bonaventure",
+			"Saint-Pierre", "Rochebrune", "Fort-Royal", "Mirebeau", "Trois-Rivières"],
 	"angleterre": ["Jamestown", "Plymouth", "Boston", "Charleston", "Salem", "Hartford", "Providence",
 			"Baltimore", "Savannah", "Richmond"],
 	"espagne": ["San Agustín", "Santa Fe", "Veracruz", "La Habana", "Cartagena", "San Juan", "Panamá",

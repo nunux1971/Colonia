@@ -183,7 +183,7 @@ func actualiser() -> void:
 		lignes.append("%s → %s : %d tour%s" % [v["navire"].nom(), "Europe" if v["vers"] == "europe" else "Amérique",
 				v["tours"], "s" if v["tours"] > 1 else ""])
 	for navire in jeu.europe.navires_au_port:
-		lignes.append("%s au port de %s (E)" % [navire.nom(), Europe.PORT])
+		lignes.append("%s au port de %s (E)" % [navire.nom(), Europe.port()])
 	_navires.text = "\n".join(lignes)
 	_bloc_navires.visible = not lignes.is_empty()
 	mini_carte.actualiser()

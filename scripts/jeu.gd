@@ -26,8 +26,8 @@ extends Node2D
 @export var taille_carte := Vector2i(80, 60)
 ## Ou bien : charger une carte toute faite (laisser vide pour générer).
 @export_file("*.json") var fichier_carte := ""
-## Couleur de la nation du joueur (bleu de France).
-@export var couleur_joueur := Color8(40, 78, 190)
+## Couleur de la nation du joueur (prise dans Regles.NATIONS au démarrage).
+var couleur_joueur := Color8(40, 78, 190)
 
 ## Le texte de l'aide (touche H).
 const AIDE := """Flèches / pavé numérique : déplacer l'unité active
@@ -37,7 +37,7 @@ F : fortifier   ·   P : labourer / défricher   ·   R : route
 G : aller à (aussi : glisser l'unité active avec la souris)
 V : vers l'Europe   ·   E : écran de l'Europe
 D : diplomatie   ·   I : affaires indiennes   ·   K : Congrès
-F2 : nouvelle partie   ·   F5 / F9 : sauver / charger
+F2 : écran de titre (nouvelle partie)   ·   F5 / F9 : sauver / charger
 M : musique oui / non   ·   N : bruitages oui / non
 Clic : choisir une unité, ouvrir une colonie
 Molette : zoom   ·   Clic droit maintenu : faire glisser la carte
@@ -70,6 +70,9 @@ var label_message: Label
 ## Partie à reconstruire au prochain démarrage de la scène (touche F9 : on relance la
 ## scène). « static » : la variable appartient à la classe, elle survit au rechargement.
 static var partie_a_charger := {}
+## Les choix faits sur l'écran de titre pour une NOUVELLE partie :
+## { "nation", "difficulte", "taille" (Vector2i), "graine" } (vide = réglages de l'inspecteur).
+static var parametres := {}
 
 var carte: DonneesCarte
 var rendu: RenduCarte              # gardé pour redessiner des cases en cours de partie
@@ -110,13 +113,21 @@ func _ready() -> void:
 	# Partie sauvegardée à reprendre, ou nouvelle partie ?
 	var sauvegarde := partie_a_charger
 	partie_a_charger = {}
+	# La nation et la difficulté : celles de la sauvegarde, ou celles choisies au titre.
+	var source: Dictionary = sauvegarde if not sauvegarde.is_empty() else parametres
+	Regles.joueur = source.get("nation", "france")
+	Regles.difficulte = int(source.get("difficulte", 2))
+	couleur_joueur = Regles.NATIONS[Regles.joueur]["couleur"]
+	if sauvegarde.is_empty() and parametres.has("taille"):
+		taille_carte = parametres["taille"]
+		graine = int(parametres.get("graine", 0))
 	if sauvegarde.is_empty() and fichier_carte != "":
 		carte = DonneesCarte.charger(fichier_carte)
 	elif sauvegarde.is_empty():
 		# Une graine au hasard si on n'en a pas choisi : randi() tire un entier au hasard.
 		var g := graine if graine != 0 else randi() % 1000000 + 1
 		var debut_generation := Time.get_ticks_msec()
-		carte = GenerateurCarte.generer(g, taille_carte.x, taille_carte.y)
+		carte = GenerateurCarte.generer(g, taille_carte.x, taille_carte.y, Regles.joueur)
 		print("Carte générée (graine %d) en %d ms" % [g, Time.get_ticks_msec() - debut_generation])
 		graine_partie = g
 	else:
@@ -227,8 +238,14 @@ func nouvelle_partie() -> void:
 	rumeurs.generer()
 	rivaux.installer()
 
-	# --- les premières unités : la caravelle, avec un soldat et un pionnier à bord
-	var caravelle := creer_unite("caravelle", carte.depart)
+	# --- la difficulté : trésor de départ, taille de l'armée du roi
+	europe.tresor = Regles.reglage("or")
+	for role in independance.armee:
+		independance.armee[role] = maxi(1, roundi(Independance.DEPART[role] * Regles.reglage("armee")))
+
+	# --- les premières unités : la caravelle (un navire marchand pour les Hollandais),
+	# avec un soldat et un pionnier à bord
+	var caravelle := creer_unite("marchand" if Regles.joueur == "hollande" else "caravelle", carte.depart)
 	# Comme dans l'original : le soldat du départ est un VÉTÉRAN (habit bleu).
 	caravelle.embarquer(creer_unite("soldat", carte.depart, "veteran"))
 	# Comme dans l'original : le pionnier du départ est un pionnier EXPERT.
@@ -236,7 +253,8 @@ func nouvelle_partie() -> void:
 	selectionner(caravelle)
 	camera.position = caravelle.position + Vector2(RenduCarte.TAILLE, RenduCarte.TAILLE) / 2.0
 	camera.limiter()
-	var texte := "%d : votre caravelle aperçoit les côtes du Nouveau Monde. Dirigez-la vers la terre pour débarquer." % annee()
+	var texte := "%d : votre %s aperçoit les côtes du Nouveau Monde. Dirigez-le vers la terre pour débarquer." \
+			% [annee(), caravelle.nom().to_lower()]
 	if graine_partie != 0:
 		# La graine permet de rejouer exactement la même carte (réglage « graine » de Jeu).
 		texte += "   (Carte n° %d)" % graine_partie
@@ -669,7 +687,7 @@ func _proposer_europe(navire: Unite) -> void:
 	var fenetre := ConfirmationDialog.new()
 	fenetre.title = "Haute mer"
 	fenetre.dialog_text = "%s a atteint la haute mer.\nFaire voile vers %s ? (traversée : %d tours)" % [
-			navire.nom(), Europe.PORT, Europe.duree_traversee()]
+			navire.nom(), Europe.port(), Europe.duree_traversee()]
 	fenetre.ok_button_text = "Cap sur l'Europe"
 	fenetre.cancel_button_text = "Rester ici"
 	fenetre.confirmed.connect(partir_vers_europe.bind(navire))
@@ -771,7 +789,7 @@ func visiter_village(u: Unite, v: Village) -> void:
 
 ## F2 : on recharge la scène ; partie_a_charger étant vide, une nouvelle carte est générée.
 func _nouvelle_partie_aleatoire() -> void:
-	get_tree().reload_current_scene()
+	get_tree().change_scene_to_file("res://scenes/titre.tscn")
 
 
 ## Une action choisie dans la fenêtre du village.
@@ -1022,7 +1040,7 @@ func ouvrir_menu_destinations() -> void:
 		menu.add_item(c.nom, destinations.size())
 		destinations.append(c.case)
 	if u.est_navire():
-		menu.add_item("Europe (%s)" % Europe.PORT, destinations.size())
+		menu.add_item("Europe (%s)" % Europe.port(), destinations.size())
 		destinations.append("europe")
 	if destinations.is_empty():
 		afficher_message("Aucune destination possible pour %s." % u.nom())
@@ -1129,7 +1147,7 @@ func partir_vers_europe(navire: Unite = null) -> void:
 	if unite_active == navire:
 		unite_active = null
 	europe.partir_pour_europe(navire)
-	afficher_message("%s fait voile vers %s (%d tours)." % [navire.nom(), Europe.PORT, Europe.duree_traversee()])
+	afficher_message("%s fait voile vers %s (%d tours)." % [navire.nom(), Europe.port(), Europe.duree_traversee()])
 	selectionner(unite_suivante())
 
 
@@ -1224,9 +1242,10 @@ func _fonder_ici(u: Unite) -> void:
 		return
 	# Nom suivant dans la liste (avec un numéro si on a fait le tour de la liste).
 	var n := colonies.size()
-	var nom: String = Colonie.NOMS[n % Colonie.NOMS.size()]
-	if n >= Colonie.NOMS.size():
-		nom += " %d" % (n / Colonie.NOMS.size() + 1)
+	var noms: Array = Regles.NOMS_COLONIES[Regles.joueur]
+	var nom: String = noms[n % noms.size()]
+	if n >= noms.size():
+		nom += " %d" % (n / noms.size() + 1)
 
 	var c := Colonie.new(nom, u.case, couleur_joueur, tour)
 	conteneur_colonies.add_child(c)
@@ -1499,7 +1518,7 @@ func ouvrir_diplomatie() -> void:
 	fenetre.title = "Rapport diplomatique"
 	fenetre.dialog_text = rivaux.rapport()
 	fenetre.ok_button_text = "Fermer"
-	for nation in Regles.NATIONS:
+	for nation in Regles.nations_rivales():
 		var e: Dictionary = rivaux.etat[nation]
 		if not e["rencontre"] or e["elimine"]:
 			continue
@@ -1677,8 +1696,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_D:
 			ouvrir_diplomatie()
 		elif event.keycode == KEY_F2:
-			_choisir("Nouvelle partie", "Abandonner cette partie et partir vers un Nouveau Monde inconnu ?\n(Pensez à sauvegarder avec F5.)",
-					[["Nouvelle partie", _nouvelle_partie_aleatoire]])
+			_choisir("Retour au titre", "Abandonner cette partie et revenir à l'écran de titre ?\n(Pensez à sauvegarder avec F5.)",
+					[["Écran de titre", _nouvelle_partie_aleatoire]])
 		elif event.keycode == KEY_I:
 			_annoncer("Affaires indiennes", amerindiens.rapport(), "Fermer")
 		elif event.keycode == KEY_H:

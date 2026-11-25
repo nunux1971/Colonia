@@ -60,6 +60,8 @@ static func vers_dictionnaire(jeu: Jeu) -> Dictionary:
 		ruines.append(case_vers(c))
 	return {
 		"version": VERSION,
+		"nation": Regles.joueur,
+		"difficulte": Regles.difficulte,
 		"tour": jeu.tour,
 		"carte": carte_vers(jeu.carte),
 		# Les octets du brouillard, encodés en « base64 » (du texte compact).

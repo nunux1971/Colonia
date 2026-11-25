@@ -28,7 +28,7 @@ var _hasard := RandomNumberGenerator.new()
 func _init(le_jeu: Jeu) -> void:
 	jeu = le_jeu
 	_hasard.randomize()
-	for nation in Regles.NATIONS:
+	for nation in Regles.nations_rivales():
 		etat[nation] = {
 			"posture": "paix",       # "paix" ou "guerre"
 			"rencontre": false,      # le joueur les a-t-il déjà croisés ?
@@ -72,7 +72,7 @@ func installer() -> void:
 			if _site_possible(Vector2i(x, y)) and _au_bord_de_l_eau(Vector2i(x, y)):
 				cotes.append(Vector2i(x, y))
 	var pris: Array[Vector2i] = [carte.depart]
-	for nation in Regles.NATIONS:
+	for nation in Regles.nations_rivales():
 		var cible: Vector2i = carte.cibles_rivaux.get(nation, Vector2i(_hasard.randi_range(0, carte.largeur - 1),
 				_hasard.randi_range(0, carte.hauteur - 1)))
 		var meilleure := Vector2i(-1, -1)
@@ -99,7 +99,7 @@ func installer() -> void:
 ## Le tour des rivaux. Renvoie les messages à afficher au joueur.
 func tour() -> Array[String]:
 	var messages: Array[String] = []
-	for nation in Regles.NATIONS:
+	for nation in Regles.nations_rivales():
 		var e: Dictionary = etat[nation]
 		if e["elimine"]:
 			continue
@@ -377,7 +377,7 @@ func _praticable(u: Unite, v: Vector2i) -> bool:
 
 func fonder(nation: String, case: Vector2i) -> Colonie:
 	var e: Dictionary = etat[nation]
-	var noms: Array = Regles.NOMS_COLONIES_RIVALES[nation]
+	var noms: Array = Regles.NOMS_COLONIES[nation]
 	var nom: String = noms[e["noms"] % noms.size()]
 	e["noms"] += 1
 	return jeu.creer_colonie_rivale(nom, case, nation)
@@ -465,7 +465,9 @@ func _diplomatie(nation: String) -> String:
 		for o in colonies_de(nation):
 			if _distance(c.case, o.case) <= 8:
 				voisines += 1
-	e["tension"] = clampf(e["tension"] + mini(voisines, 3) * 0.5 + 0.15 - 0.3, 0.0, 100.0)
+	# (La difficulté accélère ou ralentit la montée de la tension.)
+	e["tension"] = clampf(e["tension"] + (mini(voisines, 3) * 0.5 + 0.15) * Regles.reglage("tension") - 0.3,
+			0.0, 100.0)
 	if e["posture"] == "paix" and e["tension"] >= 55 and _hasard.randf() < 0.03:
 		declarer_guerre(nation)
 		guerres_a_annoncer.append(nation)
@@ -522,7 +524,7 @@ func rencontrer(nation: String) -> void:
 ## Le texte du rapport diplomatique (touche D).
 func rapport() -> String:
 	var lignes := PackedStringArray()
-	for nation in Regles.NATIONS:
+	for nation in Regles.nations_rivales():
 		var e: Dictionary = etat[nation]
 		var peuple := nom_peuple(nation)
 		if not e["rencontre"]:

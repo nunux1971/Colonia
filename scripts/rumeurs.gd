@@ -82,7 +82,7 @@ func explorer(u: Unite) -> String:
 			var recrue := Europe.recrue(jeu.europe.candidats[_hasard.randi_range(0, 2)])
 			jeu.europe.quais.append(jeu.fabriquer_unite(recrue[0], recrue[1]))
 		return "Vous découvrez la Fontaine de Jouvence ! La nouvelle se répand en Europe : " \
-				+ "quatre immigrants attendent sur les quais de %s." % Europe.PORT
+				+ "quatre immigrants attendent sur les quais de %s." % Europe.port()
 	if special < 0.08 and village != null and not de_soto:
 		jeu.amerindiens.ajouter_alarme(village, 40, 15)
 		return "Vos hommes ont profané une sépulture des %s ! Leur colère est terrible." % village.nom_tribu()

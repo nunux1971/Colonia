@@ -309,8 +309,10 @@ func tour() -> Array[String]:
 		for c in jeu.colonies:
 			if _distance(c.case, v.case) <= 3:
 				proches += 1
-		# Une mission apaise un peu plus vite.
-		ajouter_alarme(v, mini(proches, 3) * 0.6 - (1.5 if v.mission else 1.0))
+		# Une mission apaise un peu plus vite. La difficulté et l'atout de la France
+		# (coopération) changent la vitesse à laquelle monte leur colère.
+		var facteur: float = Regles.reglage("colere") * (0.5 if Regles.joueur == "france" else 1.0)
+		ajouter_alarme(v, mini(proches, 3) * 0.6 * facteur - (1.5 if v.mission else 1.0))
 		# Le trésor du village se reconstitue lentement.
 		v.tresor = mini(v.tresor_max, v.tresor + maxi(1, v.tresor_max / 60))
 		if not v.tribu in rencontrees:
@@ -461,7 +463,7 @@ func exiger_tribut(_u: Unite, v: Village) -> String:
 
 ## Attaque d'un village. Il faut plusieurs victoires (ses braves) pour le détruire.
 func attaquer(u: Unite, v: Village) -> String:
-	var a := Combat.puissance(jeu, u, true, u.case)
+	var a := Combat.puissance(jeu, u, true, u.case) * _bonus_conquete()
 	var d: float = Village.GENRES[v.genre]["defense"] * (1.25 if v.alarme >= 50 else 1.0)
 	u.mouvements_restants = 0
 	u.fortifie = false
@@ -666,7 +668,7 @@ func _tour_guerrier(b: Brave) -> String:
 ## Une de nos unités attaque un guerrier. Renvoie le récit.
 ## Défense du guerrier : 1, ×1,5 en forêt ou sur une colline, ×2 en montagne.
 func combattre_brave(u: Unite, b: Brave) -> String:
-	var a := Combat.puissance(jeu, u, true, u.case)
+	var a := Combat.puissance(jeu, u, true, u.case) * _bonus_conquete()
 	var d := 1.0
 	var carte := jeu.carte
 	if carte.relief_en(b.case.x, b.case.y) == 2:
@@ -714,6 +716,11 @@ func ecarter_brave(b: Brave) -> void:
 		retirer_brave(b)
 	else:
 		b.aller_en(ailleurs)
+
+
+## Atout de l'Espagne : +50 % d'attaque contre les Amérindiens.
+static func _bonus_conquete() -> float:
+	return 1.5 if Regles.joueur == "espagne" else 1.0
 
 
 # ================================================================== rapport

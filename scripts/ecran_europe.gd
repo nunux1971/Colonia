@@ -110,7 +110,7 @@ func recruter(i: int) -> void:
 
 func faire_partir(navire: Unite) -> void:
 	europe.partir_pour_amerique(navire)
-	_apres("%s quitte %s pour le Nouveau Monde (%d tours)." % [navire.nom(), Europe.PORT, Europe.duree_traversee()])
+	_apres("%s quitte %s pour le Nouveau Monde (%d tours)." % [navire.nom(), Europe.port(), Europe.duree_traversee()])
 
 
 # ------------------------------------------------------------------ règles de dépôt
@@ -150,7 +150,7 @@ func _depot_marche(data: Dictionary) -> void:
 func rafraichir() -> void:
 	var pile := _nouveau_contenu()
 	pile.add_child(_entete("Europe — port de %s   ·   Trésor : %d pièces d'or   ·   Impôt : %d %%"
-			% [Europe.PORT, europe.tresor, europe.impot], "Retour au Nouveau Monde (Échap)"))
+			% [Europe.port(), europe.tresor, europe.impot], "Retour au Nouveau Monde (Échap)"))
 
 	var milieu := HBoxContainer.new()
 	milieu.add_theme_constant_override("separation", 16)
