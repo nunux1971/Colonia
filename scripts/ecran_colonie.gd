@@ -243,16 +243,32 @@ func rafraichir() -> void:
 		pile.add_child(_label("Les Fils de la Liberté travaillent avec ardeur : +%d par travailleur." % colonie.bonus_liberte(),
 				13, DORE))
 
+	# La disposition, comme dans l'original :
+	#   ┌ terres ───┐ ┌ bâtiments (5 colonnes) ─────────────────┐
+	#   │           │ │                                          │
+	#   ├ chantier ─┤ ├ aux portes ───────┐ ┌ navires ───────────┤
+	#   └───────────┘ └───────────────────┘ └────────────────────┘
+	#   ┌ entrepôt ──────────────────────────────────────────────┐
 	var milieu := HBoxContainer.new()
-	milieu.add_theme_constant_override("separation", 12)
-	milieu.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	milieu.add_theme_constant_override("separation", 10)
 	pile.add_child(milieu)
 	milieu.add_child(_colonne_gauche(r))
 	var droite := VBoxContainer.new()
-	droite.add_theme_constant_override("separation", 12)
+	droite.add_theme_constant_override("separation", 10)
 	droite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	droite.add_child(_batiments(r))
-	droite.add_child(_port())
+	# Les portes et le port côte à côte : chacun prend la moitié de la largeur
+	# (SIZE_EXPAND_FILL sur les deux : l'HBox partage l'espace restant à parts égales).
+	var bas := HBoxContainer.new()
+	bas.add_theme_constant_override("separation", 10)
+	bas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var portes := _portes()
+	portes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bas.add_child(portes)
+	var port := _port()
+	port.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bas.add_child(port)
+	droite.add_child(bas)
 	milieu.add_child(droite)
 
 	pile.add_child(_entrepot(r))
@@ -276,8 +292,9 @@ func _colonne_gauche(r: Dictionary) -> Control:
 		for dx in [-1, 0, 1]:
 			grille.add_child(_case(Vector2i(dx, dy), r))
 
-	colonne.add_child(_chantier(r))
-	colonne.add_child(_portes())
+	var chantier := _chantier(r)
+	chantier.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	colonne.add_child(chantier)
 	return colonne
 
 
@@ -425,7 +442,9 @@ func _portes() -> Control:
 	pile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	portes.add_child(pile)
 	pile.add_child(_label("Aux portes de la colonie", 16))
-	var rangee := HBoxContainer.new()
+	# HFlowContainer : comme une HBox, mais qui passe à la ligne quand la place manque
+	# (comme les mots d'un paragraphe). Une foule aux portes n'élargit donc pas l'écran.
+	var rangee := HFlowContainer.new()
 	rangee.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rangee.custom_minimum_size = Vector2(0, TAILLE_JETON)
 	for u in _unites_dehors.call():
@@ -451,7 +470,7 @@ func _portes() -> Control:
 func _batiments(r: Dictionary) -> Control:
 	var pile := _panneau("Bâtiments", null)
 	var grille := GridContainer.new()
-	grille.columns = 3
+	grille.columns = 5
 	grille.add_theme_constant_override("h_separation", 10)
 	grille.add_theme_constant_override("v_separation", 10)
 	pile.add_child(grille)
@@ -464,24 +483,19 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 	var b: Dictionary = Regles.BATIMENTS[cle]
 	var zone := _zone_panneau(PARCHEMIN_FONCE, _accepte_colon, deposer_dans_batiment.bind(cle))
 	zone.custom_minimum_size = Vector2(3 * TAILLE_JETON + 30, 0)
+	# Les 5 colonnes se partagent la largeur de l'écran.
+	zone.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var pile := VBoxContainer.new()
 	pile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zone.add_child(pile)
 
-	var titre := HBoxContainer.new()
-	titre.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	titre.add_child(_label(colonie.nom_batiment(cle), 15))
-	if b["entree"] != "":
-		titre.add_child(_label("  ", 12))
-		titre.add_child(_icone(b["entree"], 16))
-		titre.add_child(_label("→", 14))
-	if b["sortie"] != "":
-		titre.add_child(_icone(b["sortie"], 16))
-	pile.add_child(titre)
+	# Le titre seul sur sa ligne (les noms longs comme « Comptoir de fourrures » tiennent
+	# ainsi dans une colonne étroite) ; ce que fait le bâtiment est montré plus bas.
+	pile.add_child(_label(colonie.nom_batiment(cle), 15))
 
 	if not colonie.batiment_disponible(cle):
 		zone.modulate = Color(1, 1, 1, 0.5)
-		pile.add_child(_label("À construire : %s" % colonie.construction_requise(cle), 12))
+		pile.add_child(_texte("À construire : %s" % colonie.construction_requise(cle), 12, 3 * TAILLE_JETON))
 		return zone
 
 	# Les places : un jeton par travailleur, un emplacement vide sinon.
@@ -504,19 +518,31 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 				"École : métiers simples. Collège : artisans, éclaireur, pionnier, vétéran.\n" +
 				"Université : tous les savoirs, y compris homme d'État et prédicateur.") % Regles.DUREE_ENSEIGNEMENT
 		for maitre in occupants:
-			pile.add_child(_label("%s : %d / %d tours" % [maitre.nom(), maitre.enseignement, Regles.DUREE_ENSEIGNEMENT], 12))
+			pile.add_child(_texte("%s : %d / %d tours" % [maitre.nom(), maitre.enseignement, Regles.DUREE_ENSEIGNEMENT],
+					12, 3 * TAILLE_JETON))
 		if occupants.is_empty():
 			pile.add_child(_label("Aucun maître.", 12))
 		return zone
 
 	var reel: int = r["batiments"][cle][0]
 	var possible: int = r["batiments"][cle][1]
-	var texte := "%d %s par tour" % [reel, String(b["sortie"]).to_lower()]
-	var couleur := ENCRE
+	# La production en une ligne compacte : [entrée] → [sortie] 6   (ou 4/6 en rouge quand
+	# la matière première manque) ; le détail est dans l'infobulle.
+	var ligne := HBoxContainer.new()
+	ligne.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if b["entree"] != "":
+		ligne.add_child(_icone(b["entree"], 18))
+		ligne.add_child(_label("→", 14))
+	if b["sortie"] != "":
+		ligne.add_child(_icone(b["sortie"], 18))
+	var detail := "%d %s par tour" % [reel, String(b["sortie"]).to_lower()]
 	if reel < possible:
-		texte += "  (manque de %s)" % String(b["entree"]).to_lower()
-		couleur = ROUGE
-	pile.add_child(_label(texte, 12, couleur))
+		ligne.add_child(_label(" %d/%d" % [reel, possible], 13, ROUGE))
+		detail += " sur %d possibles : il manque du %s." % [possible, String(b["entree"]).to_lower()]
+	else:
+		ligne.add_child(_label(" %d" % reel, 13))
+	pile.add_child(ligne)
+	zone.tooltip_text = "%s\nGlissez un colon ici pour qu'il y travaille." % detail
 	return zone
 
 
@@ -527,10 +553,12 @@ func _port() -> Control:
 	var pile := _panneau("Navires et chariots", null)
 	var navires: Array = _navires_au_port.call()
 	if navires.is_empty():
-		pile.add_child(_label("Aucun navire ni chariot ici. Amenez-en un sur la case de la colonie pour charger des marchandises.", 12))
+		pile.add_child(_texte("Aucun navire ni chariot ici. Amenez-en un sur la case de la colonie pour charger des marchandises.",
+				12, 3 * TAILLE_JETON))
 		return pile.get_parent()
-	var rangee := HBoxContainer.new()
-	rangee.add_theme_constant_override("separation", 10)
+	var rangee := HFlowContainer.new()
+	rangee.add_theme_constant_override("h_separation", 10)
+	rangee.add_theme_constant_override("v_separation", 10)
 	pile.add_child(rangee)
 	for navire in navires:
 		rangee.add_child(_carte_navire(navire))
