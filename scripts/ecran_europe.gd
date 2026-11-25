@@ -15,11 +15,15 @@ var europe: Europe
 ## Fonction fournie par le jeu pour fabriquer une unité (il connaît la couleur de la nation) :
 ## fabrique.call(type, specialite) → Unite.
 var _fabrique: Callable
+## Fonction fournie par le jeu : en cas de refus de l'impôt, une colonie jette sa
+## marchandise à la mer. fete.call(bien) → nom de la colonie ("" s'il n'y en a pas).
+var _fete: Callable
 
 
-func ouvrir(europe_: Europe, fabrique: Callable) -> void:
+func ouvrir(europe_: Europe, fabrique: Callable, fete: Callable) -> void:
 	europe = europe_
 	_fabrique = fabrique
+	_fete = fete
 	_texte_message = "Glissez une cale vers le marché pour vendre, une marchandise du marché vers un navire pour acheter."
 	visible = true
 	rafraichir()
@@ -28,7 +32,54 @@ func ouvrir(europe_: Europe, fabrique: Callable) -> void:
 # ================================================================== actions du joueur
 
 func vendre(navire: Unite, i: int) -> void:
+	Sons.jouer("or")
 	_apres(europe.vendre(navire, i))
+	if not europe.hausse_proposee.is_empty():
+		_demander_hausse()
+
+
+## Le roi exige une hausse d'impôt. Accepter, ou refuser comme à Boston en 1773 : les colons
+## jettent la marchandise à la mer, et elle est boycottée en Europe.
+func _demander_hausse() -> void:
+	var h := europe.hausse_proposee
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = "Le roi lève l'impôt"
+	fenetre.dialog_text = ("Pour financer ses guerres, le roi veut porter l'impôt de %d %% à %d %%.\n\n" +
+			"Si vous refusez, les colons jetteront leur %s à la mer en signe de protestation,\n" +
+			"et le %s sera boycotté en Europe tant que vous n'aurez pas payé les arriérés.\n" +
+			"(La colonie gagne en esprit de liberté.)") % [europe.impot, h["nouveau"],
+			String(h["bien"]).to_lower(), String(h["bien"]).to_lower()]
+	fenetre.ok_button_text = "Accepter"
+	fenetre.cancel_button_text = "Refuser !"
+	fenetre.confirmed.connect(_accepter_hausse.bind(fenetre))
+	fenetre.canceled.connect(_refuser_hausse.bind(fenetre))
+	add_child(fenetre)
+	fenetre.popup_centered()
+
+
+func _accepter_hausse(fenetre: ConfirmationDialog) -> void:
+	fenetre.queue_free()
+	var avant := europe.impot
+	europe.impot = europe.hausse_proposee["nouveau"]
+	europe.hausse_proposee = {}
+	_apres("L'impôt passe de %d %% à %d %%." % [avant, europe.impot])
+
+
+func _refuser_hausse(fenetre: ConfirmationDialog) -> void:
+	fenetre.queue_free()
+	var bien: String = europe.hausse_proposee["bien"]
+	europe.hausse_proposee = {}
+	europe.boycotts.append(bien)
+	Sons.jouer("tambour")
+	var colonie: String = _fete.call(bien)
+	var texte := "Refus de l'impôt ! Le %s est boycotté en Europe." % bien.to_lower()
+	if colonie != "":
+		texte += " À %s, les colons jettent leur %s à la mer !" % [colonie, bien.to_lower()]
+	_apres(texte)
+
+
+func lever_boycott(bien: String) -> void:
+	_apres(europe.lever_boycott(bien))
 
 
 func acheter(navire: Unite, bien: String) -> void:
@@ -255,6 +306,7 @@ func _description_achat(type: String) -> String:
 
 
 func _acheter(type: String) -> void:
+	Sons.jouer("marteau" if type == "artillerie" else "port")
 	_apres(europe.acheter_unite(type, _fabrique))
 
 
@@ -293,8 +345,21 @@ func _marche() -> Control:
 	ligne.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pile.add_child(ligne)
 	for bien in Regles.MARCHANDISES:
+		if bien in europe.boycotts:
+			# Boycotté : on ne peut pas le faire glisser (données vides), et c'est écrit en rouge.
+			ligne.add_child(_glissable(bien, "boycott", {}, "%s est boycotté." % bien, ROUGE))
+			continue
 		ligne.add_child(_glissable(bien, "%d / %d" % [europe.prix_vente(bien), europe.prix_achat(bien)],
 				{"achat": bien},
 				"%s : vente %d, achat %d. Glissez vers un navire pour acheter 100." % [bien,
 				europe.prix_vente(bien), europe.prix_achat(bien)]))
+	# Un bouton par boycott, pour payer les arriérés.
+	if not europe.boycotts.is_empty():
+		var boutons := HBoxContainer.new()
+		for bien in europe.boycotts:
+			var b := Button.new()
+			b.text = "Lever le boycott de %s (%d or)" % [bien.to_lower(), europe.prix_levee_boycott(bien)]
+			b.pressed.connect(lever_boycott.bind(bien))
+			boutons.add_child(b)
+		pile.add_child(boutons)
 	return zone

@@ -38,6 +38,7 @@ G : aller à (aussi : glisser l'unité active avec la souris)
 V : vers l'Europe   ·   E : écran de l'Europe
 D : diplomatie   ·   I : affaires indiennes   ·   K : Congrès
 F2 : nouvelle partie   ·   F5 / F9 : sauver / charger
+M : musique oui / non   ·   N : bruitages oui / non
 Clic : choisir une unité, ouvrir une colonie
 Molette : zoom   ·   Clic droit maintenu : faire glisser la carte
 Mini-carte : cliquer pour s'y rendre"""
@@ -88,6 +89,8 @@ var independance: Independance
 var congres: Congres
 ## Les ruines à explorer (rumeurs de trésors).
 var rumeurs: Rumeurs
+## Les bruitages et la musique.
+var sons: Sons
 var ecran_colonie: EcranColonie
 var ecran_europe: EcranEurope
 ## L'Europe : trésor, marché, quais, navires en mer (voir europe.gd).
@@ -137,6 +140,10 @@ func _ready() -> void:
 	camera.taille_carte = Vector2(image_carte.get_size())
 	camera.marge_droite = PanneauLateral.LARGEUR
 
+	# --- le son (avant l'interface : chaque bouton créé ensuite aura son « clic »)
+	sons = Sons.new()
+	add_child(sons)
+
 	# --- l'interface : le thème (police pixel, bois, parchemin) vaut pour tout le jeu
 	ThemeJeu.appliquer()
 	_construire_interface()
@@ -174,6 +181,12 @@ func _ready() -> void:
 	# La mini-carte a besoin de tout : carte dessinée, brouillard, villages, colonies.
 	panneau.preparer(self)
 	mettre_a_jour_infos()
+	_musique_du_moment()
+
+
+## La musique qui convient : la marche pendant la guerre d'indépendance, le thème sinon.
+func _musique_du_moment() -> void:
+	sons.jouer_musique("guerre" if independance.en_guerre() else "carte")
 
 
 ## Le panneau latéral et la bande des messages (en bas, à gauche du panneau).
@@ -422,10 +435,27 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 		elif manuel:
 			visiter_village(u, village)
 		return false
-	# Un brave se promène sur la case : il s'écarte pour laisser passer nos hommes.
+	# Un brave sur la case : en paix, il s'écarte pour laisser passer nos hommes ;
+	# sur le sentier de la guerre, on l'attaque (si l'unité le peut).
 	var brave := amerindiens.brave_en(cible)
 	if brave and not u.est_navire():
-		amerindiens.ecarter_brave(brave)
+		if not brave.hostile:
+			amerindiens.ecarter_brave(brave)
+		elif not manuel:
+			return false
+		elif Combat.puissance(self, u, true, u.case) <= 0.0:
+			afficher_message("Un guerrier %s barre la route : il faut un soldat pour l'attaquer." % brave.village.nom_tribu())
+			return false
+		else:
+			Sons.jouer("mousquets")
+			var recit := amerindiens.combattre_brave(u, brave)
+			afficher_message(recit)
+			_annoncer("Combat", recit, "Bien")
+			actualiser_visibilite()
+			if unite_active == u and (u.mouvements_restants <= 0 or not u in unites):
+				selectionner(unite_suivante())
+			mettre_a_jour_infos()
+			return true
 	# Une colonie ou une unité d'une nation rivale : on l'ATTAQUE (si on le peut).
 	var camp = Combat.camp_sur(self, cible)
 	if camp != null and camp != "":
@@ -483,6 +513,8 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 	var nouvelle_terre := _terre_inconnue_autour(cible, u.portee_vue())
 	u.deplacer_vers(cible, cout_deplacement(u, u.case, cible))
 	brouillard.reveler(cible, u.portee_vue())
+	if manuel:
+		Sons.jouer("vague" if u.est_navire() else "pas", -4.0)
 	if not u.est_navire():
 		amerindiens.verifier_contact(cible)
 		_fouiller(u)
@@ -511,10 +543,12 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 func attaquer(u: Unite, cible: Vector2i) -> void:
 	var proie := unite_rivale_en(cible)
 	if u.est_navire() and proie != null and proie.est_navire():
+		Sons.jouer("canon")
 		var texte := Combat.combat_naval(self, u, proie)
 		afficher_message(texte)
 		_annoncer("Combat naval", texte, "Bien")
 	else:
+		Sons.jouer("canon" if u.type == "artillerie" else "mousquets")
 		afficher_message(Combat.combattre(self, u, cible))
 	actualiser_visibilite()
 	if unite_active == u and (u.mouvements_restants <= 0 or not u in unites):
@@ -795,6 +829,7 @@ func _action_commerce(quoi: String, navire: Unite, v: Village, i: int) -> void:
 	match quoi:
 		"vendre":
 			texte = amerindiens.vendre(navire, v, i)
+			Sons.jouer("or")
 		"acheter":
 			texte = amerindiens.acheter(navire, v)
 		"offrir":
@@ -1020,7 +1055,22 @@ func ouvrir_europe() -> void:
 	if independance.etat != "":
 		afficher_message("Depuis la déclaration d'indépendance, les ports d'Europe nous sont fermés.")
 		return
-	ecran_europe.ouvrir(europe, fabriquer_unite)
+	ecran_europe.ouvrir(europe, fabriquer_unite, _jeter_a_la_mer)
+
+
+## Refus de l'impôt : la colonie qui a le plus de cette marchandise la jette à la mer.
+## Les esprits s'échauffent : la colonie gagne des cloches (soutien à l'indépendance).
+## Renvoie le nom de la colonie ("" si aucune n'en a).
+func _jeter_a_la_mer(bien: String) -> String:
+	var choix: Colonie = null
+	for c in colonies:
+		if choix == null or c.entrepot[bien] > choix.entrepot[bien]:
+			choix = c
+	if choix == null:
+		return ""
+	choix.entrepot[bien] = 0
+	choix.cloches += choix.population() * Colonie.CLOCHES_PAR_COLON / 4
+	return choix.nom
 
 
 ## Crée une unité HORS de la carte (recrue en Europe) : elle n'entre pas dans la scène.
@@ -1169,6 +1219,7 @@ func _fonder_ici(u: Unite) -> void:
 	brouillard.reveler(c.case, 2)
 
 	afficher_message("Fondation de %s en %d !" % [nom, annee()])
+	Sons.jouer("cloche")
 	_annoncer("Fondation de %s" % nom,
 			"Les colons dressent une palissade et bâtissent leurs premières maisons.\n%s est née !\n\nCliquez sur la colonie pour la gérer." % nom)
 	mettre_a_jour_infos()
@@ -1300,12 +1351,16 @@ func annee() -> int:
 
 
 func fin_du_tour() -> void:
+	Sons.jouer("tour", -3.0)
 	# Les colonies produisent, grandissent, construisent…
 	var nouvelles := PackedStringArray()
 	var croix_du_tour := 0
 	var cloches_du_tour := 0
 	for c in colonies:
 		var bilan := c.tour(carte)
+		for texte in bilan["evenements"]:
+			if "a terminé" in texte or "a fabriqué" in texte:
+				Sons.jouer("marteau")
 		for texte in bilan["evenements"]:
 			nouvelles.append(texte)
 		for i in bilan["naissances"]:
@@ -1361,9 +1416,11 @@ func fin_du_tour() -> void:
 	annoncer_diplomatie()
 	# Les raids méritent une fenêtre : on pourrait ne pas voir la ligne de message.
 	if not amerindiens.alertes.is_empty():
+		Sons.jouer("tambour")
 		_annoncer("Raid !", "\n\n".join(amerindiens.alertes), "Aux armes !")
 		amerindiens.alertes.clear()
 	if not alertes_guerre.is_empty():
+		Sons.jouer("tambour")
 		_annoncer("Guerre d'indépendance", "\n\n".join(alertes_guerre), "Aux armes !")
 	_verifier_fin_de_guerre()
 	if arrivee_congres != "":
@@ -1373,11 +1430,14 @@ func fin_du_tour() -> void:
 		ouvrir_congres()
 	# Un navire vient d'arriver à La Rochelle : on ouvre directement l'écran du port.
 	if arrivee_en_europe:
+		Sons.jouer("port")
 		ouvrir_europe()
 
 
 ## Fenêtre de première rencontre avec une nation rivale.
 func annoncer_rencontres() -> void:
+	if not rivaux.rencontres_a_annoncer.is_empty() or not amerindiens.contacts_a_annoncer.is_empty():
+		Sons.jouer("tambour", -4.0)
 	while not rivaux.rencontres_a_annoncer.is_empty():
 		var nation: String = rivaux.rencontres_a_annoncer.pop_front()
 		var noms := PackedStringArray()
@@ -1456,6 +1516,7 @@ func _sur_action_diplomatie(action: StringName, fenetre: AcceptDialog) -> void:
 func _fouiller(u: Unite) -> void:
 	var recit := rumeurs.explorer(u)
 	if recit != "":
+		Sons.jouer("or" if "or !" in recit else "decouverte")
 		afficher_message(recit)
 		_annoncer("Rumeurs de trésors", recit, "Bien")
 		mettre_a_jour_infos()
@@ -1498,6 +1559,8 @@ func _proposer_independance() -> void:
 
 func _proclamer_independance() -> void:
 	var texte := independance.declarer()
+	Sons.jouer("fanfare")
+	_musique_du_moment()
 	if ecran_europe.visible:
 		ecran_europe.fermer()
 	_annoncer("Déclaration d'indépendance", texte, "Aux armes !")
@@ -1515,6 +1578,8 @@ func _verifier_fin_de_guerre() -> void:
 		return
 	if independance.etat == "gagnee":
 		_fin_annoncee = true
+		Sons.jouer("fanfare")
+		_musique_du_moment()
 		var habitants := 0
 		for c in colonies:
 			habitants += c.population()
@@ -1524,6 +1589,7 @@ func _verifier_fin_de_guerre() -> void:
 				"Vous pouvez continuer à jouer.") % [annee(), colonies.size(), habitants, europe.tresor], "Victoire !")
 	elif independance.etat == "perdue":
 		_fin_annoncee = true
+		Sons.jouer("defaite")
 		_annoncer("La révolution est écrasée",
 				"Les troupes royales ont repris toutes vos colonies.\nLes chefs de la rébellion sont jugés pour trahison.\n" +
 				"Le rêve d'indépendance s'éteint… pour cette fois.\n\nF2 : nouvelle partie.", "Hélas")
@@ -1591,6 +1657,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			afficher_aide()
 		elif event.keycode == KEY_K:
 			ouvrir_congres()
+		elif event.keycode == KEY_M:
+			afficher_message("Musique : %s." % ("oui" if sons.basculer_musique() else "non"))
+		elif event.keycode == KEY_N:
+			afficher_message("Bruitages : %s." % ("oui" if sons.basculer_bruitages() else "non"))
 		elif event.keycode == KEY_F5:
 			afficher_message(Sauvegarde.enregistrer(self))
 		elif event.keycode == KEY_F9:

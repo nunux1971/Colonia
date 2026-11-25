@@ -150,6 +150,7 @@ static func europe_vers(e: Europe) -> Dictionary:
 		"tresor": e.tresor, "impot": e.impot, "marche": e.marche, "recrues": e.recrues,
 		"candidats": e.candidats, "quais": quais, "navires_au_port": au_port, "voyages": voyages,
 		"croix": e.croix, "immigres_croix": e.immigres_croix, "achats_artillerie": e.achats_artillerie,
+		"boycotts": e.boycotts,
 	}
 
 
@@ -168,7 +169,7 @@ static func amerindiens_vers(a: Amerindiens) -> Dictionary:
 	# Un brave est rattaché à son village par le NUMÉRO du village dans la liste.
 	var braves := []
 	for b in a.braves:
-		braves.append({"case": case_vers(b.case), "village": a.villages.find(b.village)})
+		braves.append({"case": case_vers(b.case), "village": a.villages.find(b.village), "hostile": b.hostile})
 	return {"villages": villages, "rencontrees": a.rencontrees, "braves": braves}
 
 
@@ -266,6 +267,8 @@ static func europe_depuis(d: Dictionary, e: Europe, jeu: Jeu) -> void:
 	e.croix = int(d.get("croix", 0))
 	e.immigres_croix = int(d.get("immigres_croix", 0))
 	e.achats_artillerie = int(d.get("achats_artillerie", 0))
+	for bien in d.get("boycotts", []):
+		e.boycotts.append(bien)
 	for bien in d["marche"]:
 		var m: Dictionary = d["marche"][bien]
 		e.marche[bien] = {"vente": int(m["vente"]), "ecart": int(m["ecart"]),
@@ -322,7 +325,9 @@ static func amerindiens_depuis(d: Dictionary, a: Amerindiens) -> void:
 	for bd in d.get("braves", []):
 		var i := int(bd["village"])
 		if i >= 0 and i < a.villages.size():
-			a.ajouter_brave(Brave.new(a.villages[i], case_depuis(bd["case"])))
+			var b := Brave.new(a.villages[i], case_depuis(bd["case"]))
+			b.hostile = bd.get("hostile", false)
+			a.ajouter_brave(b)
 
 
 ## Remet l'état des rivaux (les nombres redeviennent des entiers ou des décimaux).

@@ -56,6 +56,12 @@ var croix := 0
 var immigres_croix := 0
 ## Canons déjà achetés : chacun rend le suivant plus cher (+100).
 var achats_artillerie := 0
+## L'IMPÔT DU ROI. Après une grosse vente, le roi exige parfois une hausse : elle attend ici
+## la réponse du joueur ({ "nouveau": taux, "bien": marchandise vendue }), vide sinon.
+var hausse_proposee := {}
+## Les marchandises BOYCOTTÉES (après un refus) : impossible de les vendre ou de les
+## acheter en Europe, jusqu'à ce qu'on paie les arriérés.
+var boycotts: Array[String] = []
 ## Les trois candidats proposés au recrutement (spécialités).
 var candidats: Array[String] = []
 var recrues := 0                    # nombre de recrutements : le prix augmente
@@ -105,6 +111,8 @@ func _mouvement_marche(bien: String, quantite: int) -> String:
 ## Vend la cale n° « i » d'un navire. Renvoie un message.
 func vendre(navire: Unite, i: int) -> String:
 	var cale: Dictionary = navire.marchandises[i]
+	if cale["bien"] in boycotts:
+		return "%s est boycotté : les marchands de %s refusent d'en acheter." % [cale["bien"], PORT]
 	navire.marchandises.remove_at(i)
 	var bien: String = cale["bien"]
 	var n: int = cale["quantite"]
@@ -115,17 +123,18 @@ func vendre(navire: Unite, i: int) -> String:
 	if impot > 0:
 		message += " (impôt %d %%)" % impot
 	message += ". " + _mouvement_marche(bien, n)
-	# Après une grosse vente, le roi a parfois besoin d'argent…
+	# Après une grosse vente, le roi a parfois besoin d'argent… (l'écran demandera au
+	# joueur s'il accepte : voir EcranEurope._demander_hausse).
 	if brut >= 300 and impot < 70 and _hasard.randf() < 0.08:
-		var avant := impot
-		impot = mini(70, impot + _hasard.randi_range(2, 5))
-		message += " Le roi porte l'impôt de %d %% à %d %% !" % [avant, impot]
+		hausse_proposee = {"nouveau": mini(70, impot + _hasard.randi_range(2, 5)), "bien": bien}
 	navire.queue_redraw()
 	return message
 
 
 ## Achète une cale (100) d'un bien pour un navire au port. Renvoie un message.
 func acheter(navire: Unite, bien: String) -> String:
+	if bien in boycotts:
+		return "%s est boycotté : impossible d'en acheter." % bien
 	var prix := prix_achat(bien)
 	var place := navire.place_pour(bien)
 	var n := mini(CALE, mini(place, tresor / prix))
@@ -136,6 +145,20 @@ func acheter(navire: Unite, bien: String) -> String:
 	navire.charger(bien, n)
 	tresor -= n * prix
 	return "Achat de %d %s pour %d pièces d'or. %s" % [n, bien.to_lower(), n * prix, _mouvement_marche(bien, -n)]
+
+
+## Ce qu'il faut payer au roi pour lever le boycott d'une marchandise (les arriérés).
+func prix_levee_boycott(bien: String) -> int:
+	return maxi(300, prix_achat(bien) * CALE)
+
+
+func lever_boycott(bien: String) -> String:
+	var prix := prix_levee_boycott(bien)
+	if tresor < prix:
+		return "Il faut %d pièces d'or pour payer les arriérés." % prix
+	tresor -= prix
+	boycotts.erase(bien)
+	return "Arriérés payés (%d pièces d'or) : le commerce de %s reprend." % [prix, bien.to_lower()]
 
 
 # ------------------------------------------------------------------ quais et recrutement

@@ -323,11 +323,19 @@ func tour() -> Array[String]:
 				var n := _hasard.randi_range(2, 6) * 10
 				amie.entrepot[bien] += n
 				nouvelles.append("Les %s offrent %d %s à %s en signe d'amitié." % [v.nom_tribu(), n, bien.to_lower(), amie.nom])
-		# Hostiles : un raid sur la colonie la plus proche.
-		elif v.alarme >= 75 and _hasard.randf() < 0.08:
-			var cible := _colonie_la_plus_proche(v.case, 8)
-			if cible:
-				var texte := _raid(v, cible)
+		# Hostiles : des guerriers partent sur le sentier de la guerre vers nos colonies.
+		elif v.alarme >= 75 and _hasard.randf() < 0.1 and _colonie_la_plus_proche(v.case, 8) != null:
+			var guerriers := 0
+			for i in _hasard.randi_range(1, 2 if v.genre == "camp" else 3):
+				var depart := _case_libre_autour(v.case, v)
+				if depart == Vector2i(-1, -1):
+					break
+				var b := Brave.new(v, depart)
+				b.hostile = true
+				ajouter_brave(b)
+				guerriers += 1
+			if guerriers > 0:
+				var texte := "Des guerriers %s prennent le sentier de la guerre !" % v.nom_tribu()
 				nouvelles.append(texte)
 				alertes.append(texte)
 		# Une mission convertit parfois un habitant, qui rejoint une de nos colonies.
@@ -352,15 +360,32 @@ func _colonie_la_plus_proche(case: Vector2i, distance_max: int) -> Colonie:
 
 
 ## Des guerriers attaquent une colonie. Les soldats et la palissade aident à les repousser.
-func _raid(v: Village, c: Colonie) -> String:
-	var soldats := 0
+## Un guerrier attaque une colonie. Le meilleur défenseur se présente (sinon les colons,
+## comme contre les Européens) ; le guerrier a une force de 1, ×1,5 en attaque.
+## Renvoie le récit. S'il perd, le guerrier est tué.
+func _assaut(b: Brave, c: Colonie) -> String:
+	var v := b.village
+	var defenseur: Unite = null
+	var d := 1.0 * (2.0 if "palissade" in c.construits else 1.0)
 	for u in jeu.unites_en(c.case):
-		if u.est_militaire():
-			soldats += 1
-	var chance := minf(0.9, 0.25 + 0.25 * soldats + (0.25 if "palissade" in c.construits else 0.0))
-	if _hasard.randf() < chance:
-		ajouter_alarme(v, -10)
-		return "Des guerriers %s attaquent %s, mais sont repoussés !" % [v.nom_tribu(), c.nom]
+		var p := Combat.puissance(jeu, u, false, c.case)
+		if u.est_militaire() and p > d:
+			defenseur = u
+			d = p
+	var a := 1.5
+	var debut := "Des guerriers %s (%.1f) attaquent %s (%.1f) : " % [v.nom_tribu(), a, c.nom, d]
+	if _hasard.randf() >= a / (a + d):
+		retirer_brave(b)
+		ajouter_alarme(v, -5)
+		return debut + "ils sont repoussés !"
+	if defenseur != null:
+		# Le défenseur est vaincu (il recule d'un cran) ; la colonie est pillée quand même.
+		return debut + Combat.vaincu(jeu, defenseur) + " " + _raid(v, c)
+	return debut + _raid(v, c)
+
+
+## Ce que les guerriers font d'une colonie où ils ont percé : pillage, incendie, victime.
+func _raid(v: Village, c: Colonie) -> String:
 	# Le raid réussit : leur colère retombe un peu (ils se sont vengés)…
 	ajouter_alarme(v, -20)
 	var r := _hasard.randf()
@@ -584,6 +609,17 @@ func _tour_des_braves() -> Array[String]:
 		if depart != Vector2i(-1, -1):
 			ajouter_brave(Brave.new(v, depart))
 	for b in braves.duplicate():
+		if not b in braves:
+			continue
+		# La tribu s'est calmée : le guerrier redevient un simple promeneur.
+		if b.hostile and b.village.alarme < 50:
+			b.hostile = false
+		if b.hostile:
+			var recit := _tour_guerrier(b)
+			if recit != "":
+				nouvelles.append(recit)
+				alertes.append(recit)
+			continue
 		var suivante := _case_libre_autour(b.case, b.village)
 		if suivante != Vector2i(-1, -1):
 			b.aller_en(suivante)
@@ -597,6 +633,55 @@ func _tour_des_braves() -> Array[String]:
 		if _hasard.randf() < 0.05:
 			retirer_brave(b)
 	return nouvelles
+
+
+## Un guerrier marche (2 cases par tour) vers notre colonie la plus proche, et l'attaque
+## dès qu'il est à côté. Après l'attaque, il rentre au village (il disparaît).
+func _tour_guerrier(b: Brave) -> String:
+	var cible := _colonie_la_plus_proche(b.case, 12)
+	if cible == null:
+		retirer_brave(b)
+		return ""
+	for pas in 2:
+		if _distance(b.case, cible.case) <= 1:
+			break
+		var meilleure := Vector2i(-1, -1)
+		var meilleure_distance := _distance(b.case, cible.case)
+		for d in Colonie.VOISINES:
+			var w: Vector2i = b.case + d
+			if _case_libre_pour_brave(w) and _distance(w, cible.case) < meilleure_distance:
+				meilleure = w
+				meilleure_distance = _distance(w, cible.case)
+		if meilleure == Vector2i(-1, -1):
+			break
+		b.aller_en(meilleure)
+	if _distance(b.case, cible.case) > 1:
+		return ""
+	var recit := _assaut(b, cible)
+	if b in braves:
+		retirer_brave(b)          # le raid fait, il rentre chez lui
+	return recit
+
+
+## Une de nos unités attaque un guerrier. Renvoie le récit.
+## Défense du guerrier : 1, ×1,5 en forêt ou sur une colline, ×2 en montagne.
+func combattre_brave(u: Unite, b: Brave) -> String:
+	var a := Combat.puissance(jeu, u, true, u.case)
+	var d := 1.0
+	var carte := jeu.carte
+	if carte.relief_en(b.case.x, b.case.y) == 2:
+		d *= 2.0
+	elif carte.relief_en(b.case.x, b.case.y) == 1 or carte.foret_en(b.case.x, b.case.y):
+		d *= 1.5
+	u.mouvements_restants = 0
+	u.fortifie = false
+	u.queue_redraw()
+	var debut := "%s (%.1f) attaque un guerrier %s (%.1f) : " % [u.nom(), a, b.village.nom_tribu(), d]
+	if _hasard.randf() >= a / (a + d):
+		return debut + "défaite ! " + Combat.vaincu(jeu, u)
+	retirer_brave(b)
+	ajouter_alarme(b.village, 5, 2)
+	return debut + "victoire ! Le guerrier est tué."
 
 
 ## Une case voisine de « case » où un brave peut aller (terre ferme, libre, à 5 cases
