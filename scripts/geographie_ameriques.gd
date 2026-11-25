@@ -95,6 +95,19 @@ const MERS := {
 	],
 }
 
+## Les GRANDS LACS : de l'eau au milieu des terres (peints après le reste : ils ne sont
+## pas reliés à l'océan). Supérieur, Michigan, Huron, Érié, Ontario.
+const LACS := {
+	"superieur": [Vector2(-92.1, 46.7), Vector2(-89.5, 48.0), Vector2(-86.5, 48.8), Vector2(-84.8, 47.5),
+		Vector2(-84.6, 46.5), Vector2(-87.5, 46.5), Vector2(-90.5, 46.6)],
+	"michigan": [Vector2(-87.9, 41.7), Vector2(-87.5, 44.5), Vector2(-87.0, 45.8), Vector2(-85.0, 46.0),
+		Vector2(-85.5, 44.5), Vector2(-86.3, 42.2)],
+	"huron": [Vector2(-84.5, 45.9), Vector2(-81.5, 46.2), Vector2(-80.0, 45.0), Vector2(-81.7, 43.3),
+		Vector2(-82.5, 43.0), Vector2(-83.5, 44.0), Vector2(-84.0, 45.5)],
+	"erie": [Vector2(-83.4, 41.7), Vector2(-81.0, 42.6), Vector2(-79.0, 42.9), Vector2(-78.9, 42.5), Vector2(-81.5, 41.5)],
+	"ontario": [Vector2(-79.8, 43.3), Vector2(-77.0, 44.0), Vector2(-76.2, 43.6), Vector2(-77.5, 43.2)],
+}
+
 ## Les chaînes de montagnes : [ligne brisée, force] ; force 2 = montagnes, 1 = collines.
 const CRETES := [
 	[[

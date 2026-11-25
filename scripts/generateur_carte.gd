@@ -12,6 +12,11 @@
 ##      les régions des rivaux et des tribus.
 ##
 ## La même GRAINE donne toujours la même carte : pratique pour rejouer ou signaler un bug.
+##
+## Trois sortes de cartes (« mode »), comme les deux choix de l'original et un de plus :
+##   "reelle"   : la vraie carte des Amériques, sans hasard sur les côtes ni le climat ;
+##   "variee"   : les Amériques, mais côtes et climat changent un peu à chaque partie ;
+##   "inconnue" : un Nouveau Monde inventé, un continent tiré au hasard (_fabriquer_inconnue).
 class_name GenerateurCarte
 extends RefCounted
 
@@ -25,16 +30,25 @@ var hauteur: int
 var hasard := RandomNumberGenerator.new()
 ## La nation du joueur : il arrive au large de sa région historique.
 var nation := "france"
+var mode := "variee"
 
 
 ## Point d'entrée : GenerateurCarte.generer(1234) renvoie une carte toute neuve.
-static func generer(graine: int, largeur_carte := 80, hauteur_carte := 60, nation := "france") -> DonneesCarte:
+static func generer(graine: int, largeur_carte := 80, hauteur_carte := 60, nation := "france",
+		mode := "variee") -> DonneesCarte:
 	var g := GenerateurCarte.new()
 	g.largeur = largeur_carte
 	g.hauteur = hauteur_carte
-	g.hasard.seed = graine
+	# Les Amériques couvrent 110° de longitude et 130° de latitude : une carte plus haute
+	# que large les déforme moins (sinon le continent paraît écrasé et les isthmes,
+	# la Floride ou le Yucatán, trop fins, disparaissent).
+	if mode != "inconnue":
+		g.hauteur = roundi(largeur_carte * 1.18)
+	# La vraie carte est toujours la même : une graine fixe (1492, bien sûr).
+	g.hasard.seed = 1492 if mode == "reelle" else graine
 	g.nation = nation
-	return g._fabriquer()
+	g.mode = mode
+	return g._fabriquer_inconnue() if mode == "inconnue" else g._fabriquer()
 
 
 # ================================================================== coordonnées
@@ -70,6 +84,15 @@ func _fabriquer() -> DonneesCarte:
 		_peindre(fin_iles, GeographieAmeriques.ILES[nom], 1)
 	var couverture := _couverture(fin)
 	var couverture_iles := _couverture(fin_iles)
+	var fin_lacs := PackedByteArray()
+	fin_lacs.resize(fin.size())
+	fin_lacs.fill(0)
+	for nom in GeographieAmeriques.LACS:
+		_peindre(fin_lacs, GeographieAmeriques.LACS[nom], 1)
+	var couverture_lacs := _couverture(fin_lacs)
+	# Seuil de terre : sur la vraie carte, un peu plus bas (0,38), pour garder les terres
+	# étroites (isthme de Panamá, Floride) qu'une case de plus de 100 km couvre mal.
+	var seuil := 0.38 if mode == "reelle" else 0.5
 
 	# --- les bruits (chacun avec ses propres « octaves » : [taille en cases, poids])
 	var b_cote := Bruit.new(hasard, largeur, hauteur, [[5, 0.6], [2, 0.4]])
@@ -84,10 +107,15 @@ func _fabriquer() -> DonneesCarte:
 	for y in hauteur:
 		for x in largeur:
 			var i := y * largeur + x
-			var v := couverture[i] + (b_cote.valeur(x, y) - 0.5) * 0.45
+			# (Sur la vraie carte, pas de bruit : la côte suit exactement les contours.)
+			var v := couverture[i] + (0.0 if mode == "reelle" else (b_cote.valeur(x, y) - 0.5) * 0.45)
 			# Les rangées du haut et du bas sont la banquise.
-			terre[i] = 1 if v > 0.5 or couverture_iles[i] > 0.235 or y == 0 or y == hauteur - 1 else 0
+			terre[i] = 1 if v > seuil or couverture_iles[i] > 0.235 or y == 0 or y == hauteur - 1 else 0
 	_combler_mers_fermees(terre)
+	# Les Grands Lacs, après le comblement des mers fermées (sinon ils seraient comblés).
+	for i in terre.size():
+		if couverture_lacs[i] > 0.4:
+			terre[i] = 0
 
 	# --- 3 et 4. climat, terrain, relief, forêts
 	var cretes := []
@@ -109,7 +137,8 @@ func _fabriquer() -> DonneesCarte:
 				continue
 			var geo := vers_geo(x, y)
 			# Plus on s'éloigne de l'équateur, plus il fait froid (0 = pôle, 1 = équateur).
-			var temperature := 1.0 - absf(geo.y) / 72.0 + (b_temperature.valeur(x, y) - 0.5) * 0.18
+			var ecart_temperature := 0.0 if mode == "reelle" else (b_temperature.valeur(x, y) - 0.5) * 0.18
+			var temperature := 1.0 - absf(geo.y) / 72.0 + ecart_temperature
 			var humidite := clampf((b_humidite.valeur(x, y) - 0.5) * 1.9 + 0.5, 0.0, 1.0)
 			var desert := false
 			for c in GeographieAmeriques.CLIMATS:
@@ -154,6 +183,115 @@ func _fabriquer() -> DonneesCarte:
 	for tribu in GeographieAmeriques.REGIONS_TRIBUS:
 		carte.regions_tribus[tribu] = vers_carte(GeographieAmeriques.REGIONS_TRIBUS[tribu])
 	return carte
+
+
+# ================================================================== le Nouveau Monde inconnu
+
+## Un continent inventé (porté de generate_world, version Python) : une longue bande de
+## terre du nord au sud, qui ondule ; ses bords sont découpés par le bruit ; quelques îles
+## au large ; une chaîne de montagnes le long de la côte ouest. On y place ensuite les
+## nations et les tribus à des latitudes « vraisemblables ».
+func _fabriquer_inconnue() -> DonneesCarte:
+	var b_terre := Bruit.new(hasard, largeur, hauteur, [[13, 0.55], [6, 0.3], [3, 0.15]])
+	var b_temperature := Bruit.new(hasard, largeur, hauteur, [[11, 0.7], [5, 0.3]])
+	var b_humidite := Bruit.new(hasard, largeur, hauteur, [[8, 0.45], [4, 0.35], [2, 0.2]])
+	var b_foret := Bruit.new(hasard, largeur, hauteur, [[7, 0.6], [3, 0.4]])
+	var b_relief := Bruit.new(hasard, largeur, hauteur, [[8, 0.55], [4, 0.3], [2, 0.15]])
+	var phase1 := hasard.randf_range(0.0, TAU)
+	var phase2 := hasard.randf_range(0.0, TAU)
+	var n := largeur * hauteur
+	var terre := PackedByteArray()
+	terre.resize(n)
+	for y in hauteur:
+		for x in largeur:
+			var i := y * largeur + x
+			if y == 0 or y == hauteur - 1:
+				terre[i] = 1
+				continue
+			var d := absf(x - _centre(y, phase1)) / _demi_largeur(y, phase2)
+			var v := (1.0 - d) * 0.8 + b_terre.valeur(x, y) * 0.65
+			if x < largeur * 0.05 or x > largeur * 0.81:
+				v -= 0.6               # de l'océan à l'ouest et surtout à l'est (vers l'Europe)
+			if v > 0.70:
+				terre[i] = 1
+			elif x > largeur * 0.06 and x < largeur * 0.8 and d > 1.05 \
+					and b_terre.valeur(fmod(x + 41.0, largeur), fmod(y + 17.0, hauteur)) > 0.72:
+				terre[i] = 1           # une île au large
+	_combler_mers_fermees(terre)
+
+	var carte := DonneesCarte.creer(largeur, hauteur)
+	carte.terrain.fill("ocean")
+	for y in hauteur:
+		var latitude := absf(y - (hauteur - 1) / 2.0) / ((hauteur - 1) / 2.0)   # 0 à l'équateur, 1 aux pôles
+		for x in largeur:
+			var i := y * largeur + x
+			if terre[i] == 0:
+				continue
+			if y == 0 or y == hauteur - 1:
+				carte.terrain[i] = "arctique"
+				continue
+			var temperature := 1.0 - latitude + (b_temperature.valeur(x, y) - 0.5) * 0.35
+			var h := clampf((b_humidite.valeur(x, y) - 0.5) * 1.9 + 0.5, 0.0, 1.0)
+			var t := _terrain(temperature, h, false)
+			carte.terrain[i] = t
+			# La chaîne de montagnes longe la côte ouest.
+			var crete := maxf(0.0, 1.0 - absf(x - (_centre(y, phase1) - _demi_largeur(y, phase2) * 0.55)) / 4.0) * 0.18
+			var e := b_relief.valeur(x, y) + crete
+			var r := 0
+			if t != "arctique":
+				if e > 0.76:
+					r = 2
+				elif e > 0.675:
+					r = 1
+			carte.relief[i] = r
+			var f := b_foret.valeur(x, y)
+			if r < 2 and t != "arctique":
+				carte.foret[i] = 1 if f > (0.62 if t == "desert" else 0.44) else 0
+
+	_haute_mer(carte, terre)
+	# Les nations s'installent à des latitudes différentes (comme dans la réalité : les
+	# Français au nord, les Espagnols au sud…), sur la côte est du continent.
+	var latitudes := {"france": 0.22, "angleterre": 0.35, "hollande": 0.48, "espagne": 0.62}
+	for cle in latitudes:
+		var y := int(hauteur * latitudes[cle])
+		var cote := _cote_est(terre, y)
+		if cle == nation:
+			carte.depart = _point_d_arrivee_case(terre, cote)
+		else:
+			carte.cibles_rivaux[cle] = cote
+	# Les tribus : chacune sa région, du nord au sud, à l'est (+1), au centre (0) ou à l'ouest (-1).
+	var regions := {"iroquois": [0.22, 0.6], "cherokee": [0.38, 0.6], "sioux": [0.25, 0.0],
+			"apache": [0.42, -0.6], "azteque": [0.55, 0.0], "arawak": [0.66, 0.6],
+			"inca": [0.75, -0.5], "tupi": [0.84, 0.4]}
+	for tribu in regions:
+		var y: float = hauteur * regions[tribu][0]
+		carte.regions_tribus[tribu] = Vector2(_centre(int(y), phase1) + regions[tribu][1] * _demi_largeur(int(y), phase2), y)
+	return carte
+
+
+## Le milieu du continent à la ligne y (il ondule du nord au sud).
+func _centre(y: int, phase: float) -> float:
+	return largeur * 0.4 + largeur * 0.0875 * sin(float(y) / hauteur * TAU + phase)
+
+
+## Sa demi-largeur à la ligne y.
+func _demi_largeur(y: int, phase: float) -> float:
+	return largeur * 0.2625 + largeur * 0.075 * sin(float(y) / hauteur * PI * 3.0 + phase)
+
+
+## La case de terre la plus à l'est sur la ligne y (ou près d'elle).
+func _cote_est(terre: PackedByteArray, y: int) -> Vector2i:
+	for decalage in [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]:
+		var ligne: int = clampi(y + decalage, 2, hauteur - 3)
+		for x in range(largeur - 1, -1, -1):
+			if terre[ligne * largeur + x] == 1:
+				return Vector2i(x, ligne)
+	return Vector2i(largeur / 2, y)
+
+
+## Comme _point_d_arrivee, mais à partir d'une case de côte déjà connue.
+func _point_d_arrivee_case(terre: PackedByteArray, cote: Vector2i) -> Vector2i:
+	return _point_d_arrivee(terre, Vector2.ZERO, cote)
 
 
 ## Le terrain selon la température et l'humidité (repris tel quel de la version Python).
@@ -295,8 +433,8 @@ func _haute_mer(carte: DonneesCarte, terre: PackedByteArray) -> void:
 
 ## Le joueur arrive par la mer, au large de la côte la plus proche de « cible » (lon, lat) :
 ## une case d'eau à environ 3 cases de la terre, plutôt à l'est (il vient d'Europe).
-func _point_d_arrivee(terre: PackedByteArray, cible: Vector2) -> Vector2i:
-	var cote := _cote_la_plus_proche(terre, vers_carte(cible))
+func _point_d_arrivee(terre: PackedByteArray, cible: Vector2, cote_connue := Vector2i(-1, -1)) -> Vector2i:
+	var cote := cote_connue if cote_connue != Vector2i(-1, -1) else _cote_la_plus_proche(terre, vers_carte(cible))
 	var meilleur := Vector2i(mini(largeur - 2, cote.x + 4), cote.y)
 	var meilleur_score := INF
 	for y in range(maxi(1, cote.y - 9), mini(hauteur - 1, cote.y + 10)):

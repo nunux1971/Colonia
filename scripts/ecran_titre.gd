@@ -7,6 +7,7 @@
 extends Control
 
 const SCENE_JEU := "res://scenes/jeu.tscn"
+## (Pour les Amériques, la hauteur est recalculée : la carte est plus haute que large.)
 const TAILLES := [
 	{"nom": "Petit", "taille": Vector2i(64, 48)},
 	{"nom": "Normal", "taille": Vector2i(80, 60)},
@@ -18,6 +19,15 @@ var _choix: Control
 var _nation := "france"
 var _difficulte := 2
 var _taille := 1
+## La sorte de carte : voir GenerateurCarte (« reelle », « variee », « inconnue »).
+const CARTES := [
+	{"cle": "reelle", "nom": "L'Amérique", "desc": "La vraie carte des Amériques, toujours la même."},
+	{"cle": "variee", "nom": "L'Amérique revisitée", "desc": "Les Amériques, mais côtes et climat changent à chaque partie."},
+	{"cle": "inconnue", "nom": "Un Nouveau Monde inconnu", "desc": "Un continent inventé, différent à chaque partie."},
+]
+var _carte := 0
+var _desc_carte: Label
+var _boutons_carte: Array[Button] = []
 var _atout: Label
 var _desc_difficulte: Label
 var _graine: LineEdit
@@ -101,7 +111,9 @@ func _construire_menu() -> Control:
 	pile.add_theme_constant_override("separation", 10)
 	pile.custom_minimum_size = Vector2(420, 0)
 	cadre.add_child(pile)
-	pile.add_child(_bouton("Commencer une partie dans le Nouveau Monde", _montrer_choix))
+	# Comme dans l'original : deux façons de commencer (on peut encore changer ensuite).
+	pile.add_child(_bouton("Commencer une partie en Amérique", _montrer_choix.bind(0)))
+	pile.add_child(_bouton("Commencer dans un Nouveau Monde inconnu", _montrer_choix.bind(2)))
 	var charger := _bouton("Charger la partie sauvegardée", _charger)
 	charger.disabled = not Sauvegarde.existe()
 	pile.add_child(charger)
@@ -116,7 +128,9 @@ func _bouton(texte: String, action: Callable) -> Button:
 	return b
 
 
-func _montrer_choix() -> void:
+func _montrer_choix(carte: int) -> void:
+	_choisir_carte(carte)
+	_boutons_carte[carte].button_pressed = true
 	_menu.visible = false
 	_choix.visible = true
 
@@ -162,12 +176,19 @@ func _construire_choix() -> Control:
 				_choisir_difficulte.bind(i)))
 	_desc_difficulte = _texte_long(col_difficulte)
 
-	# --- le monde
+	# --- le monde : la carte, puis sa taille
 	var col_monde := _colonne("Le Nouveau Monde", colonnes)
+	var groupe_carte := ButtonGroup.new()
+	for i in CARTES.size():
+		var b := _option(CARTES[i]["nom"], groupe_carte, i == _carte, _choisir_carte.bind(i))
+		_boutons_carte.append(b)
+		col_monde.add_child(b)
+	_desc_carte = _texte_long(col_monde)
+	_desc_carte.custom_minimum_size.y = 50
 	var groupe_taille := ButtonGroup.new()
 	for i in TAILLES.size():
 		var t: Vector2i = TAILLES[i]["taille"]
-		col_monde.add_child(_option("%s  (%d × %d)" % [TAILLES[i]["nom"], t.x, t.y], groupe_taille, i == _taille,
+		col_monde.add_child(_option("%s  (%d cases de large)" % [TAILLES[i]["nom"], t.x], groupe_taille, i == _taille,
 				_choisir_taille.bind(i)))
 	var etiquette := Label.new()
 	etiquette.text = "Numéro de carte (facultatif) :"
@@ -242,17 +263,25 @@ func _choisir_taille(i: int) -> void:
 	_taille = i
 
 
+func _choisir_carte(i: int) -> void:
+	_carte = i
+	_actualiser_textes()
+
+
 func _actualiser_textes() -> void:
 	var n: Dictionary = Regles.NATIONS[_nation]
 	_atout.text = "%s (port : %s)\n%s" % [n["nom"], n["port"], n["atout"]]
 	var d: Dictionary = Regles.DIFFICULTES[_difficulte]
 	_desc_difficulte.text = "%s\nTrésor de départ : %d or." % [d["desc"], d["or"]]
+	if _desc_carte:
+		_desc_carte.text = CARTES[_carte]["desc"]
+		_graine.editable = CARTES[_carte]["cle"] != "reelle"
 
 
 func _commencer() -> void:
 	var graine := 0
 	if _graine.text.strip_edges().is_valid_int():
 		graine = int(_graine.text.strip_edges())
-	Jeu.parametres = {"nation": _nation, "difficulte": _difficulte,
+	Jeu.parametres = {"nation": _nation, "difficulte": _difficulte, "carte": CARTES[_carte]["cle"],
 			"taille": TAILLES[_taille]["taille"], "graine": graine}
 	get_tree().change_scene_to_file(SCENE_JEU)

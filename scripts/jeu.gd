@@ -71,7 +71,8 @@ var label_message: Label
 ## scène). « static » : la variable appartient à la classe, elle survit au rechargement.
 static var partie_a_charger := {}
 ## Les choix faits sur l'écran de titre pour une NOUVELLE partie :
-## { "nation", "difficulte", "taille" (Vector2i), "graine" } (vide = réglages de l'inspecteur).
+## { "nation", "difficulte", "carte" ("reelle", "variee" ou "inconnue"), "taille" (Vector2i),
+##   "graine" } (vide = réglages de l'inspecteur).
 static var parametres := {}
 
 var carte: DonneesCarte
@@ -127,9 +128,11 @@ func _ready() -> void:
 		# Une graine au hasard si on n'en a pas choisi : randi() tire un entier au hasard.
 		var g := graine if graine != 0 else randi() % 1000000 + 1
 		var debut_generation := Time.get_ticks_msec()
-		carte = GenerateurCarte.generer(g, taille_carte.x, taille_carte.y, Regles.joueur)
+		var mode: String = parametres.get("carte", "variee")
+		carte = GenerateurCarte.generer(g, taille_carte.x, taille_carte.y, Regles.joueur, mode)
 		print("Carte générée (graine %d) en %d ms" % [g, Time.get_ticks_msec() - debut_generation])
-		graine_partie = g
+		# (La vraie carte des Amériques est toujours la même : pas de numéro à retenir.)
+		graine_partie = 0 if mode == "reelle" else g
 	else:
 		carte = Sauvegarde.carte_depuis(sauvegarde["carte"])
 	if carte == null:
