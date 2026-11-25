@@ -23,8 +23,8 @@ static func puissance(jeu: Jeu, u: Unite, attaque: bool, case: Vector2i) -> floa
 	var p := float(valeurs[0] if attaque else valeurs[1])
 	if p == 0.0:
 		return 0.0
-	if u.specialite == "veteran" and u.est_militaire():
-		p *= 1.5
+	if u.est_militaire():
+		p *= Regles.BONUS_COMBAT.get(u.specialite, 1.0)   # vétéran, continental, royal
 	if attaque:
 		return p * 1.5                     # avantage de l'attaquant
 	if u.fortifie:
@@ -125,7 +125,9 @@ static func combattre(jeu: Jeu, attaquant: Unite, cible: Vector2i) -> String:
 ## Le perdant d'un combat recule d'un cran, ou meurt s'il était désarmé.
 ## Renvoie la fin de la phrase du compte rendu.
 static func vaincu(jeu: Jeu, u: Unite) -> String:
-	if u.type in ["dragon", "soldat", "eclaireur"]:
+	# Un régulier royal vaincu ne se rend pas : il est tué (il n'y a pas de « colon royal »).
+	var royal_a_pied := u.proprietaire == "roi" and u.type == "soldat"
+	if u.type in ["dragon", "soldat", "eclaireur"] and not royal_a_pied:
 		var avant := u.nom()
 		u.retrograder()
 		u.fortifie = false
@@ -135,7 +137,7 @@ static func vaincu(jeu: Jeu, u: Unite) -> String:
 		jeu.retirer_unite(u)
 	else:
 		jeu.retirer_unite_rivale(u)
-	return "%s est tué." % nom
+	return "%s est %s." % [nom, "détruite" if u.type == "artillerie" else "tué"]
 
 
 ## Chance que la paix soit acceptée quand le joueur la propose.

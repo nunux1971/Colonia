@@ -32,6 +32,9 @@ const TAILLE_JETON := 64
 var _icones: Texture2D
 var _contenu: Control = null
 var _texte_message := ""
+## Le contenu défile verticalement s'il est plus haut que l'écran. On retient où l'on
+## en était, pour ne pas remonter tout en haut à chaque action (l'écran est reconstruit).
+var _defilement := 0
 
 
 func _init() -> void:
@@ -50,6 +53,7 @@ func _init() -> void:
 
 func fermer() -> void:
 	visible = false
+	_defilement = 0          # à la prochaine ouverture, on repart du haut
 	ferme.emit()
 
 
@@ -76,19 +80,38 @@ func _apres(message: String) -> void:
 
 
 ## Jette l'ancien contenu et prépare une colonne vide, avec des marges, à remplir.
+## La colonne est dans un ScrollContainer : si elle est plus haute que l'écran, une barre
+## de défilement apparaît (et la molette fait défiler) au lieu de couper le bas.
 func _nouveau_contenu() -> VBoxContainer:
 	if _contenu:
+		var ancien: ScrollContainer = _contenu.get_child(0)
+		_defilement = ancien.scroll_vertical
 		_contenu.queue_free()
 	var marge := MarginContainer.new()
 	marge.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for cote in ["left", "right", "top", "bottom"]:
-		marge.add_theme_constant_override("margin_" + cote, 16)
+		marge.add_theme_constant_override("margin_" + cote, 12)
 	add_child(marge)
 	_contenu = marge
+	var defile := ScrollContainer.new()
+	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	marge.add_child(defile)
 	var pile := VBoxContainer.new()
-	pile.add_theme_constant_override("separation", 12)
-	marge.add_child(pile)
+	pile.add_theme_constant_override("separation", 8)
+	# EXPAND_FILL : la colonne prend toute la largeur (sinon elle se ferait toute petite).
+	pile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pile.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	defile.add_child(pile)
+	_restaurer_defilement.call_deferred(defile)
 	return pile
+
+
+## On remet la barre où elle était, une image plus tard : il faut d'abord que Godot ait
+## calculé la taille du nouveau contenu (« await » attend la prochaine image).
+func _restaurer_defilement(defile: ScrollContainer) -> void:
+	await get_tree().process_frame
+	if is_instance_valid(defile):
+		defile.scroll_vertical = _defilement
 
 
 ## Une ligne de titre avec un bouton « Retour » à droite.

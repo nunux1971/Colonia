@@ -234,11 +234,14 @@ func rafraichir() -> void:
 	var r := colonie.rapport(carte)
 	var pile := _nouveau_contenu()
 	var pop := colonie.population()
-	pile.add_child(_entete("%s   ·   %d habitant%s   ·   fondée au tour %d" % [colonie.nom, pop,
-			"s" if pop > 1 else "", colonie.tour_fondation + 1], "Retour à la carte (Échap)"))
+	pile.add_child(_entete("%s   ·   %d habitant%s   ·   soutien à l'indépendance : %d %%" % [colonie.nom, pop,
+			"s" if pop > 1 else "", colonie.soutien()], "Retour à la carte (Échap)"))
+	if colonie.bonus_liberte() > 0:
+		pile.add_child(_label("Les Fils de la Liberté travaillent avec ardeur : +%d par travailleur." % colonie.bonus_liberte(),
+				13, DORE))
 
 	var milieu := HBoxContainer.new()
-	milieu.add_theme_constant_override("separation", 16)
+	milieu.add_theme_constant_override("separation", 12)
 	milieu.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pile.add_child(milieu)
 	milieu.add_child(_colonne_gauche(r))
@@ -257,7 +260,7 @@ func rafraichir() -> void:
 
 func _colonne_gauche(r: Dictionary) -> Control:
 	var colonne := VBoxContainer.new()
-	colonne.add_theme_constant_override("separation", 12)
+	colonne.add_theme_constant_override("separation", 8)
 
 	# Les 9 cases : la colonie au centre, ses 8 voisines autour.
 	var terres := _panneau("Terres", colonne)
@@ -431,9 +434,11 @@ func _portes() -> Control:
 		j.recoit = _depot_equipement.bind(u)
 		rangee.add_child(j)
 	pile.add_child(rangee)
-	pile.add_child(_texte("Glissez une unité vers une case ou un bâtiment pour qu'elle s'installe, "
-			+ "un habitant ici pour qu'il sorte. Glissez des mousquets, chevaux ou outils du stock "
-			+ "sur une unité pour l'équiper.", 12, TAILLE_CASE * 3))
+	# Le mode d'emploi passe dans l'infobulle (souris immobile sur la zone) : ça fait gagner
+	# de la place à l'écran.
+	portes.tooltip_text = ("Glissez une unité vers une case ou un bâtiment pour qu'elle s'installe,\n"
+			+ "un habitant ici pour qu'il sorte.\nGlissez des mousquets, chevaux ou outils du stock "
+			+ "sur une unité pour l'équiper.")
 	return portes
 
 

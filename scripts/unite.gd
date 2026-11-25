@@ -17,6 +17,7 @@ const TYPES := {
 	"pionnier": {"nom": "Pionnier", "mouvements": 1, "domaine": "terre", "vue": 1},
 	"dragon": {"nom": "Dragon", "mouvements": 4, "domaine": "terre", "vue": 1},
 	"eclaireur": {"nom": "Éclaireur", "mouvements": 4, "domaine": "terre", "vue": 2},
+	"artillerie": {"nom": "Artillerie", "mouvements": 1, "domaine": "terre", "vue": 1},
 }
 
 ## L'ÉQUIPEMENT fait le rôle :
@@ -57,6 +58,9 @@ static func sprite(type_unite: String, specialite_unite: String) -> AtlasTexture
 		"caravelle":
 			morceau.atlas = _planche_unites
 			morceau.region = Rect2(0, 0, TAILLE, TAILLE)
+		"artillerie":                       # 7e dessin de unites.png (2e rangée)
+			morceau.atlas = _planche_unites
+			morceau.region = Rect2(0, TAILLE, TAILLE, TAILLE)
 		_:
 			var ligne := maxi(0, Regles.ORDRE_SPECIALITES.find(specialite_unite))
 			var colonne: int = COLONNE_ROLE.get(type_unite, 0)
@@ -73,6 +77,20 @@ static func nom_de(type_unite: String, specialite_unite: String) -> String:
 		return base
 	var expert: String = Regles.SPECIALITES[specialite_unite]["nom"]
 	match specialite_unite:
+		"continental":
+			match type_unite:
+				"soldat":
+					return "Soldat continental"
+				"dragon":
+					return "Cavalier continental"
+		"royal":
+			match type_unite:
+				"soldat":
+					return "Régulier royal"
+				"dragon":
+					return "Cavalerie royale"
+				"artillerie":
+					return "Artillerie royale"
 		"veteran":
 			match type_unite:
 				"soldat":
@@ -186,7 +204,7 @@ func est_expert_eclaireur() -> bool:
 
 
 func est_militaire() -> bool:
-	return type in ["soldat", "dragon"]
+	return type in ["soldat", "dragon", "artillerie"]
 
 
 func portee_vue() -> int:
@@ -342,6 +360,10 @@ func retrograder(capture_par_europeens := false) -> String:
 	if specialite == "veteran" and not capture_par_europeens:
 		specialite = ""
 		queue_redraw()
+	elif specialite == "continental" and type == "colon":
+		# Le soldat continental vaincu garde ses mousquets mais redevient simple vétéran.
+		changer_type("soldat")
+		specialite = "veteran"
 	return "%s est vaincu : c'est maintenant un %s." % [avant, nom().to_lower()]
 
 

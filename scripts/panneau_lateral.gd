@@ -154,8 +154,16 @@ func actualiser() -> void:
 	if jeu == null:
 		return
 	_date.text = "%d" % jeu.annee()
-	_tresor.text = "Tour %d   ·   %d colonie%s\nTrésor : %d or\nImpôt : %d %%" % [jeu.tour + 1,
-			jeu.colonies.size(), "s" if jeu.colonies.size() > 1 else "", jeu.europe.tresor, jeu.europe.impot]
+	_tresor.text = "Tour %d   ·   %d colonie%s\nTrésor : %d or\nImpôt : %d %%\nCroix : %d / %d" % [jeu.tour + 1,
+			jeu.colonies.size(), "s" if jeu.colonies.size() > 1 else "", jeu.europe.tresor, jeu.europe.impot,
+			jeu.europe.croix, jeu.europe.seuil_croix()]
+	match jeu.independance.etat:
+		"":
+			_tresor.text += "\nSoutien à l'indépendance : %d %%" % jeu.independance.soutien_global()
+		"guerre":
+			_tresor.text += "\nGUERRE D'INDÉPENDANCE\nArmée royale en route : %d" % jeu.independance.taille_armee()
+		"gagnee":
+			_tresor.text += "\nNation indépendante !"
 
 	var u := jeu.unite_active
 	if u:

@@ -221,17 +221,20 @@ func _quais() -> Control:
 func _recrutement() -> Control:
 	var pile := _panneau("Recruter des colons  (%d pièces d'or)" % europe.prix_recrutement(), null)
 	pile.add_child(_label("Ces candidats sont prêts à partir pour le Nouveau Monde :", 13))
+	pile.add_child(_label("Croix : %d / %d  (l'un d'eux partira gratuitement, poussé par les persécutions religieuses)"
+			% [europe.croix, europe.seuil_croix()], 13))
 	var rangee := HBoxContainer.new()
 	rangee.add_theme_constant_override("separation", 12)
 	pile.add_child(rangee)
 	for i in europe.candidats.size():
-		var specialite: String = europe.candidats[i]
+		# Le rôle et la spécialité de la future recrue (un pionnier avec ses outils, etc.).
+		var r := Europe.recrue(europe.candidats[i])
 		var carte := VBoxContainer.new()
-		var image := _image(Unite.sprite("colon", specialite), TAILLE_JETON, TextureRect.STRETCH_SCALE)
+		var image := _image(Unite.sprite(r[0], r[1]), TAILLE_JETON, TextureRect.STRETCH_SCALE)
 		image.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		carte.add_child(image)
 		var bouton := Button.new()
-		bouton.text = Unite.nom_de("colon", specialite)
+		bouton.text = Unite.nom_de(r[0], r[1])
 		bouton.disabled = europe.tresor < europe.prix_recrutement()
 		bouton.pressed.connect(recruter.bind(i))
 		carte.add_child(bouton)

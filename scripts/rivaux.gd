@@ -256,6 +256,11 @@ func _ia_colon(u: Unite, nation: String) -> void:
 ## Avance pas à pas vers une case, en choisissant à chaque fois la case voisine qui
 ## rapproche le plus (méthode « gloutonne », simple et suffisante ici).
 ## Renvoie false si l'unité est bloquée.
+## Version « publique » de _marcher_vers, utilisée aussi par l'armée royale (independance.gd).
+func marcher_vers(u: Unite, cible: Vector2i) -> bool:
+	return _marcher_vers(u, cible)
+
+
 func _marcher_vers(u: Unite, cible: Vector2i) -> bool:
 	var pas := 0
 	# (On s'arrête à côté de la cible si elle est occupée : on ne peut pas y entrer.)

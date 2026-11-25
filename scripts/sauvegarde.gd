@@ -66,6 +66,8 @@ static func vers_dictionnaire(jeu: Jeu) -> Dictionary:
 		"europe": europe_vers(jeu.europe),
 		"rivaux": jeu.rivaux.etat,
 		"amerindiens": amerindiens_vers(jeu.amerindiens),
+		"independance": {"etat": jeu.independance.etat, "armee": jeu.independance.armee,
+				"minuteur": jeu.independance.minuteur},
 		"camera": [jeu.camera.position.x, jeu.camera.position.y],
 	}
 
@@ -116,7 +118,8 @@ static func colonie_vers(c: Colonie) -> Dictionary:
 	var habitants := []
 	for h in c.habitants:
 		habitants.append({"type": h.type, "specialite": h.specialite, "poste": h.poste,
-				"dx": h.dx, "dy": h.dy, "bien": h.bien, "batiment": h.batiment})
+				"dx": h.dx, "dy": h.dy, "bien": h.bien, "batiment": h.batiment,
+				"metier_pratique": h.metier_pratique, "experience": h.experience})
 	return {
 		"nom": c.nom, "case": case_vers(c.case), "proprietaire": c.proprietaire,
 		"tour_fondation": c.tour_fondation, "habitants": habitants, "entrepot": c.entrepot,
@@ -138,6 +141,7 @@ static func europe_vers(e: Europe) -> Dictionary:
 	return {
 		"tresor": e.tresor, "impot": e.impot, "marche": e.marche, "recrues": e.recrues,
 		"candidats": e.candidats, "quais": quais, "navires_au_port": au_port, "voyages": voyages,
+		"croix": e.croix, "immigres_croix": e.immigres_croix,
 	}
 
 
@@ -194,7 +198,7 @@ static func carte_depuis(d: Dictionary) -> DonneesCarte:
 ## Recrée une unité (hors de la scène : c'est le jeu qui l'y ajoute) et ses passagers.
 static func unite_depuis(d: Dictionary, jeu: Jeu) -> Unite:
 	var proprietaire: String = d["proprietaire"]
-	var couleur: Color = jeu.couleur_joueur if proprietaire == "" else Regles.NATIONS[proprietaire]["couleur"]
+	var couleur: Color = jeu.couleur_joueur if proprietaire == "" else Regles.nation(proprietaire)["couleur"]
 	var u := Unite.new(d["type"], case_depuis(d["case"]), couleur, d["specialite"])
 	u.proprietaire = proprietaire
 	u.mouvements_restants = int(d["mouvements"])
@@ -220,7 +224,7 @@ static func unite_depuis(d: Dictionary, jeu: Jeu) -> Unite:
 
 static func colonie_depuis(d: Dictionary, jeu: Jeu) -> Colonie:
 	var proprietaire: String = d["proprietaire"]
-	var couleur: Color = jeu.couleur_joueur if proprietaire == "" else Regles.NATIONS[proprietaire]["couleur"]
+	var couleur: Color = jeu.couleur_joueur if proprietaire == "" else Regles.nation(proprietaire)["couleur"]
 	var c := Colonie.new(d["nom"], case_depuis(d["case"]), couleur, int(d["tour_fondation"]))
 	c.proprietaire = proprietaire
 	for hd in d["habitants"]:
@@ -231,6 +235,8 @@ static func colonie_depuis(d: Dictionary, jeu: Jeu) -> Colonie:
 		h.dy = int(hd["dy"])
 		h.bien = hd["bien"]
 		h.batiment = hd["batiment"]
+		h.metier_pratique = hd.get("metier_pratique", "")
+		h.experience = int(hd.get("experience", 0))
 		c.habitants.append(h)
 	for bien in d["entrepot"]:
 		c.entrepot[bien] = int(d["entrepot"][bien])
@@ -247,6 +253,8 @@ static func europe_depuis(d: Dictionary, e: Europe, jeu: Jeu) -> void:
 	e.tresor = int(d["tresor"])
 	e.impot = int(d["impot"])
 	e.recrues = int(d["recrues"])
+	e.croix = int(d.get("croix", 0))
+	e.immigres_croix = int(d.get("immigres_croix", 0))
 	for bien in d["marche"]:
 		var m: Dictionary = d["marche"][bien]
 		e.marche[bien] = {"vente": int(m["vente"]), "ecart": int(m["ecart"]),
@@ -260,6 +268,13 @@ static func europe_depuis(d: Dictionary, e: Europe, jeu: Jeu) -> void:
 		e.navires_au_port.append(unite_depuis(ud, jeu))
 	for v in d["voyages"]:
 		e.voyages.append({"navire": unite_depuis(v["navire"], jeu), "vers": v["vers"], "tours": int(v["tours"])})
+
+
+static func independance_depuis(d: Dictionary, i: Independance) -> void:
+	i.etat = d["etat"]
+	i.minuteur = int(d["minuteur"])
+	for role in d["armee"]:
+		i.armee[role] = int(d["armee"][role])
 
 
 static func amerindiens_depuis(d: Dictionary, a: Amerindiens) -> void:

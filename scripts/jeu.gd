@@ -82,6 +82,8 @@ var colonies_rivales: Array[Colonie] = []
 var rivaux: Rivaux
 ## Les villages amérindiens et leur humeur (voir amerindiens.gd).
 var amerindiens: Amerindiens
+## Le soutien à l'indépendance, la déclaration et la guerre contre le roi.
+var independance: Independance
 var ecran_colonie: EcranColonie
 var ecran_europe: EcranEurope
 ## L'Europe : trésor, marché, quais, navires en mer (voir europe.gd).
@@ -158,6 +160,7 @@ func _ready() -> void:
 	# Les Amérindiens d'abord : les rivaux évitent leurs villages en s'installant.
 	amerindiens = Amerindiens.new(self)
 	rivaux = Rivaux.new(self)
+	independance = Independance.new(self)
 	if sauvegarde.is_empty():
 		nouvelle_partie()
 	else:
@@ -238,6 +241,8 @@ func restaurer_partie(d: Dictionary) -> void:
 	brouillard.restaurer(Marshalls.base64_to_raw(d["explore"]))
 	Sauvegarde.rivaux_depuis(d["rivaux"], rivaux)
 	Sauvegarde.europe_depuis(d["europe"], europe, self)
+	if d.has("independance"):
+		Sauvegarde.independance_depuis(d["independance"], independance)
 	# Une sauvegarde d'avant les Amérindiens n'a pas de villages : on les crée.
 	if d.has("amerindiens"):
 		Sauvegarde.amerindiens_depuis(d["amerindiens"], amerindiens)
@@ -277,7 +282,7 @@ func creer_unite(type: String, case: Vector2i, specialite := "") -> Unite:
 
 ## Une unité d'une nation rivale (elle n'entre pas dans la liste des unités du joueur).
 func creer_unite_rivale(type: String, case: Vector2i, nation: String) -> Unite:
-	var u := Unite.new(type, case, Regles.NATIONS[nation]["couleur"])
+	var u := Unite.new(type, case, Regles.nation(nation)["couleur"])
 	u.proprietaire = nation
 	conteneur_unites.add_child(u)
 	unites_rivales.append(u)
@@ -292,7 +297,7 @@ func retirer_unite_rivale(u: Unite) -> void:
 
 ## Une colonie d'une nation rivale : la case est défrichée et compte comme une route.
 func creer_colonie_rivale(nom: String, case: Vector2i, nation: String) -> Colonie:
-	var c := Colonie.new(nom, case, Regles.NATIONS[nation]["couleur"], tour)
+	var c := Colonie.new(nom, case, Regles.nation(nation)["couleur"], tour)
 	c.proprietaire = nation
 	conteneur_colonies.add_child(c)
 	colonies_rivales.append(c)
@@ -409,7 +414,8 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 	# Une colonie ou une unité d'une nation rivale : on l'ATTAQUE (si on le peut).
 	var camp = Combat.camp_sur(self, cible)
 	if camp != null and camp != "":
-		rivaux.rencontrer(camp)
+		if camp != "roi":
+			rivaux.rencontrer(camp)
 		if not manuel:
 			return false                 # un trajet automatique n'attaque jamais
 		if u.est_navire():
@@ -418,7 +424,7 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 		if Combat.puissance(self, u, true, u.case) <= 0.0:
 			afficher_message("%s ne peut pas attaquer : il faut un soldat, un dragon ou un éclaireur." % u.nom())
 			return false
-		if rivaux.etat[camp]["posture"] != "guerre":
+		if camp != "roi" and rivaux.etat[camp]["posture"] != "guerre":
 			_proposer_guerre(u, cible, camp)
 			return false
 		attaquer(u, cible)
@@ -507,7 +513,7 @@ func transferer_unite(u: Unite, nouveau: String) -> void:
 	else:
 		unites_rivales.erase(u)
 	u.proprietaire = nouveau
-	u.couleur_nation = couleur_joueur if nouveau == "" else Regles.NATIONS[nouveau]["couleur"]
+	u.couleur_nation = couleur_joueur if nouveau == "" else Regles.nation(nouveau)["couleur"]
 	u.mouvements_restants = 0
 	u.chemin.clear()
 	u.travail = ""
@@ -552,16 +558,19 @@ func capturer_colonie(c: Colonie, nouveau: String, attaquant: Unite) -> void:
 		if c.projet == "" and not c.projets_possibles().is_empty():
 			c.projet = c.projets_possibles()[0]
 	c.proprietaire = nouveau
-	c.couleur_nation = couleur_joueur if nouveau == "" else Regles.NATIONS[nouveau]["couleur"]
+	c.couleur_nation = couleur_joueur if nouveau == "" else Regles.nation(nouveau)["couleur"]
 	c.minuteur = 0
 	c.queue_redraw()
-	attaquant.deplacer_vers(c.case, 0)
-	attaquant.fortifie = true
+	if attaquant:
+		attaquant.deplacer_vers(c.case, 0)
+		attaquant.fortifie = true
 	actualiser_visibilite()
 
 
 ## Fenêtre « Faire voile vers l'Europe ? » (ConfirmationDialog : deux boutons).
 func _proposer_europe(navire: Unite) -> void:
+	if independance.etat != "":
+		return
 	var fenetre := ConfirmationDialog.new()
 	fenetre.title = "Haute mer"
 	fenetre.dialog_text = "%s a atteint la haute mer.\nFaire voile vers %s ? (traversée : %d tours)" % [
@@ -937,6 +946,9 @@ func _sur_destination_choisie(id: int, u: Unite, destinations: Array) -> void:
 # ------------------------------------------------------------------ Europe
 
 func ouvrir_europe() -> void:
+	if independance.etat != "":
+		afficher_message("Depuis la déclaration d'indépendance, les ports d'Europe nous sont fermés.")
+		return
 	ecran_europe.ouvrir(europe, fabriquer_unite)
 
 
@@ -948,6 +960,9 @@ func fabriquer_unite(type: String, specialite: String) -> Unite:
 ## Touche V : un navire en haute mer fait voile vers l'Europe, avec tout son chargement.
 ## Sans argument, c'est l'unité active ; sinon le navire donné (fenêtre, « aller à »).
 func partir_vers_europe(navire: Unite = null) -> void:
+	if independance.etat != "":
+		afficher_message("Depuis la déclaration d'indépendance, les ports d'Europe nous sont fermés.")
+		return
 	if navire == null:
 		navire = unite_active
 	if navire == null or not navire.est_navire() or not navire in unites:
@@ -1030,7 +1045,7 @@ func raison_refus_fondation(u: Unite) -> String:
 		return "Trop près du %s : éloignez-vous d'une case." % voisin.titre().to_lower()
 	for c in colonies_rivales:
 		if maxi(absi(c.case.x - u.case.x), absi(c.case.y - u.case.y)) < 2:
-			return "Trop près de la colonie %s de %s." % [Regles.NATIONS[c.proprietaire]["adjectif"], c.nom]
+			return "Trop près de la colonie %s de %s." % [Regles.nation(c.proprietaire)["adjectif"], c.nom]
 	return ""
 
 
@@ -1211,16 +1226,24 @@ func annee() -> int:
 func fin_du_tour() -> void:
 	# Les colonies produisent, grandissent, construisent…
 	var nouvelles := PackedStringArray()
+	var croix_du_tour := 0
 	for c in colonies:
 		var bilan := c.tour(carte)
 		for texte in bilan["evenements"]:
 			nouvelles.append(texte)
 		for i in bilan["naissances"]:
 			creer_unite("colon", c.case)
+		croix_du_tour += bilan["croix"]
+	# Les croix de toutes les colonies attirent des immigrants (voir Europe.ajouter_croix).
+	# (Plus d'immigrants une fois l'indépendance proclamée : les ports d'Europe sont fermés.)
+	var immigration := europe.ajouter_croix(croix_du_tour, fabriquer_unite) if independance.etat == "" else ""
+	if immigration != "":
+		nouvelles.append(immigration)
 	# Les navires en mer avancent ; ceux qui reviennent d'Europe réapparaissent.
 	var traversees := europe.avancer_voyages()
 	for navire in traversees["amerique"]:
 		remettre_sur_carte(navire)
+	var arrivee_en_europe: bool = not traversees["europe"].is_empty()
 	for texte in traversees["messages"]:
 		nouvelles.append(texte)
 	# Les nations rivales jouent.
@@ -1228,6 +1251,10 @@ func fin_du_tour() -> void:
 		nouvelles.append(texte)
 	# Les Amérindiens : cadeaux, colère, raids.
 	for texte in amerindiens.tour():
+		nouvelles.append(texte)
+	# Le roi : renforts, puis (après la déclaration) débarquements et attaques.
+	var alertes_guerre: Array[String] = []
+	for texte in independance.tour(alertes_guerre):
 		nouvelles.append(texte)
 	tour += 1
 	for u in unites:
@@ -1251,6 +1278,12 @@ func fin_du_tour() -> void:
 	if not amerindiens.alertes.is_empty():
 		_annoncer("Raid !", "\n\n".join(amerindiens.alertes), "Aux armes !")
 		amerindiens.alertes.clear()
+	if not alertes_guerre.is_empty():
+		_annoncer("Guerre d'indépendance", "\n\n".join(alertes_guerre), "Aux armes !")
+	_verifier_fin_de_guerre()
+	# Un navire vient d'arriver à La Rochelle : on ouvre directement l'écran du port.
+	if arrivee_en_europe:
+		ouvrir_europe()
 
 
 ## Fenêtre de première rencontre avec une nation rivale.
@@ -1262,11 +1295,11 @@ func annoncer_rencontres() -> void:
 			if brouillard.est_explore(c.case):
 				noms.append(c.nom)
 		var texte := "Vos hommes rencontrent des colons %s. Pour l'instant, nos deux couronnes sont en paix." \
-				% String(Regles.NATIONS[nation]["peuple"]).to_lower()
+				% String(Regles.nation(nation)["peuple"]).to_lower()
 		if not noms.is_empty():
 			texte += "\nLeurs colonies connues : %s." % ", ".join(noms)
 		texte += "\n\nLa touche D ouvre le rapport diplomatique."
-		_annoncer("Les %s" % Regles.NATIONS[nation]["peuple"], texte, "Saluer")
+		_annoncer("Les %s" % Regles.nation(nation)["peuple"], texte, "Saluer")
 	# Premier contact avec une tribu amérindienne.
 	while not amerindiens.contacts_a_annoncer.is_empty():
 		var tribu: String = amerindiens.contacts_a_annoncer.pop_front()
@@ -1297,6 +1330,13 @@ func ouvrir_diplomatie() -> void:
 			fenetre.add_button("Proposer la paix aux %s" % rivaux.nom_peuple(nation), false, "paix:" + nation)
 		else:
 			fenetre.add_button("Déclarer la guerre aux %s" % rivaux.nom_peuple(nation), false, "guerre:" + nation)
+	# La grande décision : proclamer l'indépendance.
+	if independance.etat == "":
+		fenetre.dialog_text += "\n\nSoutien à l'indépendance : %d %% (il en faut %d %%).\nArmée royale : %s." % [
+				independance.soutien_global(), Independance.SOUTIEN_REQUIS, independance.texte_armee()]
+		fenetre.add_button("Proclamer l'indépendance", false, "independance:")
+	elif independance.en_guerre():
+		fenetre.dialog_text += "\n\nGUERRE D'INDÉPENDANCE. Armée royale encore en Europe : %s." % independance.texte_armee()
 	fenetre.custom_action.connect(_sur_action_diplomatie.bind(fenetre))
 	fenetre.confirmed.connect(fenetre.queue_free)
 	fenetre.canceled.connect(fenetre.queue_free)
@@ -1307,6 +1347,9 @@ func ouvrir_diplomatie() -> void:
 func _sur_action_diplomatie(action: StringName, fenetre: AcceptDialog) -> void:
 	fenetre.queue_free()
 	var morceaux := String(action).split(":")
+	if morceaux[0] == "independance":
+		_proposer_independance()
+		return
 	var nation := morceaux[1]
 	if morceaux[0] == "guerre":
 		rivaux.declarer_guerre(nation)
@@ -1317,6 +1360,54 @@ func _sur_action_diplomatie(action: StringName, fenetre: AcceptDialog) -> void:
 	else:
 		rivaux.etat[nation]["tours_guerre"] = maxi(0, rivaux.etat[nation]["tours_guerre"] - 3)
 		_annoncer("Refus", "Les %s rejettent votre proposition." % rivaux.nom_peuple(nation), "Tant pis")
+
+
+## « Proclamer l'indépendance » : refus s'il n'y a pas assez de soutien, sinon on
+## demande confirmation (c'est la décision la plus grave de la partie).
+func _proposer_independance() -> void:
+	var refus := independance.raison_refus()
+	if refus != "":
+		_annoncer("Trop tôt", refus, "Bien")
+		return
+	_choisir("Proclamer l'indépendance ?",
+			"Le commerce avec l'Europe cessera, vos navires là-bas seront confisqués,\n" +
+			"et l'armée du roi débarquera (%s).\nIl faudra la vaincre entièrement pour gagner.\n\n" % independance.texte_armee() +
+			"Conseil : fortifiez d'abord vos soldats vétérans dans vos colonies (touche F) :\n" +
+			"ils rejoindront l'armée continentale.",
+			[["Proclamer l'indépendance !", _proclamer_independance]])
+
+
+func _proclamer_independance() -> void:
+	var texte := independance.declarer()
+	if ecran_europe.visible:
+		ecran_europe.fermer()
+	_annoncer("Déclaration d'indépendance", texte, "Aux armes !")
+	for u in unites:
+		u.queue_redraw()
+	mettre_a_jour_infos()
+
+
+## Victoire ou défaite dans la guerre d'indépendance : une fenêtre, une seule fois.
+var _fin_annoncee := false
+
+
+func _verifier_fin_de_guerre() -> void:
+	if _fin_annoncee:
+		return
+	if independance.etat == "gagnee":
+		_fin_annoncee = true
+		var habitants := 0
+		for c in colonies:
+			habitants += c.population()
+		_annoncer("Vive l'indépendance !",
+				("%d : la dernière armée du roi capitule. Les colonies du Nouveau Monde sont désormais\n" +
+				"une nation libre et souveraine !\n\nColonies : %d   ·   Habitants : %d   ·   Trésor : %d or\n\n" +
+				"Vous pouvez continuer à jouer.") % [annee(), colonies.size(), habitants, europe.tresor], "Victoire !")
+	elif independance.etat == "perdue":
+		_fin_annoncee = true
+		_annoncer("La révolution est écrasée",
+				"Les troupes royales ont repris toutes vos colonies.\nLes chefs de la rébellion sont jugés pour trahison.\n" +
+				"Le rêve d'indépendance s'éteint… pour cette fois.\n\nF2 : nouvelle partie.", "Hélas")
 
 
 ## Après le tour des rivaux : déclarations de guerre et propositions de paix.
@@ -1451,13 +1542,13 @@ func clic_sur_case(case: Vector2i) -> void:
 		return
 	var cr := colonie_quelconque_en(case)
 	if cr:
-		var e: Dictionary = rivaux.etat[cr.proprietaire]
-		afficher_message("%s : colonie %s, %d habitant(s). %s" % [cr.nom, Regles.NATIONS[cr.proprietaire]["adjectif"],
-				cr.population(), "Nous sommes EN GUERRE." if e["posture"] == "guerre" else "Nous sommes en paix."])
+		var guerre: bool = cr.proprietaire == "roi" or rivaux.etat[cr.proprietaire]["posture"] == "guerre"
+		afficher_message("%s : colonie %s, %d habitant(s). %s" % [cr.nom, Regles.nation(cr.proprietaire)["adjectif"],
+				cr.population(), "Nous sommes EN GUERRE." if guerre else "Nous sommes en paix."])
 		return
 	var ur := unite_rivale_en(case)
 	if ur:
-		afficher_message("%s %s." % [ur.nom(), Regles.NATIONS[ur.proprietaire]["adjectif"]])
+		afficher_message("%s %s." % [ur.nom(), Regles.nation(ur.proprietaire)["adjectif"]])
 		return
 	var ici := unites_en(case)
 	if ici.is_empty():

@@ -10,7 +10,11 @@ class_name Habitant
 extends RefCounted
 
 var type := "colon"       # dans une colonie, tout le monde est colon
-var specialite := ""      # expertise conservée (pour plus tard)
+var specialite := ""      # son expertise : un expert produit deux fois plus à son métier
+## L'apprentissage « sur le tas » : le métier qu'un colon libre pratique, et depuis combien
+## de tours. Plus il pratique, plus il a de chances de devenir expert (voir Colonie.tour).
+var metier_pratique := ""
+var experience := 0
 ## Où il travaille : "" (sans emploi), "case" ou "batiment".
 var poste := ""
 var dx := 0

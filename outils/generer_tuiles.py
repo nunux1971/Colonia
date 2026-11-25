@@ -571,6 +571,8 @@ SPECIALITES = [
     ('criminel', 'Petit criminel', (110, 100, 90)),
     ('converti', 'Converti', (176, 120, 80)),
     ('veteran', 'Soldat vétéran', (40, 78, 190)),
+    ('continental', 'Armée continentale', (26, 40, 96)),
+    ('royal', 'Troupes royales', (196, 34, 30)),
 ]
 
 
@@ -638,7 +640,30 @@ def unites():
             personnage((40, 70, 170), "shako", "mousquet"),
             personnage(marron, "large", "pioche"),
             personnage(marron, "large", None),
-            personnage(lin, "tricorne", "pioche")]
+            personnage(lin, "tricorne", "pioche"),
+            artillerie()]
+
+
+def artillerie():
+    """Un canon sur son affût, vu de profil (index 6 de unites.png)."""
+    im = Image.new("RGBA", (TS, TS), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    bronze, bronze_c, bronze_o = (150, 118, 60), (204, 170, 96), (96, 72, 34)
+    bois, bois_o = (116, 72, 34), (72, 44, 20)
+    d.polygon([(6, 22), (22, 18), (24, 22), (8, 25)], fill=bois)          # affût
+    d.line((8, 25, 24, 22), fill=bois_o)
+    d.line((3, 26, 9, 23), fill=bois_o)                                  # flèche (crosse)
+    d.rectangle((10, 13, 27, 17), fill=bronze)                           # fût du canon
+    d.line((10, 13, 27, 13), fill=bronze_c)
+    d.line((10, 17, 27, 17), fill=bronze_o)
+    d.rectangle((26, 12, 28, 18), fill=bronze_o)                         # bouche
+    d.ellipse((7, 13, 11, 17), fill=bronze)                              # culasse
+    d.ellipse((12, 18, 22, 28), fill=bois)                               # roue
+    d.ellipse((14, 20, 20, 26), fill=bois_o)
+    d.point((17, 23), fill=(200, 190, 160))
+    for x, y in ((17, 18), (17, 27), (12, 23), (22, 23)):
+        d.point((x, y), fill=(40, 26, 12))                               # bandage de fer
+    return outline(im)
 
 
 def atlas(images, cols):

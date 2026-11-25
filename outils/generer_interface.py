@@ -113,34 +113,47 @@ def biseau(a, epaisseur, clair, fonce, contour=(30, 16, 8, 255)):
 PARCHEMIN_UNI = (230, 211, 166, 255)
 
 
-def cadre(taille=24, bord=4):
-    """Bois biseauté (4 pixels) autour d'un parchemin. Godot le découpe en « 9 morceaux » :
-    les 5 premiers pixels de chaque côté (bois + liseré) forment le bord, le reste le centre."""
-    # Le centre est d'une couleur UNIE : Godot le répète pour couvrir tout le panneau, et un
-    # motif répété ferait apparaître un quadrillage.
+def cadre(taille=24, bord=5):
+    """Un cadre biseauté autour d'un parchemin uni. Godot le découpe en « 9 morceaux » et
+    ÉTIRE les bords et le centre : tout doit donc être uniforme dans le sens de la longueur
+    (des bandes de couleur, sans motif), sinon l'étirement ou la répétition se verraient.
+    De l'extérieur vers l'intérieur : contour noir, biseau (clair en haut à gauche, sombre
+    en bas à droite), deux rangs de bois, un liseré, puis le parchemin."""
     a = np.zeros((taille, taille, 4), np.uint8)
     a[:, :] = PARCHEMIN_UNI
-    b = bois(taille, taille)
-    masque = np.zeros((taille, taille), bool)
-    masque[:bord, :] = masque[-bord:, :] = True
-    masque[:, :bord] = masque[:, -bord:] = True
-    a[masque] = b[masque]
-    a = biseau(a, 2, (150, 102, 60, 255), (50, 29, 15, 255))
-    # liseré sombre côté parchemin
-    a[bord, bord:-bord] = a[-bord - 1, bord:-bord] = (120, 92, 56, 255)
-    a[bord:-bord, bord] = a[bord:-bord, -bord - 1] = (120, 92, 56, 255)
+    bandes = [(30, 16, 8), None, (110, 70, 38), (96, 60, 32), (124, 94, 58)]
+    for i, couleur in enumerate(bandes):
+        if couleur is None:
+            continue
+        a[i, i:taille - i] = a[taille - 1 - i, i:taille - i] = couleur + (255,)
+        a[i:taille - i, i] = a[i:taille - i, taille - 1 - i] = couleur + (255,)
+    a = biseau_ligne(a, 1, (170, 120, 72, 255), (62, 36, 18, 255))
+    return a
+
+
+def biseau_ligne(a, i, clair, fonce):
+    """Le rang « i » du cadre : clair en haut et à gauche, foncé en bas et à droite."""
+    h, w = a.shape[:2]
+    a[i, i:w - i] = clair
+    a[i:h - i, i] = clair
+    a[h - 1 - i, i:w - i] = fonce
+    a[i:h - i, w - 1 - i] = fonce
     return a
 
 
 def bouton(etat):
+    """Bouton : bois uni (pour la même raison que le cadre), biseauté. Enfoncé, le biseau
+    s'inverse : l'ombre passe en haut à gauche."""
     h, w = 16, 24
-    teinte = {"normal": 0, "survol": 18, "appui": -14}[etat]
-    a = bois(w, h).astype(int)
-    a[:, :, :3] = np.clip(a[:, :, :3] + 14 + teinte, 0, 255)
+    teinte = {"normal": (112, 72, 40), "survol": (134, 90, 52), "appui": (92, 58, 31)}[etat]
+    a = np.zeros((h, w, 4), np.uint8)
+    a[:, :] = teinte + (255,)
+    a[0, :] = a[-1, :] = (30, 16, 8, 255)
+    a[:, 0] = a[:, -1] = (30, 16, 8, 255)
     if etat == "appui":
-        a = biseau(a, 2, (52, 30, 16, 255), (150, 104, 62, 255))
+        a = biseau_ligne(a, 1, (60, 35, 18, 255), (150, 104, 62, 255))
     else:
-        a = biseau(a, 2, (176, 126, 78, 255), (52, 30, 16, 255))
+        a = biseau_ligne(a, 1, (176, 126, 78, 255), (60, 35, 18, 255))
     return a
 
 

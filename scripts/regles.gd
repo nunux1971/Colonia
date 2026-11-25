@@ -78,12 +78,15 @@ const ORDRE_PROJETS := ["docks", "entrepot", "armurerie", "palissade", "imprimer
 ## COMBAT : [attaque, défense] de base de chaque type d'unité (voir combat.gd).
 const COMBAT := {
 	"colon": [0, 1], "pionnier": [0, 1], "eclaireur": [1, 1], "soldat": [2, 2], "dragon": [3, 3],
+	"artillerie": [5, 3],
 }
+## Bonus de force selon la spécialité d'une unité militaire.
+const BONUS_COMBAT := {"veteran": 1.5, "royal": 1.5, "continental": 2.0}
 ## Règles militaires (voir combat.gd et Unite.retrograder) :
 ##   - une défaite fait reculer d'un cran : dragon → soldat → colon ;
 ##     le vétéran perd alors sa spécialité, sauf s'il est capturé par des Européens ;
-##   - À VENIR : après la déclaration d'indépendance, les vétérans FORTIFIÉS dans une
-##     colonie seront promus au niveau supérieur (armée continentale).
+##   - après la déclaration d'indépendance, les vétérans FORTIFIÉS dans une colonie
+##     sont promus au niveau supérieur : l'armée continentale (voir independance.gd).
 
 ## Les NATIONS européennes rivales (le joueur est la France).
 ## « couleur » : fanions et toits des colonies.
@@ -95,6 +98,17 @@ const NATIONS := {
 	"hollande": {"nom": "Hollande", "peuple": "Hollandais", "adjectif": "hollandaise",
 			"couleur": Color(0.925, 0.471, 0.118)},
 }
+## La COURONNE : le roi de France, qui enverra son armée si l'on proclame l'indépendance.
+## Elle n'est pas dans NATIONS (ce n'est pas une nation rivale qui colonise).
+const COURONNE := {"nom": "la Couronne", "peuple": "Troupes royales", "adjectif": "royale",
+		"couleur": Color(0.85, 0.85, 0.80)}
+
+
+## Les informations d'une nation, Couronne comprise (« roi »).
+static func nation(cle: String) -> Dictionary:
+	return COURONNE if cle == "roi" else NATIONS[cle]
+
+
 ## Les TRIBUS amérindiennes. « genre » : leurs villages sont des campements (nomades),
 ## des villages ou des cités ; « couleur » : fanions, peintures, toits des temples.
 ## Chaque village prend la tribu de la région la plus proche (voir DonneesCarte.regions_tribus).
@@ -168,8 +182,34 @@ const SPECIALITES := {
 	"criminel": {"nom": "Petit criminel", "couleur": Color(0.431, 0.392, 0.353)},
 	"converti": {"nom": "Converti", "couleur": Color(0.690, 0.471, 0.314)},
 	"veteran": {"nom": "Soldat vétéran", "couleur": Color(0.157, 0.306, 0.745)},
+	# Après la déclaration d'indépendance :
+	"continental": {"nom": "Armée continentale", "couleur": Color(0.102, 0.157, 0.376)},
+	"royal": {"nom": "Troupes royales", "couleur": Color(0.769, 0.133, 0.118)},
 }
-const ORDRE_SPECIALITES := ["", "pionnier", "eclaireur", "fermier", "pecheur", "bucheron", "trappeur", "mineur", "argentier", "sucrier", "tabaculteur", "cotonnier", "charpentier", "forgeron", "armurier", "distillateur", "tabagiste", "tisserand", "pelletier", "homme_etat", "predicateur", "serviteur", "criminel", "converti", "veteran"]
+const ORDRE_SPECIALITES := ["", "pionnier", "eclaireur", "fermier", "pecheur", "bucheron", "trappeur", "mineur", "argentier", "sucrier", "tabaculteur", "cotonnier", "charpentier", "forgeron", "armurier", "distillateur", "tabagiste", "tisserand", "pelletier", "homme_etat", "predicateur", "serviteur", "criminel", "converti", "veteran", "continental", "royal"]
+
+## Le MÉTIER de chaque spécialité : sur une case, le bien produit (la nourriture dépend de
+## l'eau : pêcheur ou fermier) ; dans un bâtiment, sa clé.
+const METIERS_CASES := {"Bois": "bucheron", "Fourrures": "trappeur", "Minerai": "mineur",
+		"Argent": "argentier", "Sucre": "sucrier", "Tabac": "tabaculteur", "Coton": "cotonnier"}
+const METIERS_BATIMENTS := {"charp": "charpentier", "forge": "forgeron", "armu": "armurier",
+		"distil": "distillateur", "tabagie": "tabagiste", "tisser": "tisserand", "pellet": "pelletier",
+		"hotel": "homme_etat", "chapelle": "predicateur"}
+## Ces métiers-là ne s'apprennent pas sur le tas (il faudra une école, plus tard).
+const METIERS_SAVANTS := ["homme_etat", "predicateur"]
+
+
+## La spécialité qui correspond au poste d'un habitant ("" s'il n'en a pas).
+static func metier(h: Habitant, carte: DonneesCarte, case_colonie: Vector2i) -> String:
+	if h.poste == "batiment":
+		return METIERS_BATIMENTS.get(h.batiment, "")
+	if h.poste == "case":
+		if h.bien == "Nourriture":
+			var c: Vector2i = case_colonie + Vector2i(h.dx, h.dy)
+			return "pecheur" if carte.est_eau(c.x, c.y) else "fermier"
+		return METIERS_CASES.get(h.bien, "")
+	return ""
+
 
 ## Ce qu'un colon peut produire sur une case : { bien: quantité }.
 ## (Traduction directe de tile_yields() de la version Python ; les labours viendront plus tard.)

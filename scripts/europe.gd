@@ -29,9 +29,13 @@ const MARCHE_DEPART := {
 const IMMIGRANTS := [
 	["", 34], ["serviteur", 14], ["criminel", 10],
 	["fermier", 3], ["pecheur", 3], ["bucheron", 3], ["trappeur", 3], ["mineur", 3], ["argentier", 3],
-	["sucrier", 3], ["tabaculteur", 3], ["cotonnier", 3], ["charpentier", 3], ["forgeron", 3],
+	# (Pas de planteurs de tabac, de coton ni de canne : comme dans l'original, ce savoir
+	# s'apprend dans le Nouveau Monde, chez les Amérindiens ou à force de pratique.)
+	["charpentier", 3], ["forgeron", 3],
 	["armurier", 3], ["distillateur", 3], ["tabagiste", 3], ["tisserand", 3], ["pelletier", 3],
 	["homme_etat", 3], ["predicateur", 3], ["pionnier", 3], ["eclaireur", 3],
+	# Des soldats vétérans : avec leurs mousquets, et parfois aussi des chevaux (dragon).
+	["veteran", 3], ["dragon", 1],
 ]
 
 var tresor := 1000
@@ -41,6 +45,11 @@ var quais: Array[Unite] = []        # unités qui attendent au port d'Europe
 var navires_au_port: Array[Unite] = []
 ## Navires en mer : [{ "navire": Unite, "vers": "europe"/"amerique", "tours": n }]
 var voyages: Array[Dictionary] = []
+## Les CROIX produites par les chapelles de toutes nos colonies. Quand il y en a assez,
+## un des trois candidats, chassé d'Europe par l'intolérance religieuse, part de lui-même :
+## il apparaît gratuitement sur les quais. Chaque départ rend le suivant plus difficile.
+var croix := 0
+var immigres_croix := 0
 ## Les trois candidats proposés au recrutement (spécialités).
 var candidats: Array[String] = []
 var recrues := 0                    # nombre de recrutements : le prix augmente
@@ -141,6 +150,23 @@ func _tirer_immigrant() -> String:
 	return ""
 
 
+## Ce que devient un candidat une fois recruté : [rôle de l'unité, spécialité].
+## Les experts arrivent ÉQUIPÉS, comme dans l'original : le pionnier avec ses outils,
+## l'éclaireur avec ses chevaux, le vétéran avec ses mousquets (et ses chevaux s'il est dragon).
+## Les autres débarquent en simples colons, avec leur spécialité.
+static func recrue(candidat: String) -> Array:
+	match candidat:
+		"pionnier":
+			return ["pionnier", "pionnier"]
+		"eclaireur":
+			return ["eclaireur", "eclaireur"]
+		"veteran":
+			return ["soldat", "veteran"]
+		"dragon":
+			return ["dragon", "veteran"]
+	return ["colon", candidat]
+
+
 ## Recrute le candidat n° « i ». « fabrique » crée l'unité (fournie par le jeu, qui
 ## connaît la couleur de la nation). Renvoie un message.
 func recruter(i: int, fabrique: Callable) -> String:
@@ -149,11 +175,33 @@ func recruter(i: int, fabrique: Callable) -> String:
 		return "Pas assez d'or pour recruter (%d pièces)." % prix
 	tresor -= prix
 	recrues += 1
-	var specialite := candidats[i]
+	var r := recrue(candidats[i])
 	candidats[i] = _tirer_immigrant()
-	var u: Unite = fabrique.call("colon", specialite)
+	# (Un pionnier reçoit ses 100 outils à sa création : voir Unite._init.)
+	var u: Unite = fabrique.call(r[0], r[1])
 	quais.append(u)
 	return "Recrutement : %s vous attend sur les quais (%d pièces d'or)." % [u.nom(), prix]
+
+
+## Croix nécessaires pour le prochain immigrant.
+func seuil_croix() -> int:
+	return 20 + 6 * immigres_croix
+
+
+## Ajoute les croix du tour. Si le seuil est atteint, un candidat (au hasard parmi les
+## trois) s'embarque gratuitement. Renvoie un message, ou "" s'il ne se passe rien.
+func ajouter_croix(n: int, fabrique: Callable) -> String:
+	croix += n
+	if croix < seuil_croix():
+		return ""
+	croix -= seuil_croix()
+	immigres_croix += 1
+	var i := _hasard.randi_range(0, candidats.size() - 1)
+	var r := recrue(candidats[i])
+	candidats[i] = _tirer_immigrant()
+	var u: Unite = fabrique.call(r[0], r[1])
+	quais.append(u)
+	return "Fuyant l'intolérance religieuse, un %s attend sur les quais de %s !" % [u.nom().to_lower(), PORT]
 
 
 # ------------------------------------------------------------------ traversées
@@ -169,10 +217,12 @@ func partir_pour_amerique(navire: Unite) -> void:
 	voyages.append({"navire": navire, "vers": "amerique", "tours": DUREE_TRAVERSEE})
 
 
-## Fin de tour : les navires avancent. Renvoie la liste des navires qui arrivent
-## en Amérique (le jeu les remet sur la carte) et des messages.
+## Fin de tour : les navires avancent. Renvoie les navires qui arrivent en Amérique
+## (le jeu les remet sur la carte), ceux qui arrivent en Europe (le jeu ouvre alors
+## l'écran du port) et des messages.
 func avancer_voyages() -> Dictionary:
 	var arrives_amerique: Array[Unite] = []
+	var arrives_europe: Array[Unite] = []
 	var messages: Array[String] = []
 	for v in voyages.duplicate():
 		v["tours"] -= 1
@@ -182,8 +232,9 @@ func avancer_voyages() -> Dictionary:
 		var navire: Unite = v["navire"]
 		if v["vers"] == "europe":
 			navires_au_port.append(navire)
+			arrives_europe.append(navire)
 			messages.append("%s est arrivée à %s." % [navire.nom(), PORT])
 		else:
 			arrives_amerique.append(navire)
 			messages.append("%s est de retour dans le Nouveau Monde." % navire.nom())
-	return {"amerique": arrives_amerique, "messages": messages}
+	return {"amerique": arrives_amerique, "europe": arrives_europe, "messages": messages}

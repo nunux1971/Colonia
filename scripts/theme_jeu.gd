@@ -48,14 +48,15 @@ static func taille_pixel(taille: int) -> int:
 
 
 ## Un style fait d'une image découpée en 9 morceaux : les coins restent tels quels, les
-## bords et le centre sont répétés (TILE) pour couvrir n'importe quelle taille.
+## bords et le centre sont ÉTIRÉS pour couvrir n'importe quelle taille. (Les répéter,
+## « TILE », laisse des lignes fines aux raccords : chaque morceau répété « bave » d'un
+## pixel sur son voisin dans l'image. Nos images sont donc dessinées pour s'étirer sans
+## que ça se voie : des bandes de couleur unie.)
 static func style_image(fichier: String, bord: int, marge_interieure: int) -> StyleBoxTexture:
 	var s := StyleBoxTexture.new()
 	s.texture = load(DOSSIER + fichier)
 	s.set_texture_margin_all(bord)
 	s.set_content_margin_all(marge_interieure)
-	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
-	s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
 	return s
 
 
@@ -108,7 +109,10 @@ static func creer() -> Theme:
 
 	# --- fenêtres de dialogue : contenu en parchemin, barre de titre en bois
 	t.set_stylebox("panel", "AcceptDialog", style_cadre(16))
-	var bordure := style_image("bois.png", 0, 0)
+	var bordure := StyleBoxFlat.new()
+	bordure.bg_color = Color(0.39, 0.25, 0.13)
+	bordure.border_color = Color(0.12, 0.06, 0.03)
+	bordure.set_border_width_all(2)
 	bordure.expand_margin_left = 6
 	bordure.expand_margin_right = 6
 	bordure.expand_margin_bottom = 6

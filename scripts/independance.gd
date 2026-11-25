@@ -1,0 +1,227 @@
+## L'INDÉPENDANCE : le but de la partie.
+##
+## Comme dans l'original (et la version Python) :
+##   1. les CLOCHES de l'hôtel de ville font monter le soutien à l'indépendance de chaque
+##      colonie (Colonie.soutien) ; à 50 % et 100 %, les colons produisent davantage ;
+##   2. inquiet, le roi RENFORCE son armée (l'armée royale) ;
+##   3. quand la moitié des colons soutiennent la cause, on peut PROCLAMER l'indépendance
+##      (touche D) : l'Europe ferme ses ports, nos navires là-bas sont confisqués, et les
+##      vétérans fortifiés dans nos colonies deviennent l'ARMÉE CONTINENTALE ;
+##   4. l'armée royale DÉBARQUE par vagues près de nos colonies et attaque ;
+##   5. on GAGNE quand toute l'armée royale est détruite ; on PERD si elle prend toutes
+##      nos colonies.
+##
+## Les troupes royales sont des unités « rivales » dont le propriétaire est "roi" : le
+## combat, la capture des colonies, la sauvegarde… fonctionnent comme pour les rivaux.
+class_name Independance
+extends RefCounted
+
+## Soutien (en %) nécessaire pour proclamer l'indépendance.
+const SOUTIEN_REQUIS := 50
+## L'armée royale qui reste à débarquer : [rôle de l'unité, nombre].
+const DEPART := {"soldat": 6, "dragon": 3, "artillerie": 2}
+
+var jeu: Jeu
+## "" avant la déclaration, puis "guerre", et enfin "gagnee" ou "perdue".
+var etat := ""
+var armee := DEPART.duplicate()
+## Tours depuis le dernier débarquement.
+var minuteur := 0
+var _hasard := RandomNumberGenerator.new()
+
+
+func _init(le_jeu: Jeu) -> void:
+	jeu = le_jeu
+	_hasard.randomize()
+
+
+## Le soutien de l'ensemble des colons (moyenne pondérée par la population).
+func soutien_global() -> int:
+	var population := 0
+	var partisans := 0
+	for c in jeu.colonies:
+		population += c.population()
+		partisans += c.population() * c.soutien()
+	return 0 if population == 0 else partisans / population
+
+
+func taille_armee() -> int:
+	var n := 0
+	for role in armee:
+		n += armee[role]
+	return n
+
+
+func texte_armee() -> String:
+	return "%d réguliers, %d cavaliers, %d canons" % [armee["soldat"], armee["dragon"], armee["artillerie"]]
+
+
+func en_guerre() -> bool:
+	return etat == "guerre"
+
+
+## Peut-on proclamer l'indépendance ? Renvoie la raison du refus, ou "".
+func raison_refus() -> String:
+	if etat != "":
+		return "L'indépendance est déjà proclamée."
+	var s := soutien_global()
+	if s < SOUTIEN_REQUIS:
+		return "Seuls %d %% des colons soutiennent la cause : il en faut %d %%. Produisez des cloches (hôtel de ville) !" \
+				% [s, SOUTIEN_REQUIS]
+	return ""
+
+
+# ================================================================== la déclaration
+
+## Proclame l'indépendance. Renvoie le texte de la proclamation.
+func declarer() -> String:
+	etat = "guerre"
+	minuteur = 2                  # premier débarquement au tour suivant
+	# L'Europe ferme ses ports : ce qui s'y trouve (ou y va) est confisqué.
+	var europe := jeu.europe
+	var perdus := europe.navires_au_port.size() + europe.voyages.size()
+	europe.navires_au_port.clear()
+	europe.voyages.clear()
+	europe.quais.clear()
+	europe.impot = 0
+	# Les vétérans FORTIFIÉS dans une de nos colonies sont promus : armée continentale.
+	var promus := 0
+	for u in jeu.unites:
+		if u.specialite == "veteran" and u.est_militaire() and u.fortifie and jeu.colonie_en(u.case) != null:
+			u.specialite = "continental"
+			u.queue_redraw()
+			promus += 1
+	var texte := ("%d : les représentants des colonies proclament leur indépendance !\n" +
+			"Le roi ferme ses ports et envoie son armée mater la rébellion.\n\n" +
+			"Armée royale : %s.") % [jeu.annee(), texte_armee()]
+	if promus > 0:
+		texte += "\n%d vétéran%s fortifié%s rejoi%s l'armée continentale !" % [promus,
+				"s" if promus > 1 else "", "s" if promus > 1 else "", "gnent" if promus > 1 else "nt"]
+	if perdus > 0:
+		texte += "\n%d navire%s en Europe ou en mer %s confisqué%s." % [perdus, "s" if perdus > 1 else "",
+				"sont" if perdus > 1 else "est", "s" if perdus > 1 else ""]
+	texte += "\n\nDéfendez vos colonies : palissades, soldats fortifiés. Les troupes royales débarqueront par vagues."
+	return texte
+
+
+# ================================================================== un tour de jeu
+
+## Renvoie les nouvelles du tour ; « alertes » reçoit les événements graves (débarquements).
+func tour(alertes: Array[String]) -> Array[String]:
+	var nouvelles: Array[String] = []
+	if etat == "":
+		# Avant la guerre : plus l'esprit rebelle grandit, plus le roi renforce son armée.
+		var s := soutien_global()
+		if s >= 25 and _hasard.randf() < 0.02 + s / 2000.0:
+			var role: String = ["soldat", "soldat", "dragon", "artillerie"][_hasard.randi_range(0, 3)]
+			armee[role] += 1
+			nouvelles.append("Inquiet de l'esprit rebelle des colons, le roi renforce son armée.")
+		return nouvelles
+	if etat != "guerre":
+		return nouvelles
+
+	# Débarquement : une vague tous les 3 tours, près de notre colonie côtière la plus peuplée.
+	minuteur += 1
+	if minuteur >= 3 and taille_armee() > 0 and not jeu.colonies.is_empty():
+		minuteur = 0
+		var texte := _debarquer()
+		if texte != "":
+			nouvelles.append(texte)
+			alertes.append(texte)
+
+	# Les troupes royales marchent sur nos colonies et attaquent.
+	for u in _troupes():
+		if not u in jeu.unites_rivales:       # tuée pendant ce tour
+			continue
+		u.nouveau_tour()
+		var resultat := _ia(u)
+		if resultat != "":
+			nouvelles.append(resultat)
+
+	# Fin de la guerre ?
+	if taille_armee() == 0 and _troupes().is_empty():
+		etat = "gagnee"
+		_liberer_colonies()
+	elif jeu.colonies.is_empty():
+		etat = "perdue"
+	return nouvelles
+
+
+func _troupes() -> Array[Unite]:
+	var liste: Array[Unite] = []
+	for u in jeu.unites_rivales:
+		if u.proprietaire == "roi" and u.est_militaire():
+			liste.append(u)
+	return liste
+
+
+func _debarquer() -> String:
+	# La cible : une colonie au bord de l'eau (les navires du roi y accostent), la plus peuplée.
+	var cible: Colonie = null
+	for c in jeu.colonies:
+		if _est_cotiere(c.case) and (cible == null or c.population() > cible.population()):
+			cible = c
+	if cible == null:
+		cible = jeu.colonies[0]
+	var places: Array[Vector2i] = []
+	for d in Colonie.VOISINES:
+		var v: Vector2i = cible.case + d
+		if jeu.carte.dans_la_carte(v.x, v.y) and not jeu.carte.est_eau(v.x, v.y) \
+				and jeu.colonie_quelconque_en(v) == null and jeu.amerindiens.village_en(v) == null \
+				and jeu.unites_en(v).is_empty() and jeu.unite_rivale_en(v) == null:
+			places.append(v)
+	if places.is_empty():
+		return ""
+	var debarques := PackedStringArray()
+	for i in mini(4, taille_armee()):
+		var roles: Array = armee.keys().filter(func(r: String) -> bool: return armee[r] > 0)
+		var role: String = roles[_hasard.randi_range(0, roles.size() - 1)]
+		armee[role] -= 1
+		var u := jeu.creer_unite_rivale(role, places[_hasard.randi_range(0, places.size() - 1)], "roi")
+		u.specialite = "royal"
+		u.mouvements_restants = 0
+		u.queue_redraw()
+		debarques.append(u.nom().to_lower())
+	jeu.brouillard.reveler(cible.case, 2)
+	return "L'armée royale débarque près de %s : %s !" % [cible.nom, ", ".join(debarques)]
+
+
+func _est_cotiere(case: Vector2i) -> bool:
+	for d in Colonie.VOISINES:
+		var v: Vector2i = case + d
+		if jeu.carte.dans_la_carte(v.x, v.y) and jeu.carte.est_eau(v.x, v.y):
+			return true
+	return false
+
+
+## Une unité royale : elle va vers la colonie (ou l'unité) du joueur la plus proche et
+## l'attaque dès qu'elle est à côté. Elle garde une colonie reprise s'y elle est seule.
+func _ia(u: Unite) -> String:
+	var cible := Vector2i(-1, -1)
+	var meilleure := 9999
+	for c in jeu.colonies:
+		var d := _distance(c.case, u.case)
+		if d < meilleure:
+			cible = c.case
+			meilleure = d
+	if cible == Vector2i(-1, -1):
+		return ""
+	if _distance(cible, u.case) > 1:
+		jeu.rivaux.marcher_vers(u, cible)
+	if _distance(cible, u.case) == 1 and u.mouvements_restants > 0:
+		return Combat.combattre(jeu, u, cible)
+	return ""
+
+
+## Victoire : les colonies que le roi avait prises nous reviennent, ses colons aussi.
+func _liberer_colonies() -> void:
+	for c in jeu.colonies_rivales.duplicate():
+		if c.proprietaire == "roi":
+			jeu.capturer_colonie(c, "", null)
+	for u in jeu.unites_rivales.duplicate():
+		if u.proprietaire == "roi":
+			jeu.transferer_unite(u, "")
+
+
+static func _distance(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))

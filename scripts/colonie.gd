@@ -275,6 +275,37 @@ func affecter_batiment(h: Habitant, cle: String) -> String:
 
 # ------------------------------------------------------------------ production
 
+## Cloches nécessaires par habitant pour un soutien à l'indépendance de 100 %.
+const CLOCHES_PAR_COLON := 200
+
+
+## Le SOUTIEN À L'INDÉPENDANCE (en %) : les cloches accumulées, rapportées à la population.
+## Plus la colonie grandit, plus il faut de cloches pour la garder acquise à la cause.
+func soutien() -> int:
+	if population() == 0:
+		return 0
+	return mini(100, cloches * 100 / (population() * CLOCHES_PAR_COLON))
+
+
+## Les « Fils de la Liberté » travaillent avec ardeur : +1 par travailleur à 50 % de
+## soutien, +2 à 100 % (comme dans l'original).
+func bonus_liberte() -> int:
+	var s := soutien()
+	return 2 if s >= 100 else (1 if s >= 50 else 0)
+
+## Ce qu'un ouvrier produit dans un bâtiment, comme dans l'original : un colon libre
+## produit le taux normal (3), un expert le double (6), un serviteur 2, un criminel 1.
+func _taux_ouvrier(h: Habitant, cle: String, taux: int) -> int:
+	if h.specialite == Regles.METIERS_BATIMENTS.get(cle, "-"):
+		return taux * 2
+	match h.specialite:
+		"serviteur":
+			return taux * 2 / 3
+		"criminel":
+			return taux / 3
+	return taux
+
+
 ## La case de la colonie produit toute seule : de la nourriture et un second bien.
 func rendement_centre(carte: DonneesCarte) -> Dictionary:
 	var r := Regles.rendement_case(carte, case.x, case.y)
@@ -305,10 +336,16 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 		prod[bien] += centre[bien]
 
 	var cases := {}
+	var bonus := bonus_liberte()
 	for h in habitants:
 		if h.poste == "case":
 			var c: Vector2i = case + Vector2i(h.dx, h.dy)
 			var n: int = Regles.rendement_case(carte, c.x, c.y).get(h.bien, 0)
+			# Un expert dans son métier : +2 pour le fermier et le pêcheur, le double sinon.
+			if n > 0 and h.specialite == Regles.metier(h, carte, case):
+				n = n + 2 if h.specialite in ["fermier", "pecheur"] else n * 2
+			if n > 0:
+				n += bonus
 			prod[h.bien] += n
 			cases[Vector2i(h.dx, h.dy)] = [h.bien, n]
 
@@ -322,7 +359,9 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 		if not batiment_disponible(cle):
 			batiments[cle] = [0, 0]
 			continue
-		var possible: int = b.get("base", 0) + b["taux"] * dans_batiment(cle).size()
+		var possible: int = b.get("base", 0)
+		for h in dans_batiment(cle):
+			possible += _taux_ouvrier(h, cle, b["taux"]) + bonus
 		if cle == "hotel" and "imprimerie" in construits:
 			possible = possible * 3 / 2
 		var reel := possible
@@ -340,7 +379,8 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 
 
 ## Fin de tour : applique la production, la croissance et les constructions.
-## Renvoie { "evenements": [textes…], "naissances": nombre de nouveaux colons }.
+## Renvoie { "evenements": [textes…], "naissances": nombre de nouveaux colons,
+##           "croix": croix produites (elles vont à l'Europe : voir Europe.ajouter_croix) }.
 func tour(carte: DonneesCarte) -> Dictionary:
 	var evenements: Array[String] = []
 	var naissances := 0
@@ -364,6 +404,23 @@ func tour(carte: DonneesCarte) -> Dictionary:
 		entrepot["Nourriture"] -= Regles.NOURRITURE_CROISSANCE
 		naissances += 1
 		evenements.append("%s prospère : un nouveau colon est né !" % nom)
+
+	# Apprentissage sur le tas : un colon libre qui pratique un métier peut en devenir
+	# expert. Sa chance grandit avec l'expérience : 0,05 % par tour de pratique, jusqu'à 5 %
+	# par tour (au bout de 100 tours). En moyenne, il faut une quarantaine de tours.
+	for h in habitants:
+		var m := Regles.metier(h, carte, case)
+		if h.specialite != "" or m == "" or m in Regles.METIERS_SAVANTS:
+			continue
+		if m != h.metier_pratique:          # nouveau métier : on repart de zéro
+			h.metier_pratique = m
+			h.experience = 0
+		h.experience = mini(h.experience + 1, 200)
+		if randf() < mini(h.experience, 100) / 2000.0:
+			h.specialite = m
+			h.experience = 0
+			evenements.append("%s : à force de pratique, un colon libre devient %s !" % [nom,
+					String(Regles.SPECIALITES[m]["nom"]).to_lower()])
 
 	# Construction
 	if projet != "":
@@ -393,7 +450,7 @@ func tour(carte: DonneesCarte) -> Dictionary:
 		evenements.append("Entrepôt de %s plein : %s perdus." % [nom, ", ".join(perdus)])
 
 	queue_redraw()
-	return {"evenements": evenements, "naissances": naissances}
+	return {"evenements": evenements, "naissances": naissances, "croix": r["prod"]["Croix"]}
 
 
 ## Les constructions pas encore réalisées, dans l'ordre conseillé.
