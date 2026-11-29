@@ -38,7 +38,6 @@ var texture_carte: Texture2D
 var _unites_dehors: Callable      # unités sur la case de la colonie (aux portes)
 var _navires_au_port: Callable    # navires sur la case de la colonie
 
-var _sprites_colonies: Texture2D
 
 
 ## Ouvre l'écran sur une colonie. « occupees_ » : cases exploitées par les autres colonies.
@@ -51,8 +50,6 @@ func ouvrir(c: Colonie, carte_: DonneesCarte, brouillard_: Brouillard, occupees_
 	texture_carte = texture_carte_
 	_unites_dehors = unites_dehors
 	_navires_au_port = navires_au_port
-	if _sprites_colonies == null:
-		_sprites_colonies = load("res://assets/tuiles/colonies.png")
 	_texte_message = "Glissez les colons vers une case ou un bâtiment. Cliquez sur une case exploitée pour changer de production."
 	visible = true
 	rafraichir()
@@ -390,15 +387,15 @@ func _case(d: Vector2i, r: Dictionary) -> Control:
 
 ## Les maisons de la colonie au centre de la grille (murs, puis toits teintés).
 func _dessiner_colonie(zone: Control) -> void:
-	var colonne := 0 if colonie.population() < 4 else 1
-	for ligne in 2:
-		var morceau := AtlasTexture.new()
-		morceau.atlas = _sprites_colonies
-		morceau.region = Rect2(colonne * 32, ligne * 32, 32, 32)
-		var img := _image(morceau, TAILLE_CASE, TextureRect.STRETCH_SCALE)
-		if ligne == 1:
-			img.modulate = colonie.couleur_nation
-		zone.add_child(img)
+	# Un Control vide posé par-dessus la case : son signal « draw » nous laisse dessiner
+	# dedans avec les mêmes fonctions que sur la carte (le dessin de 48 px, agrandi ×2).
+	var dessin := Control.new()
+	dessin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dessin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dessin.draw.connect(func() -> void:
+		Habitats.dessiner(dessin, Habitats.colonne_colonie(colonie.population()), colonie.couleur_nation,
+				Habitats.fort_de(colonie.construits), Rect2(0, 0, TAILLE_CASE, TAILLE_CASE)))
+	zone.add_child(dessin)
 
 
 ## Construction en cours.

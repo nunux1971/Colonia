@@ -105,13 +105,7 @@ func explorer(u: Unite) -> String:
 	return "Une vieille carte trouvée dans les ruines révèle les terres alentour."
 
 
-## Le dessin d'une ruine (5e colonne de villages.png).
+## Le dessin d'une ruine (voir habitats.gd).
 class Ruine extends Node2D:
-	static var _planche: Texture2D
-
-	func _init() -> void:
-		if _planche == null:
-			_planche = load("res://assets/tuiles/villages.png")
-
 	func _draw() -> void:
-		draw_texture_rect_region(_planche, Rect2(0, 0, 32, 32), Rect2(4 * 32, 0, 32, 32))
+		Habitats.dessiner(self, Habitats.RUINES, Color.WHITE)

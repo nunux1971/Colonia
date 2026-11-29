@@ -95,6 +95,7 @@ func tour(cloches_du_tour: int) -> String:
 		for c in jeu.colonies:
 			if c.population() >= 3 and not "palissade" in c.construits:
 				c.construits.append("palissade")
+				c.queue_redraw()
 	if a("coronado"):
 		for c in jeu.colonies_rivales:
 			jeu.brouillard.reveler(c.case, 1)

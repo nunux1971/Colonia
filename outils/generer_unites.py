@@ -1,0 +1,493 @@
+"""Les UNITÉS de Nouveau Monde : colons, soldats, cavaliers, navires, chariot, canon.
+
+Lancer :  python3 outils/generer_unites.py      (nécessite numpy et pillow)
+Sortie :  assets/tuiles/personnages.png et assets/tuiles/unites.png
+
+Dessins de 32 × 32, éclairés d'en haut à gauche, avec un contour sombre et une petite
+ombre au sol. Le fanion de la nation est ajouté par le jeu en haut à gauche : on laisse
+ce coin à peu près libre.
+
+personnages.png : une LIGNE par spécialité (couleur de l'habit, même ordre que
+Regles.ORDRE_SPECIALITES), une COLONNE par équipement :
+  0 = sans équipement (avec l'outil de son métier) · 1 = outils (pionnier)
+  2 = mousquets (soldat) · 3 = mousquets + chevaux (dragon) · 4 = chevaux (éclaireur)
+unites.png : 6 par rangée : caravelle, (5 colons, gardés pour compatibilité), canon,
+navire marchand, galion, corsaire, frégate, chariot.
+"""
+import os, math
+import numpy as np
+from PIL import Image, ImageDraw
+
+T = 32
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "tuiles")
+CONTOUR = (24, 18, 12, 255)
+OMBRE = (0, 0, 0, 70)
+PEAU, PEAU_O, PEAU_C = (234, 186, 142), (190, 138, 98), (250, 212, 172)
+
+
+def teinte(c, f):
+    return tuple(max(0, min(255, int(round(v * f)))) for v in c[:3]) + (255,)
+
+
+class Toile:
+    def __init__(self):
+        self.im = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+        self.d = ImageDraw.Draw(self.im)
+
+    def px(self, x, y, c):
+        if 0 <= x < T and 0 <= y < T:
+            self.im.putpixel((int(x), int(y)), c if len(c) == 4 else c + (255,))
+
+    def rect(self, x0, y0, x1, y1, c):
+        self.d.rectangle((x0, y0, x1, y1), fill=c if len(c) == 4 else c + (255,))
+
+    def ligne(self, x0, y0, x1, y1, c, w=1):
+        self.d.line((x0, y0, x1, y1), fill=c if len(c) == 4 else c + (255,), width=w)
+
+    def poly(self, pts, c):
+        self.d.polygon(pts, fill=c if len(c) == 4 else c + (255,))
+
+    def ellipse(self, x0, y0, x1, y1, c):
+        self.d.ellipse((x0, y0, x1, y1), fill=c if len(c) == 4 else c + (255,))
+
+    def finir(self, ombre=(16, 29, 9, 2), sillage=False):
+        """Contour d'un pixel autour du dessin, puis l'ombre au sol (ou le sillage) dessous."""
+        a = np.array(self.im)
+        plein = a[:, :, 3] == 255
+        g = np.zeros_like(plein)
+        g[1:, :] |= plein[:-1, :]; g[:-1, :] |= plein[1:, :]
+        g[:, 1:] |= plein[:, :-1]; g[:, :-1] |= plein[:, 1:]
+        a[g & ~plein] = CONTOUR
+        if ombre:
+            cx, cy, rx, ry = ombre
+            yy, xx = np.mgrid[0:T, 0:T]
+            dans = ((xx + 0.5 - cx) / rx) ** 2 + ((yy + 0.5 - cy) / ry) ** 2 <= 1
+            vide = a[:, :, 3] == 0
+            a[dans & vide] = OMBRE
+        if sillage:
+            for x, y, c in sillage:
+                if 0 <= x < T and 0 <= y < T and a[y, x, 3] < 255:
+                    a[y, x] = c
+        return Image.fromarray(a, "RGBA")
+
+
+# ====================================================================== personnages
+
+def chapeau(t, genre, cx, haut):
+    """haut : la ligne du haut du crâne."""
+    noir, noir_c = (38, 32, 28), (74, 64, 56)
+    if genre == "tricorne":
+        t.poly([(cx - 5, haut + 2), (cx + 4, haut + 2), (cx + 3, haut - 1), (cx - 4, haut - 1)], noir)
+        t.ligne(cx - 5, haut + 2, cx + 4, haut + 2, noir_c)
+        t.px(cx - 1, haut - 2, noir)
+    elif genre == "large":
+        t.rect(cx - 5, haut + 1, cx + 4, haut + 2, (112, 78, 42))
+        t.rect(cx - 3, haut - 2, cx + 2, haut + 1, (138, 96, 52))
+        t.ligne(cx - 3, haut, cx + 2, haut, (90, 60, 30))
+    elif genre == "shako":
+        t.rect(cx - 3, haut - 4, cx + 2, haut + 1, (32, 32, 44))
+        t.rect(cx - 3, haut + 1, cx + 3, haut + 2, (20, 20, 28))
+        t.px(cx - 1, haut - 3, (232, 202, 92)); t.px(cx, haut - 3, (232, 202, 92))
+        t.px(cx - 1, haut - 5, (220, 40, 40)); t.px(cx - 1, haut - 6, (240, 240, 240))
+    elif genre == "bonnet":                              # bonnet de laine (trappeur, pêcheur)
+        t.rect(cx - 3, haut - 1, cx + 2, haut + 1, (170, 60, 40))
+        t.px(cx + 3, haut, (170, 60, 40)); t.px(cx + 4, haut + 1, (140, 44, 30))
+    elif genre == "toque":                               # toque de fourrure
+        t.rect(cx - 3, haut - 2, cx + 2, haut + 1, (120, 86, 52))
+        t.px(cx - 2, haut - 2, (160, 120, 80)); t.ligne(cx + 3, haut, cx + 5, haut + 4, (110, 78, 46))
+    elif genre == "ourson":                              # bonnet à poil des troupes royales
+        t.rect(cx - 3, haut - 5, cx + 2, haut + 1, (30, 26, 24))
+        t.px(cx - 2, haut - 4, (60, 54, 50)); t.px(cx - 3, haut - 2, (60, 54, 50))
+    elif genre == "nu":
+        t.rect(cx - 3, haut, cx + 2, haut + 1, (70, 46, 26))
+
+
+def pieton(habit, coiffe="tricorne", objet=None, culotte=(222, 214, 192), baudrier=False, cheveux=(70, 46, 26)):
+    """Un personnage debout, de trois quarts : tête, habit long, culottes, bottes."""
+    t = Toile()
+    cx = 16
+    hc, ho, hs = teinte(habit, 1.22), teinte(habit, 0.74), teinte(habit, 0.55)
+    # Jambes et bottes.
+    t.rect(cx - 3, 21, cx - 2, 26, culotte); t.rect(cx + 1, 21, cx + 2, 26, teinte(culotte, 0.85))
+    t.rect(cx - 4, 26, cx - 1, 28, (44, 32, 22)); t.rect(cx + 1, 26, cx + 3, 28, (34, 24, 16))
+    t.px(cx - 4, 26, (80, 60, 44))
+    # Le manteau : basques évasées, revers clairs, boutons.
+    t.poly([(cx - 4, 12), (cx + 3, 12), (cx + 5, 23), (cx - 6, 23)], habit)
+    t.ligne(cx - 4, 13, cx - 6, 22, hc)
+    t.poly([(cx + 2, 12), (cx + 3, 12), (cx + 5, 23), (cx + 2, 23)], ho)
+    t.ligne(cx, 14, cx, 22, hs)
+    t.ligne(cx - 1, 13, cx - 1, 17, hc)
+    for y in (15, 17, 19):
+        t.px(cx + 1, y, (232, 204, 96))
+    t.rect(cx - 4, 18, cx + 3, 18, teinte(habit, 0.62))     # ceinture
+    if baudrier:                                            # baudriers blancs croisés
+        for k in range(8):
+            t.px(cx - 4 + k, 12 + k, (236, 232, 220))
+            t.px(cx + 3 - k, 12 + k, (210, 206, 196))
+    # Bras : gauche le long du corps, droit légèrement en avant.
+    t.ligne(cx - 5, 13, cx - 6, 19, hc, 2)
+    t.px(cx - 6, 20, PEAU); t.px(cx - 5, 20, PEAU_O)
+    t.ligne(cx + 4, 13, cx + 5, 19, ho, 2)
+    t.px(cx + 5, 20, PEAU_O); t.px(cx + 6, 20, PEAU_O)
+    # Cou, tête, cheveux.
+    t.rect(cx - 1, 11, cx + 1, 12, PEAU_O)
+    t.rect(cx - 3, 5, cx + 2, 10, PEAU)
+    t.ligne(cx + 2, 6, cx + 2, 10, PEAU_O)
+    t.px(cx - 3, 5, PEAU_C)
+    t.px(cx - 2, 7, (40, 30, 22)); t.px(cx + 1, 7, (40, 30, 22))
+    t.px(cx - 1, 9, PEAU_O)
+    t.rect(cx - 3, 4, cx + 2, 5, cheveux); t.px(cx + 3, 6, cheveux); t.px(cx + 3, 7, cheveux)
+    chapeau(t, coiffe, cx, 4)
+    outil(t, objet, cx)
+    return t.finir()
+
+
+def outil(t, objet, cx):
+    bois, bois_c, fer, fer_c = (118, 78, 38), (156, 108, 56), (130, 132, 142), (214, 216, 226)
+    if objet == "mousquet":                     # sur l'épaule, baïonnette au canon
+        t.ligne(cx + 6, 3, cx + 5, 22, bois)
+        t.ligne(cx + 7, 3, cx + 6, 20, (80, 52, 26))
+        t.ligne(cx + 6, 0, cx + 6, 3, fer_c)
+        t.px(cx + 5, 22, (70, 46, 22)); t.px(cx + 6, 23, (70, 46, 22))
+    elif objet == "pioche":                     # pioche sur l'épaule
+        t.ligne(cx - 10, 26, cx + 4, 6, bois)
+        t.ligne(cx - 9, 26, cx + 5, 6, bois_c)
+        t.ligne(cx, 3, cx + 9, 9, fer)
+        t.ligne(cx, 2, cx + 9, 8, fer_c)
+        t.px(cx - 1, 2, fer_c); t.px(cx + 10, 9, fer)
+    elif objet == "baluchon":                   # bâton et baluchon
+        t.ligne(cx + 9, 6, cx + 5, 21, bois)
+        t.ellipse(cx + 7, 3, cx + 12, 8, (206, 186, 146))
+        t.px(cx + 8, 4, (236, 222, 190)); t.px(cx + 11, 7, (160, 140, 104))
+    elif objet == "fourche":
+        t.ligne(cx + 7, 2, cx + 6, 26, bois)
+        for dx in (-1, 1, 3):
+            t.ligne(cx + 6 + dx, 0, cx + 6 + dx, 3, fer_c)
+        t.ligne(cx + 5, 3, cx + 9, 3, fer)
+    elif objet == "canne":                      # canne à pêche et poisson
+        t.ligne(cx + 5, 22, cx + 12, 1, bois_c)
+        t.ligne(cx + 12, 1, cx + 13, 10, (220, 220, 220, 180))
+        t.rect(cx + 12, 10, cx + 14, 11, (150, 170, 190))
+    elif objet == "hache":
+        t.ligne(cx + 7, 8, cx + 5, 24, bois)
+        t.poly([(cx + 7, 6), (cx + 11, 5), (cx + 11, 11), (cx + 7, 10)], fer)
+        t.ligne(cx + 11, 5, cx + 11, 11, fer_c)
+    elif objet == "peaux":                      # ballot de fourrures sur l'épaule
+        t.ellipse(cx + 2, 9, cx + 10, 15, (140, 100, 60))
+        t.px(cx + 4, 10, (180, 140, 96)); t.px(cx + 7, 13, (100, 70, 40)); t.px(cx + 9, 11, (180, 140, 96))
+    elif objet == "lanterne":                   # pic de mineur et lanterne
+        t.ligne(cx + 7, 10, cx + 6, 24, bois)
+        t.ligne(cx + 4, 9, cx + 11, 12, fer)
+        t.rect(cx - 9, 18, cx - 7, 21, (230, 200, 80)); t.px(cx - 8, 17, (60, 50, 40))
+    elif objet == "argent":                     # pépite d'argent
+        t.ligne(cx + 7, 10, cx + 6, 24, bois)
+        t.ligne(cx + 4, 9, cx + 11, 12, fer)
+        t.ellipse(cx - 9, 18, cx - 6, 21, (210, 214, 226))
+    elif objet == "plante":                     # gerbe (canne, tabac, coton)
+        t.ligne(cx + 7, 8, cx + 6, 22, (90, 140, 50))
+        t.ellipse(cx + 5, 4, cx + 10, 10, (110, 170, 60)); t.px(cx + 7, 5, (160, 210, 90))
+    elif objet == "coton":
+        t.ligne(cx + 7, 8, cx + 6, 22, (100, 80, 50))
+        for x, y in ((cx + 6, 5), (cx + 9, 7), (cx + 5, 8)):
+            t.ellipse(x - 1, y - 1, x + 1, y + 1, (246, 246, 240))
+    elif objet == "marteau":
+        t.ligne(cx + 7, 12, cx + 5, 22, bois)
+        t.rect(cx + 5, 9, cx + 10, 12, fer); t.ligne(cx + 5, 9, cx + 10, 9, fer_c)
+    elif objet == "scie":
+        t.poly([(cx + 4, 8), (cx + 11, 18), (cx + 9, 19), (cx + 3, 10)], fer_c)
+        t.rect(cx + 3, 7, cx + 5, 9, bois)
+    elif objet == "tonneau":
+        t.rect(cx + 5, 16, cx + 10, 22, (140, 92, 46)); t.ligne(cx + 5, 18, cx + 10, 18, fer)
+        t.ligne(cx + 5, 21, cx + 10, 21, fer)
+    elif objet == "rouleau":                    # rouleau de tissu
+        t.rect(cx + 5, 14, cx + 11, 18, (200, 90, 110)); t.ligne(cx + 5, 14, cx + 11, 14, (236, 150, 164))
+    elif objet == "livre":
+        t.rect(cx + 5, 15, cx + 9, 19, (110, 30, 30)); t.ligne(cx + 6, 16, cx + 6, 18, (230, 220, 190))
+    elif objet == "plume":                      # rouleau de parchemin
+        t.rect(cx + 5, 14, cx + 9, 19, (240, 230, 200)); t.ligne(cx + 10, 10, cx + 7, 16, (250, 250, 250))
+    elif objet == "croix":
+        t.ligne(cx + 7, 4, cx + 7, 22, bois)
+        t.ligne(cx + 5, 8, cx + 9, 8, bois)
+    elif objet == "longue_vue":
+        t.ligne(cx + 4, 8, cx + 10, 5, (180, 150, 80), 2)
+    elif objet == "chaines":
+        for k in range(4):
+            t.px(cx - 7 + k * 2, 21, (120, 120, 130)); t.px(cx - 6 + k * 2, 22, (90, 90, 100))
+    elif objet == "arc":
+        t.d.arc((cx + 3, 4, cx + 11, 24), 270, 90, fill=(120, 76, 32, 255))
+        t.ligne(cx + 7, 4, cx + 7, 24, (220, 210, 180))
+
+
+def cavalier(habit, coiffe="shako", arme=True, robe=(134, 86, 46), baudrier=False):
+    """Un cavalier, cheval de profil tourné vers la droite."""
+    t = Toile()
+    ro, rc, crin = teinte(robe, 0.7), teinte(robe, 1.2), (48, 30, 16)
+    # Jambes (arrière plus sombres), sabots.
+    for x, c in ((8, ro), (11, robe), (20, ro), (23, robe)):
+        t.ligne(x, 22, x, 27, c, 2)
+        t.rect(x, 28, x + 1, 28, (34, 24, 14))
+    # Corps arrondi, croupe, poitrail.
+    t.ellipse(6, 14, 25, 24, robe)
+    t.ligne(8, 15, 22, 15, rc)
+    t.ligne(7, 22, 24, 22, ro)
+    # Encolure et tête.
+    t.poly([(21, 17), (25, 9), (28, 8), (31, 12), (30, 14), (27, 13), (25, 19)], robe)
+    t.ligne(25, 10, 28, 9, rc)
+    t.px(28, 10, (16, 10, 6)); t.px(30, 13, ro)
+    t.ligne(22, 12, 25, 8, crin, 2)                  # crinière
+    t.ligne(6, 15, 3, 23, crin, 2)                   # queue
+    # Tapis de selle aux couleurs de l'habit.
+    t.rect(11, 14, 17, 19, teinte(habit, 0.8)); t.ligne(11, 19, 17, 19, (230, 200, 90))
+    # Le cavalier.
+    hc, ho = teinte(habit, 1.22), teinte(habit, 0.72)
+    t.rect(12, 7, 17, 15, habit)
+    t.ligne(12, 7, 12, 14, hc); t.ligne(17, 8, 17, 15, ho)
+    if baudrier:
+        for k in range(6):
+            t.px(12 + k, 8 + k, (236, 232, 220))
+    t.ligne(14, 15, 15, 20, (222, 214, 192), 2)       # jambe
+    t.rect(14, 20, 16, 22, (40, 28, 18))              # botte
+    t.ligne(18, 9, 20, 13, ho, 2)                     # bras vers les rênes
+    t.ligne(20, 13, 25, 11, (60, 40, 20))             # rênes
+    t.rect(13, 2, 17, 6, PEAU); t.ligne(17, 3, 17, 6, PEAU_O)
+    t.px(16, 4, (40, 30, 22))
+    t.rect(13, 1, 17, 2, (70, 46, 26))
+    chapeau(t, coiffe, 15, 1)
+    if arme:                                          # mousquet porté droit
+        t.ligne(11, 0, 10, 16, (100, 64, 30))
+        t.ligne(11, 0, 11, 2, (214, 216, 226))
+    return t.finir(ombre=(16, 29, 12, 2))
+
+
+# Même ordre que Regles.ORDRE_SPECIALITES : (clé, couleur de l'habit, coiffe, outil).
+SPECIALITES = [
+    ("", (232, 228, 214), "tricorne", "baluchon"),
+    ("pionnier", (176, 90, 40), "large", "pioche"),
+    ("eclaireur", (100, 120, 50), "large", "longue_vue"),
+    ("fermier", (176, 140, 60), "large", "fourche"),
+    ("pecheur", (60, 110, 150), "bonnet", "canne"),
+    ("bucheron", (150, 50, 40), "bonnet", "hache"),
+    ("trappeur", (120, 100, 70), "toque", "peaux"),
+    ("mineur", (90, 90, 96), "large", "lanterne"),
+    ("argentier", (170, 172, 186), "large", "argent"),
+    ("sucrier", (110, 160, 80), "large", "plante"),
+    ("tabaculteur", (140, 110, 50), "large", "plante"),
+    ("cotonnier", (214, 206, 150), "large", "coton"),
+    ("charpentier", (160, 110, 50), "tricorne", "scie"),
+    ("forgeron", (70, 70, 76), "nu", "marteau"),
+    ("armurier", (80, 90, 120), "tricorne", "marteau"),
+    ("distillateur", (130, 70, 40), "tricorne", "tonneau"),
+    ("tabagiste", (110, 80, 50), "tricorne", "plante"),
+    ("tisserand", (190, 80, 100), "tricorne", "rouleau"),
+    ("pelletier", (130, 90, 60), "toque", "peaux"),
+    ("homme_etat", (60, 50, 90), "tricorne", "plume"),
+    ("predicateur", (40, 36, 36), "large", "croix"),
+    ("serviteur", (150, 140, 120), "nu", None),
+    ("criminel", (110, 100, 90), "nu", "chaines"),
+    ("converti", (176, 120, 80), "nu", "arc"),
+    ("veteran", (40, 78, 190), "tricorne", None),
+    ("continental", (26, 40, 96), "tricorne", None),
+    ("royal", (196, 34, 30), "ourson", None),
+]
+
+
+def personnages():
+    images = []
+    for cle, couleur, coiffe, objet in SPECIALITES:
+        militaire = cle in ("veteran", "continental", "royal")
+        culotte = (236, 222, 180) if cle == "continental" else (222, 214, 192)
+        coiffe_soldat = "tricorne" if cle in ("veteran", "continental") else ("ourson" if cle == "royal" else "shako")
+        cheveux = (24, 20, 16) if cle == "converti" else (70, 46, 26)
+        images.append(pieton(couleur, coiffe, objet, culotte, baudrier=militaire, cheveux=cheveux))
+        images.append(pieton(couleur, coiffe if coiffe != "nu" else "large", "pioche", culotte, cheveux=cheveux))
+        images.append(pieton(couleur, coiffe_soldat, "mousquet", culotte, baudrier=True, cheveux=cheveux))
+        images.append(cavalier(couleur, coiffe_soldat, True, baudrier=True))
+        images.append(cavalier(couleur, coiffe if coiffe not in ("nu",) else "large", False,
+                               robe=(170, 140, 100) if cle == "eclaireur" else (134, 86, 46)))
+    return images
+
+
+# ====================================================================== navires
+
+BOIS = [(132, 82, 40), (92, 56, 26), (176, 122, 66), (60, 36, 16)]   # coque : base, ombre, clair, très sombre
+VOILE = [(246, 242, 230), (206, 198, 180), (170, 160, 140)]
+
+
+def voile(t, x0, y0, x1, y1, couleurs=VOILE, gonflee=True):
+    """Une voile carrée gonflée par le vent : bord gauche éclairé, ventre ombré à droite."""
+    for y in range(y0, y1 + 1):
+        bombe = int(1.5 * math.sin(math.pi * (y - y0) / max(1, y1 - y0))) if gonflee else 0
+        for x in range(x0, x1 + 1 + bombe):
+            k = (x - x0) / max(1, x1 + bombe - x0)
+            c = couleurs[0] if k < 0.55 else couleurs[1] if k < 0.85 else couleurs[2]
+            t.px(x, y, c)
+    t.ligne(x0 - 1, y0, x1 + 1, y0, BOIS[3])         # vergue
+
+
+def coque(t, x0, x1, y_pont, y_quille, chateau_arriere=0, chateau_avant=0, sabords=0, bande=None, couleurs=BOIS):
+    base, ombre, clair, noir = couleurs
+    t.poly([(x0, y_pont), (x1, y_pont), (x1 - 3, y_quille), (x0 + 4, y_quille)], base)
+    if chateau_arriere:
+        t.rect(x0, y_pont - chateau_arriere, x0 + 6, y_pont, base)
+        t.ligne(x0, y_pont - chateau_arriere, x0 + 6, y_pont - chateau_arriere, clair)
+        t.px(x0 + 2, y_pont - chateau_arriere + 1, (230, 200, 100))   # fanal
+    if chateau_avant:
+        t.rect(x1 - 5, y_pont - chateau_avant, x1, y_pont, base)
+    t.ligne(x0, y_pont, x1, y_pont, clair)
+    t.ligne(x0 + 4, y_quille, x1 - 3, y_quille, noir)
+    t.ligne(x0 + 2, y_quille - 1, x1 - 2, y_quille - 1, ombre)
+    if bande:
+        t.ligne(x0 + 1, y_pont + 2, x1 - 1, y_pont + 2, bande)
+    for k in range(sabords):
+        x = x0 + 5 + k * ((x1 - x0 - 8) // max(1, sabords))
+        t.rect(x, y_pont + 2, x + 1, y_pont + 3, (30, 18, 8))
+    # Beaupré.
+    t.ligne(x1, y_pont, x1 + 3, y_pont - 4, ombre)
+
+
+def mat(t, x, haut, bas):
+    t.ligne(x, haut, x, bas, BOIS[3])
+
+
+VAGUES = [(236, 244, 255, 255), (180, 210, 240, 200)]
+
+
+def sillage(y, x0, x1):
+    """L'écume le long de la coque : des petites vagues irrégulières, plus fortes à la proue
+    (à droite, le navire avance vers la droite)."""
+    pts = []
+    motif = [0, 1, 1, 0, 2, 1, 0, 0, 1, 2]
+    for x in range(x0, x1):
+        k = motif[x % len(motif)]
+        if k == 1:
+            pts.append((x, y, VAGUES[0]))
+        elif k == 2:
+            pts.append((x, y - 1, VAGUES[0])); pts.append((x, y, VAGUES[1]))
+    for k in range(3):                                   # la vague d'étrave
+        pts.append((x1 - k, y - 2 - k, VAGUES[0]))
+    return pts
+
+
+def caravelle():
+    t = Toile()
+    mat(t, 12, 5, 20); mat(t, 21, 2, 20)
+    t.poly([(11, 6), (11, 19), (4, 19)], VOILE[0])               # voile latine
+    t.ligne(10, 9, 10, 18, VOILE[1])
+    voile(t, 15, 5, 26, 16)
+    t.poly([(21, 0), (25, 1), (21, 2)], (220, 40, 40))           # flamme
+    coque(t, 3, 29, 20, 26, chateau_arriere=3, sabords=3)
+    return t.finir(ombre=None, sillage=sillage(28, 2, 30))
+
+
+def marchand():
+    t = Toile()
+    mat(t, 11, 4, 19); mat(t, 21, 2, 19)
+    voile(t, 6, 5, 15, 11); voile(t, 6, 13, 15, 17)
+    voile(t, 16, 3, 26, 10); voile(t, 16, 12, 26, 17)
+    coque(t, 2, 29, 19, 26, chateau_arriere=3, bande=(220, 190, 110))
+    for x in (8, 14, 20):                                        # caisses sur le pont
+        t.rect(x, 17, x + 2, 18, (170, 130, 70))
+    return t.finir(ombre=None, sillage=sillage(28, 1, 30))
+
+
+def galion():
+    t = Toile()
+    mat(t, 8, 5, 18); mat(t, 16, 1, 18); mat(t, 24, 4, 18)
+    voile(t, 4, 6, 11, 11); voile(t, 4, 13, 11, 16)
+    voile(t, 12, 2, 20, 8); voile(t, 12, 10, 20, 16)
+    voile(t, 21, 5, 28, 10); voile(t, 21, 12, 28, 16)
+    for x0 in (4, 12, 21):                                       # croix rouges
+        t.ligne(x0 + 3, 11 if x0 != 12 else 9, x0 + 3, 16, (200, 40, 40))
+    coque(t, 1, 30, 18, 27, chateau_arriere=5, chateau_avant=2, sabords=5, bande=(220, 190, 80))
+    return t.finir(ombre=None, sillage=sillage(29, 0, 31))
+
+
+def corsaire():
+    t = Toile()
+    sombre = [(74, 72, 72), (54, 52, 52), (40, 38, 38)]
+    mat(t, 12, 3, 19); mat(t, 21, 1, 19)
+    voile(t, 7, 4, 16, 10, sombre); voile(t, 7, 12, 16, 17, sombre)
+    voile(t, 17, 2, 27, 9, sombre); voile(t, 17, 11, 27, 17, sombre)
+    t.poly([(21, 0), (26, 0), (26, 2), (21, 2)], (20, 20, 20))   # pavillon noir
+    t.px(23, 1, (240, 240, 240))
+    coque(t, 3, 29, 19, 25, sabords=4, couleurs=[(72, 54, 40), (48, 34, 24), (104, 80, 60), (30, 20, 12)])
+    return t.finir(ombre=None, sillage=sillage(27, 2, 30))
+
+
+def fregate():
+    t = Toile()
+    mat(t, 8, 4, 17); mat(t, 16, 0, 17); mat(t, 24, 3, 17)
+    for x0, x1 in ((4, 12), (12, 20), (20, 28)):
+        haut = 1 if x0 == 12 else 4
+        voile(t, x0 + 1, haut + 1, x1 - 1, haut + 5)
+        voile(t, x0, haut + 7, x1, haut + 12 if x0 != 12 else 15)
+    coque(t, 1, 30, 18, 25, chateau_arriere=3, sabords=7, bande=(236, 226, 196),
+          couleurs=[(70, 56, 46), (46, 34, 26), (110, 90, 70), (28, 18, 10)])
+    return t.finir(ombre=None, sillage=sillage(27, 0, 31))
+
+
+def chariot():
+    """Un chariot bâché tiré par un cheval."""
+    t = Toile()
+    t.poly([(3, 9), (19, 9), (20, 19), (2, 19)], (238, 230, 206))       # bâche
+    for x in (4, 9, 14, 19):
+        t.ligne(x, 9, x - (1 if x < 11 else -1), 19, (200, 190, 164))
+    t.ligne(3, 9, 19, 9, (250, 246, 232))
+    t.rect(2, 19, 20, 22, BOIS[0]); t.ligne(2, 19, 20, 19, BOIS[2])
+    for cx in (5, 17):                                                 # roues à rayons
+        t.ellipse(cx - 4, 19, cx + 4, 27, (60, 38, 18))
+        t.ellipse(cx - 3, 20, cx + 3, 26, (0, 0, 0, 0))
+        t.d.ellipse((cx - 3, 20, cx + 3, 26), outline=(110, 72, 36, 255))
+        t.ligne(cx - 3, 23, cx + 3, 23, (110, 72, 36)); t.ligne(cx, 20, cx, 26, (110, 72, 36))
+    # Le cheval, devant.
+    robe, ro = (134, 86, 46), (94, 60, 30)
+    t.ellipse(20, 14, 29, 21, robe)
+    t.poly([(26, 15), (29, 9), (31, 10), (31, 13), (29, 17)], robe)
+    t.px(30, 11, (16, 10, 6))
+    for x in (21, 23, 26, 28):
+        t.ligne(x, 21, x, 26, ro); t.px(x, 27, (34, 24, 14))
+    t.ligne(20, 18, 21, 18, (60, 40, 20))
+    return t.finir(ombre=(16, 28, 15, 2))
+
+
+def canon():
+    t = Toile()
+    t.poly([(4, 21), (15, 13), (17, 15), (7, 24)], BOIS[0])               # affût
+    t.ligne(4, 21, 15, 13, BOIS[2])
+    t.ligne(7, 24, 17, 15, BOIS[1])
+    t.poly([(11, 13), (27, 8), (28, 11), (12, 17)], (82, 84, 90))        # fût de bronze/fer
+    t.ligne(11, 13, 27, 8, (150, 152, 160))
+    t.ligne(12, 17, 28, 11, (48, 50, 56))
+    t.rect(27, 8, 29, 11, (60, 62, 68))
+    t.ellipse(8, 16, 18, 26, (70, 44, 20))                               # grande roue
+    t.d.ellipse((10, 18, 16, 24), outline=(130, 88, 44, 255))
+    t.ligne(9, 21, 17, 21, (130, 88, 44)); t.ligne(13, 17, 13, 25, (130, 88, 44))
+    for x, y in ((21, 25), (23, 25), (22, 24)):                         # boulets
+        t.px(x, y, (40, 40, 44))
+    return t.finir(ombre=(15, 27, 12, 2))
+
+
+def unites():
+    """unites.png, 6 par rangée. Les colonnes 1 à 5 de la 1re rangée ne servent plus
+    (les personnages sont dans personnages.png) : on y met les colons de base."""
+    perso = personnages()
+    return [caravelle()] + perso[:5] + [canon(), marchand(), galion(), corsaire(), fregate(), chariot()]
+
+
+def planche(images, colonnes):
+    lignes = (len(images) + colonnes - 1) // colonnes
+    out = Image.new("RGBA", (colonnes * T, lignes * T), (0, 0, 0, 0))
+    for i, im in enumerate(images):
+        out.paste(im, ((i % colonnes) * T, (i // colonnes) * T))
+    return out
+
+
+def generer():
+    os.makedirs(OUT, exist_ok=True)
+    planche(personnages(), 5).save(f"{OUT}/personnages.png")
+    planche(unites(), 6).save(f"{OUT}/unites.png")
+
+
+if __name__ == "__main__":
+    generer()
+    print("ok")

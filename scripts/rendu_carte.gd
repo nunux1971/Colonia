@@ -1,109 +1,119 @@
-## Le DESSIN de la carte : assemble les tuiles pixel art en une seule grande image.
+## Le DESSIN de la carte : assemble les graphismes en une seule grande image.
 ##
-## Principe (le même que les jeux de l'époque) :
-##   1. chaque case reçoit la texture de son « sol » (prairie, forêt, collines…) ;
-##   2. aux frontières, le sol voisin « déborde » sur la case avec un bord tramé
-##      (des pixels en damier) : ce sont les FRANGES, elles évitent l'effet de quadrillage ;
-##   3. le long des côtes, on ajoute plage, écume et hauts-fonds ;
-##   4. les aménagements des pionniers (labours, routes) ;
-##   5. enfin on pose les sommets des montagnes par-dessus.
+## LA GRILLE DUALE
+## La carte n'est pas peinte case par case, mais par « cases duales » : des carrés de
+## 32 × 32 pixels DÉCALÉS d'une demi-case. Les 4 coins d'une case duale sont les centres
+## de 4 cases de la carte :
 ##
-## Tout est fait UNE FOIS au chargement, dans une Image (des pixels en mémoire),
-## puis transformé en texture affichée par un simple Sprite2D. À l'écran ensuite,
-## la carte ne coûte presque rien à afficher.
+##        case (x-1, y-1) ●───────● case (x, y-1)
+##                        │ case  │
+##                        │ duale │
+##        case (x-1, y)   ●───────● case (x, y)
 ##
-## Les images sources sont dans assets/tuiles/ et sont produites par
-## outils/generer_tuiles.py (tu peux les retoucher dans un logiciel de dessin).
+## Le dessin d'une case duale ne dépend que de ce qu'il y a à ses 4 coins : pour une côte,
+## 16 combinaisons (terre ou eau à chaque coin). Les formes de ces 16 combinaisons sont
+## calculées à l'avance (outils/generer_decors.py) pour se raccorder entre elles : le
+## rivage devient une courbe continue qui ne suit plus le quadrillage. Même principe
+## entre deux sols (prairie et forêt…) : la frontière ondule, avec un bord tramé.
+##
+## Ensuite on pose les DÉCORS (arbres, collines, montagnes), triés de haut en bas pour
+## que ceux de devant cachent ceux de derrière, comme dans un tableau.
+##
+## Tout est fait UNE FOIS au chargement, dans une Image (des pixels en mémoire), puis
+## transformé en texture affichée par un simple Sprite2D.
 class_name RenduCarte
 extends RefCounted
 
 ## Taille d'une case en pixels.
 const TAILLE := 32
+const DEMI := TAILLE / 2
 const RECT := Rect2i(0, 0, TAILLE, TAILLE)
 const DOSSIER := "res://assets/tuiles/"
 
-## Les 8 directions autour d'une case, dans l'ordre des colonnes des planches
-## masques_franges.png, cotes_eau.png et cotes_terre.png.
-## Les 4 premières sont les côtés (N, E, S, O), les 4 suivantes les coins.
-const DECALAGES := [
-	Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0),    # N  E  S  O
-	Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1),  # NE SE SO NO
+## Les sols, dans l'ordre des lignes de sols.png. C'est AUSSI l'ordre de priorité : un sol
+## déborde sur ceux qui le précèdent dans la liste (la forêt sur la prairie, etc.).
+const SOLS := [
+	"haute_mer", "ocean", "marecage", "marais", "herbage", "prairie", "plaine", "savane",
+	"desert", "toundra", "arctique", "foret_broussailles", "foret_palmiers", "foret_feuillus",
+	"foret_feuillus_sombres", "foret_jungle", "foret_coniferes", "collines", "montagnes",
 ]
 
-## Ligne de chaque terrain dans terrains.png (4 variantes par ligne).
-## La ligne 2 (hauts-fonds) n'est pas utilisée pour l'instant.
-const LIGNE_TERRAIN := {
-	"ocean": 0, "haute_mer": 1, "plaine": 3, "herbage": 4, "prairie": 5, "savane": 6,
-	"desert": 7, "toundra": 8, "marais": 9, "marecage": 10, "arctique": 11,
-}
-
-## Quelle sorte de forêt pousse sur chaque terrain, et sa ligne dans forets.png.
+## Quelle sorte de forêt pousse sur chaque terrain…
 const ARBRES := {
 	"plaine": "feuillus", "prairie": "feuillus", "herbage": "coniferes", "toundra": "coniferes",
 	"savane": "palmiers", "desert": "broussailles", "marais": "feuillus_sombres", "marecage": "jungle",
 }
-const LIGNE_FORET := {
+## … et sa ligne dans decors.png (8 dessins par ligne).
+const LIGNE_ARBRE := {
 	"feuillus": 0, "feuillus_sombres": 1, "jungle": 2, "coniferes": 3, "palmiers": 4, "broussailles": 5,
 }
+const LIGNE_COLLINES := 6
+const LIGNE_COLLINES_ARIDES := 7
+const LIGNE_MONTAGNES := 8
+const LIGNE_MONTAGNES_DESERT := 9
+## Un décor occupe un carré de 48 × 48 ; son « pied » (le point posé au sol) est en ANCRE.
+const TAILLE_DECOR := 48
+const ANCRE := Vector2i(24, 44)
+## Les décors débordent sur les cases voisines (une montagne monte d'une case et demie) :
+## quand on redessine une zone, on prend cette marge (en cases) autour.
+const MARGE := 2
 
-## Ordre de priorité des sols : un sol ne déborde que sur un sol de priorité plus basse.
-## (Sinon les deux déborderaient l'un sur l'autre et la frontière serait brouillonne.)
-const ORDRE_PRIORITE := [
-	"haute_mer", "ocean",
-	"marecage", "marais", "herbage", "prairie", "plaine", "savane", "desert", "toundra", "arctique",
-	"foret_broussailles", "foret_palmiers", "foret_feuillus", "foret_feuillus_sombres",
-	"foret_jungle", "foret_coniferes", "collines", "montagnes",
+## Les 8 voisins, dans l'ordre des tronçons de routes.png (N E S O NE SE SO NO).
+const DECALAGES := [
+	Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0),
+	Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1),
 ]
 
-# Les tuiles découpées dans les planches (tableaux d'Image de 32 × 32).
-var _terrains: Array[Image] = []
-var _forets: Array[Image] = []
-var _reliefs: Array[Image] = []      # ligne 0 : collines, ligne 1 : sol des montagnes
-var _sommets: Array[Image] = []      # ligne 0 : sommets enneigés, ligne 1 : sommets nus (désert)
-var _masques: Array[Image] = []      # 3 variantes × 8 directions
-var _cotes_eau: Array[Image] = []    # posées sur une case d'eau qui touche la terre
-var _cotes_terre: Array[Image] = []  # posées sur une case de terre qui touche l'eau
-var _labours: Array[Image] = []      # sillons (2 variantes)
-var _routes: Array[Image] = []       # 8 tronçons (même ordre que DECALAGES) + le carrefour central
-var _priorite := {}                  # nom du sol → rang dans ORDRE_PRIORITE
+# Les morceaux découpés dans les planches.
+var _pieces: Array[Image] = []        # 16 morceaux de 32 × 32 par sol (texture de 4 × 4 cases)
+var _masques_sol: Array[Image] = []   # 16 combinaisons × 4 variantes : frontière entre deux sols
+var _masques_eau: Array[Image] = []   # 16 × 4 : la partie EAU d'une case duale côtière
+var _cotes: Array[Image] = []         # 16 × 4 : plage, écume et hauts-fonds
+var _decors: Array[Image] = []        # arbres, collines, montagnes (48 × 48)
+var _labours: Array[Image] = []
+var _routes: Array[Image] = []
+var _rang := {}                       # nom du sol → rang dans SOLS
 
 
-## _init() est appelé à la création de l'objet : RenduCarte.new()
 func _init() -> void:
-	_terrains = _decouper("terrains.png", 4)
-	_forets = _decouper("forets.png", 4)
-	_reliefs = _decouper("reliefs_sols.png", 4)
-	_sommets = _decouper("montagnes.png", 4)
-	_masques = _decouper("masques_franges.png", 8)
-	_cotes_eau = _decouper("cotes_eau.png", 8)
-	_cotes_terre = _decouper("cotes_terre.png", 8)
-	_labours = _decouper("labours.png", 2)
-	_routes = _decouper("routes.png", 9)
-	for i in ORDRE_PRIORITE.size():
-		_priorite[ORDRE_PRIORITE[i]] = i
+	var planche_sols := _planche("sols.png")
+	# Chaque sol est une texture de 128 × 128 : on la découpe en 4 × 4 morceaux.
+	for s in SOLS.size():
+		for j in 4:
+			for i in 4:
+				_pieces.append(planche_sols.get_region(Rect2i(i * TAILLE, s * 128 + j * TAILLE, TAILLE, TAILLE)))
+	_masques_sol = _decouper("masques_sol.png", TAILLE)
+	_masques_eau = _decouper("masques_eau.png", TAILLE)
+	_cotes = _decouper("cotes.png", TAILLE)
+	_decors = _decouper("decors.png", TAILLE_DECOR)
+	_labours = _decouper("labours.png", TAILLE)
+	_routes = _decouper("routes.png", TAILLE)
+	for i in SOLS.size():
+		_rang[SOLS[i]] = i
 
 
-## Découpe une planche (image contenant plusieurs tuiles côte à côte) en tuiles séparées,
-## lues de gauche à droite puis de haut en bas.
-func _decouper(nom_fichier: String, colonnes: int) -> Array[Image]:
-	var texture := load(DOSSIER + nom_fichier) as Texture2D
-	var planche := texture.get_image()
-	# Godot peut stocker les images compressées : on les remet en pixels RGBA « bruts ».
+## Charge une planche en pixels RGBA « bruts » (Godot peut les stocker compressées).
+func _planche(nom_fichier: String) -> Image:
+	var planche := (load(DOSSIER + nom_fichier) as Texture2D).get_image()
 	if planche.is_compressed():
 		planche.decompress()
 	planche.convert(Image.FORMAT_RGBA8)
-	var tuiles: Array[Image] = []
-	var lignes := planche.get_height() / TAILLE
-	for ligne in lignes:
-		for colonne in colonnes:
-			tuiles.append(planche.get_region(Rect2i(colonne * TAILLE, ligne * TAILLE, TAILLE, TAILLE)))
-	return tuiles
+	return planche
 
 
-## Petit « hachage » : transforme des coordonnées en un grand nombre qui a l'air aléatoire,
-## mais qui est TOUJOURS le même pour les mêmes coordonnées. On s'en sert pour choisir
-## une variante de tuile : la carte est variée, mais identique à chaque chargement.
-## (Algorithme FNV-1a, le même que dans la version Python.)
+## Découpe une planche en carrés de `taille` pixels, de gauche à droite puis de haut en bas.
+func _decouper(nom_fichier: String, taille: int) -> Array[Image]:
+	var planche := _planche(nom_fichier)
+	var morceaux: Array[Image] = []
+	for y in range(0, planche.get_height(), taille):
+		for x in range(0, planche.get_width(), taille):
+			morceaux.append(planche.get_region(Rect2i(x, y, taille, taille)))
+	return morceaux
+
+
+## Petit « hachage » : des coordonnées → un grand nombre qui a l'air aléatoire, mais qui est
+## TOUJOURS le même pour les mêmes coordonnées. La carte est variée, mais identique à
+## chaque chargement. (Algorithme FNV-1a.)
 static func h32(valeurs: Array) -> int:
 	var h := 2166136261
 	for v in valeurs:
@@ -112,6 +122,7 @@ static func h32(valeurs: Array) -> int:
 
 
 ## Le « sol » visible d'une case : un terrain, une forêt, des collines ou des montagnes.
+## (Hors de la carte, DonneesCarte renvoie la case du bord la plus proche.)
 func _sol(carte: DonneesCarte, x: int, y: int) -> String:
 	var terrain := carte.terrain_en(x, y)
 	if terrain in DonneesCarte.EAUX:
@@ -126,91 +137,168 @@ func _sol(carte: DonneesCarte, x: int, y: int) -> String:
 	return terrain
 
 
-func _est_eau(sol: String) -> bool:
-	return sol in DonneesCarte.EAUX
+## Le morceau de texture d'un sol pour la case duale (i, j).
+func _piece(sol: String, i: int, j: int) -> Image:
+	return _pieces[_rang[sol] * 16 + posmod(j, 4) * 4 + posmod(i, 4)]
 
 
-## L'image (32 × 32) d'un sol, avec une des 4 variantes choisie selon la position.
-func _texture(sol: String, x: int, y: int) -> Image:
-	var variante := h32([x, y]) % 4
-	if sol.begins_with("foret_"):
-		return _forets[LIGNE_FORET[sol.trim_prefix("foret_")] * 4 + variante]
-	if sol == "collines":
-		return _reliefs[variante]
-	if sol == "montagnes":
-		return _reliefs[4 + variante]
-	return _terrains[LIGNE_TERRAIN[sol] * 4 + variante]
-
+# ====================================================================== dessin
 
 ## Dessine toute la carte et renvoie l'image (largeur × 32 par hauteur × 32 pixels).
 func dessiner(carte: DonneesCarte) -> Image:
 	var image := Image.create_empty(carte.largeur * TAILLE, carte.hauteur * TAILLE, false, Image.FORMAT_RGBA8)
-	redessiner_zone(image, carte, Rect2i(0, 0, carte.largeur, carte.hauteur))
+	_dessiner(image, Vector2i.ZERO, carte, Rect2i(0, 0, carte.largeur, carte.hauteur))
 	return image
 
 
 ## Redessine un rectangle de cases (après un défrichage, une route…).
-## Une case dépend de ses voisines (franges, côtes) : on élargit donc la zone d'une case.
+## Les décors débordent d'une case à l'autre : on repeint une zone plus large dans une
+## image de travail, puis on recopie seulement la partie utile dans la carte.
 func redessiner_zone(image: Image, carte: DonneesCarte, zone: Rect2i) -> void:
-	zone = zone.grow(1).intersection(Rect2i(0, 0, carte.largeur, carte.hauteur))
+	var carte_entiere := Rect2i(0, 0, carte.largeur, carte.hauteur)
+	zone = zone.grow(1).intersection(carte_entiere)
+	var travail_cases := zone.grow(MARGE)
+	var travail := Image.create_empty(travail_cases.size.x * TAILLE, travail_cases.size.y * TAILLE, false,
+			Image.FORMAT_RGBA8)
+	var origine := travail_cases.position * TAILLE        # coin de l'image de travail, en pixels carte
+	_dessiner(travail, origine, carte, travail_cases.intersection(carte_entiere))
+	var utile := Rect2i((zone.position - travail_cases.position) * TAILLE, zone.size * TAILLE)
+	image.blit_rect(travail, utile, zone.position * TAILLE)
+
+
+## Peint les cases de `zone` dans `cible`, dont le coin haut-gauche correspond au pixel
+## `origine` de la carte. Les dessins qui dépassent de `cible` sont simplement coupés.
+func _dessiner(cible: Image, origine: Vector2i, carte: DonneesCarte, zone: Rect2i) -> void:
+	# 1. Les sols, case duale par case duale (une de plus que de cases dans chaque sens).
+	for j in range(zone.position.y, zone.end.y + 1):
+		for i in range(zone.position.x, zone.end.x + 1):
+			_case_duale(cible, Vector2i(i, j) * TAILLE - Vector2i(DEMI, DEMI) - origine, carte, i, j)
+	# 2. Les aménagements des pionniers, posés sur le sol.
 	for y in range(zone.position.y, zone.end.y):
 		for x in range(zone.position.x, zone.end.x):
-			_dessiner_case(image, carte, x, y)
-	# Les sommets des montagnes en dernier : ils débordent un peu sur les cases voisines.
-	for y in range(zone.position.y, zone.end.y):
-		for x in range(zone.position.x, zone.end.x):
-			if carte.relief_en(x, y) == 2 and not carte.est_eau(x, y):
-				var v := h32([x, y, 3]) % 4
-				var sommet: Image = _sommets[4 + v] if carte.terrain_en(x, y) == "desert" else _sommets[v]
-				image.blend_rect(sommet, RECT, Vector2i(x, y) * TAILLE)
+			_amenagements(cible, Vector2i(x, y) * TAILLE - origine, carte, x, y)
+	# 3. Les décors, du haut vers le bas.
+	_poser_decors(cible, origine, carte, zone)
 
 
-## Dessine le sol d'une case, avec ses franges et ses côtes.
-func _dessiner_case(image: Image, carte: DonneesCarte, x: int, y: int) -> void:
-	var sol := _sol(carte, x, y)
-	var eau := _est_eau(sol)
-	var pos := Vector2i(x, y) * TAILLE
-
-	# 1. Le sol de la case.
-	image.blit_rect(_texture(sol, x, y), RECT, pos)
-
-	# 2. Les franges : les voisins plus « forts » débordent sur nous, en tramé.
-	var variante_masque := h32([x, y, 5]) % 3
-	for i in 8:
-		var d: Vector2i = DECALAGES[i]
-		var voisin := _sol(carte, x + d.x, y + d.y)
-		# Pas de frange entre deux sols identiques, ni entre la terre et l'eau
-		# (les côtes ont leur propre dessin), ni d'un sol plus faible vers un plus fort.
-		if voisin == sol or _est_eau(voisin) != eau or _priorite[voisin] < _priorite[sol]:
-			continue
-		# Coin : inutile si un des deux côtés voisins a déjà débordé (même sol).
-		if i >= 4 and (_sol(carte, x + d.x, y) == voisin or _sol(carte, x, y + d.y) == voisin):
-			continue
-		# blend_rect_mask : copie l'image source seulement là où le masque n'est pas transparent.
-		image.blend_rect_mask(_texture(voisin, x + d.x, y + d.y),
-				_masques[variante_masque * 8 + i], RECT, pos)
-
-	# 3. Les côtes, des deux côtés du rivage.
-	var variante_cote := h32([x, y, 9]) % 3
-	for i in 8:
-		var d: Vector2i = DECALAGES[i]
-		if carte.est_eau(x + d.x, y + d.y) == eau:
-			continue   # même nature que nous : pas de rivage de ce côté
-		if i >= 4 and (carte.est_eau(x + d.x, y) != eau or carte.est_eau(x, y + d.y) != eau):
-			continue   # coin déjà couvert par un côté
-		var cote: Image = _cotes_eau[variante_cote * 8 + i] if eau else _cotes_terre[variante_cote * 8 + i]
-		# blend_rect : copie en respectant la transparence de l'image source.
-		image.blend_rect(cote, RECT, pos)
-
-	# 4. Les aménagements des pionniers : labours, puis routes.
-	if eau:
+## Une case duale : ses 4 coins sont les cases (i-1, j-1), (i, j-1), (i-1, j) et (i, j).
+func _case_duale(cible: Image, pos: Vector2i, carte: DonneesCarte, i: int, j: int) -> void:
+	var coins: Array[String] = [_sol(carte, i - 1, j - 1), _sol(carte, i, j - 1), _sol(carte, i - 1, j), _sol(carte, i, j)]
+	var variante := posmod(i, 2) + 2 * posmod(j, 2)
+	var terres: Array[String] = []
+	var bits_terre := 0
+	var eau_la_plus_claire := ""
+	for b in 4:
+		if coins[b] in DonneesCarte.EAUX:
+			if eau_la_plus_claire == "" or _rang[coins[b]] > _rang[eau_la_plus_claire]:
+				eau_la_plus_claire = coins[b]
+		else:
+			terres.append(coins[b])
+			bits_terre |= 1 << b
+	if bits_terre == 0 or bits_terre == 15:
+		# Que de l'eau, ou que de la terre : les sols se superposent par ordre de priorité.
+		_superposer(cible, pos, coins, coins, i, j, variante)
 		return
-	if carte.laboure_en(x, y) and sol == carte.terrain_en(x, y):   # pas sur forêt, colline, montagne
-		image.blend_rect(_labours[h32([x, y, 11]) % 2], RECT, pos)
+	# Une côte : on peint la terre partout, puis l'eau par-dessus à travers le masque du
+	# rivage, et enfin le décor du rivage (plage, écume, hauts-fonds).
+	_superposer(cible, pos, coins, terres, i, j, variante)
+	var morceau := bits_terre * 4 + variante
+	cible.blend_rect_mask(_piece(eau_la_plus_claire, i, j), _masques_eau[morceau], RECT, pos)
+	cible.blend_rect(_cotes[morceau], RECT, pos)
+
+
+## Peint les sols de la liste `presents` : le plus faible partout, puis chacun des plus
+## forts à travers un masque qui couvre les coins où il est (lui, ou plus fort que lui).
+func _superposer(cible: Image, pos: Vector2i, coins: Array[String], presents: Array[String],
+		i: int, j: int, variante: int) -> void:
+	var sols: Array[String] = []
+	for s in presents:
+		if not s in sols:
+			sols.append(s)
+	sols.sort_custom(func(a: String, b: String) -> bool: return _rang[a] < _rang[b])
+	cible.blit_rect(_piece(sols[0], i, j), RECT, pos)
+	for k in range(1, sols.size()):
+		var rang: int = _rang[sols[k]]
+		var bits := 0
+		for b in 4:
+			if coins[b] in presents and _rang[coins[b]] >= rang:
+				bits |= 1 << b
+		# blend_rect_mask : copie la source seulement là où le masque est opaque.
+		cible.blend_rect_mask(_piece(sols[k], i, j), _masques_sol[bits * 4 + variante], RECT, pos)
+
+
+## Labours et routes d'une case.
+func _amenagements(cible: Image, pos: Vector2i, carte: DonneesCarte, x: int, y: int) -> void:
+	if carte.est_eau(x, y):
+		return
+	if carte.laboure_en(x, y) and _sol(carte, x, y) == carte.terrain_en(x, y):
+		cible.blend_rect(_labours[h32([x, y, 11]) % 2], RECT, pos)
 	if carte.route_en(x, y):
 		# Un tronçon vers chaque voisin qui a lui aussi une route, puis le carrefour.
-		for i in 8:
-			var d: Vector2i = DECALAGES[i]
-			if carte.route_en(x + d.x, y + d.y):
-				image.blend_rect(_routes[i], RECT, pos)
-		image.blend_rect(_routes[8], RECT, pos)
+		for k in 8:
+			var d: Vector2i = DECALAGES[k]
+			if carte.dans_la_carte(x + d.x, y + d.y) and carte.route_en(x + d.x, y + d.y):
+				cible.blend_rect(_routes[k], RECT, pos)
+		cible.blend_rect(_routes[8], RECT, pos)
+
+
+## Les décors de la zone (et des cases autour, qui peuvent déborder dedans), triés par la
+## hauteur de leur pied : ce qui est plus bas sur l'écran est plus près de nous.
+func _poser_decors(cible: Image, origine: Vector2i, carte: DonneesCarte, zone: Rect2i) -> void:
+	var autour := zone.grow(MARGE).intersection(Rect2i(0, 0, carte.largeur, carte.hauteur))
+	# Chaque décor est rangé dans UN SEUL entier : pied y, pied x, numéro du dessin.
+	# Trier ces entiers les trie donc par y, puis par x (tri natif, très rapide).
+	var liste := PackedInt64Array()
+	for y in range(autour.position.y, autour.end.y):
+		for x in range(autour.position.x, autour.end.x):
+			_decors_de_la_case(liste, carte, x, y)
+	liste.sort()
+	var rect := Rect2i(0, 0, TAILLE_DECOR, TAILLE_DECOR)
+	for code in liste:
+		var py := (code >> 36) - 1024
+		var px := ((code >> 12) & 0xffffff) - 1024
+		var dessin: Image = _decors[code & 0xfff]
+		cible.blend_rect(dessin, rect, Vector2i(px, py) - ANCRE - origine)
+
+
+## Ajoute à la liste les décors d'une case : quelques arbres, des collines ou un massif.
+func _decors_de_la_case(liste: PackedInt64Array, carte: DonneesCarte, x: int, y: int) -> void:
+	var sol := _sol(carte, x, y)
+	var coin := Vector2i(x, y) * TAILLE
+	var terrain := carte.terrain_en(x, y)
+	if sol.begins_with("foret_"):
+		var genre := sol.trim_prefix("foret_")
+		var ligne: int = LIGNE_ARBRE[genre]
+		var clairsemee := genre in ["palmiers", "broussailles"]
+		# Une route traverse la forêt : on laisse libre la croix centrale (la route y passe).
+		var route := carte.route_en(x, y)
+		# Une grille de 3 × 3 emplacements, chacun un peu décalé au hasard ; quelques-uns
+		# restent vides pour que la forêt ne soit pas trop régulière.
+		for a in 3:
+			for b in 3:
+				var h := h32([x, y, 100 + a * 7 + b])
+				if route and (a == 1 or b == 1):
+					continue
+				if h % 100 < (35 if clairsemee else 22):
+					continue
+				var jeu_x := 7 if clairsemee else 5
+				var px := coin.x + (b * 2 + 1) * TAILLE / 6 + (h >> 8) % jeu_x - jeu_x / 2
+				var py := coin.y + (a * 2 + 1) * TAILLE / 6 + 5 + (h >> 12) % 5 - 2
+				_ajouter(liste, px, py, ligne * 8 + (h >> 16) % 8)
+	elif sol == "collines":
+		var ligne := LIGNE_COLLINES_ARIDES if terrain in ["desert", "savane"] else LIGNE_COLLINES
+		var places := [Vector2i(9, 14), Vector2i(24, 18), Vector2i(14, 29)]
+		for k in places.size():
+			var h := h32([x, y, 200 + k])
+			var p: Vector2i = places[k]
+			_ajouter(liste, coin.x + p.x + (h >> 8) % 5 - 2, coin.y + p.y + (h >> 4) % 3, ligne * 8 + h % 8)
+	elif sol == "montagnes":
+		var ligne := LIGNE_MONTAGNES_DESERT if terrain == "desert" else LIGNE_MONTAGNES
+		var h := h32([x, y, 300])
+		_ajouter(liste, coin.x + 16 + h % 5 - 2, coin.y + 29, ligne * 8 + (h >> 4) % 4)
+		if h % 10 < 4:      # parfois un petit sommet à côté
+			_ajouter(liste, coin.x + (6 if h & 1024 else 26), coin.y + 31, ligne * 8 + 4 + (h >> 6) % 4)
+
+
+func _ajouter(liste: PackedInt64Array, px: int, py: int, dessin: int) -> void:
+	liste.append(((py + 1024) << 36) | ((px + 1024) << 12) | dessin)

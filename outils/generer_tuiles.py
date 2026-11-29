@@ -871,33 +871,14 @@ def villages():
 
 
 if __name__ == "__main__":
-    names = ["ocean", "highseas", "shallow"] + LAND
-    tex = {n: [texture(n, i + 1, v) for v in range(4)] for i, n in enumerate(names)}
-    atlas([im for n in names for im in tex[n]], 4).save(f"{OUT}/terrains.png")
-    order = ["N", "E", "S", "O", "NE", "SE", "SO", "NO"]
-    land_m = [fringe_masks(seed=10 + v) for v in range(3)]
-    water_in = [fringe_masks(seed=20 + v, depth=6.0, wobble=7.0) for v in range(3)]
-    land_out = [fringe_masks(seed=30 + v, depth=5.0, wobble=7.0) for v in range(3)]
-    beach_m = [fringe_masks(seed=40 + v, depth=5.0, wobble=5.0) for v in range(3)]
-    # masques : blanc, l'information est dans la transparence (canal alpha), comme l'attend Godot
-    def alpha_mask(m):
-        a = np.zeros((TS, TS, 4), np.uint8)
-        a[:, :, :3] = 255
-        a[:, :, 3] = m * 255
-        return Image.fromarray(a, "RGBA")
-    atlas([alpha_mask(m[k]) for m in land_m for k in order], 8).save(f"{OUT}/masques_franges.png")
-    atlas([coast_water(m)[k] for m in land_out for k in order], 8).save(f"{OUT}/cotes_eau.png")
-    atlas([coast_land(m)[k] for m in beach_m for k in order], 8).save(f"{OUT}/cotes_terre.png")
-    kinds = ["decid", "decid_dark", "jungle", "conifer", "palm", "scrub"]
-    atlas([forest(k, s) for k in kinds for s in range(4)], 4).save(f"{OUT}/forets.png")
-    atlas([hills_tile(s) for s in range(4)] + [mountains_tile(s) for s in range(4)], 4).save(f"{OUT}/reliefs_sols.png")
-    atlas([mountain(s) for s in range(4)] + [mountain(s + 9, False) for s in range(4)], 4).save(f"{OUT}/montagnes.png")
-    atlas(unites(), 6).save(f"{OUT}/unites.png")
-    atlas(personnages(), 5).save(f"{OUT}/personnages.png")
-    atlas([labour(s) for s in range(2)], 2).save(f"{OUT}/labours.png")
-    atlas(routes(), 9).save(f"{OUT}/routes.png")
-    petite, grande = colonie(False), colonie(True)
-    # ligne 0 : murs (petite, grande) ; ligne 1 : toits à teinter (petite, grande)
-    atlas([petite[0], grande[0], petite[1], grande[1]], 2).save(f"{OUT}/colonies.png")
+    # La carte (sols, côtes, arbres, reliefs) est dessinée par generer_decors.py.
+    import generer_decors
+    generer_decors.generer()
+    # Les colonies, villages et ruines sont dessinés par generer_habitats.py.
+    import generer_habitats
+    generer_habitats.generer()
+    # Les unités (colons, soldats, navires…) sont dessinées par generer_unites.py.
+    import generer_unites
+    generer_unites.generer()
     villages().save(f"{OUT}/villages.png")
     print("ok")

@@ -269,6 +269,7 @@ func _croissance(nation: String, cols: Array[Colonie]) -> void:
 		elif c.population() >= 8 and "fort" in c.construits and not "forteresse" in c.construits \
 				and _hasard.randf() < 0.01:
 			c.construits.append("forteresse")
+		c.queue_redraw()          # la population ou l'enceinte a pu changer : on redessine
 	# Un immigrant arrive d'Europe tous les 12 tours environ.
 	e["immigration"] += 1
 	if not cols.is_empty() and e["immigration"] >= 12:

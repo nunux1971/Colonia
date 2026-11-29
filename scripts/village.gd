@@ -24,7 +24,6 @@ const GENRES := {
 			"terres": 2, "prix": 250},
 }
 
-static var _planche: Texture2D
 
 var case: Vector2i
 var tribu: String          # clé dans Regles.TRIBUS : "iroquois", "inca"…
@@ -56,8 +55,6 @@ func _init(case_village: Vector2i, tribu_village: String) -> void:
 	genre = Regles.TRIBUS[tribu]["genre"]
 	braves = GENRES[genre]["braves"]
 	position = Vector2(case * TAILLE)
-	if _planche == null:
-		_planche = load("res://assets/tuiles/villages.png")
 
 
 func nom_tribu() -> String:
@@ -93,12 +90,9 @@ func description() -> String:
 
 
 func _draw() -> void:
-	var colonne: int = GENRES[genre]["colonne"]
-	var ici := Rect2(0, 0, TAILLE, TAILLE)
-	draw_texture_rect_region(_planche, ici, Rect2(colonne * TAILLE, 0, TAILLE, TAILLE))
-	# Même principe que les toits des colonies : gris dans la planche, teinté ici.
-	draw_texture_rect_region(_planche, ici, Rect2(colonne * TAILLE, TAILLE, TAILLE, TAILLE),
-			Regles.TRIBUS[tribu]["couleur"])
+	# Même principe que les toits des colonies : les peintures et fanions sont gris dans
+	# la planche, et prennent ici la couleur de la tribu.
+	Habitats.dessiner(self, Habitats.CAMPEMENT + GENRES[genre]["colonne"], Regles.TRIBUS[tribu]["couleur"])
 	if mission:
 		# Une petite croix blanche cerclée de noir, en haut à gauche.
 		draw_rect(Rect2(2, 0, 5, 11), Color(0.06, 0.05, 0.04))

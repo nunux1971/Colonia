@@ -73,7 +73,7 @@ const NIVEAUX := {
 	"distil": [["", "Maison du distillateur"], ["distillerie", "Distillerie"], ["rhumerie", "Rhumerie"]],
 	"tabagie": [["", "Maison du tabagiste"], ["tabagie", "Tabagie"], ["manufacture_tabac", "Manufacture de tabac"]],
 	"tisser": [["", "Maison du tisserand"], ["atelier_tissage", "Atelier de tissage"], ["filature", "Filature"]],
-	"pellet": [["", "Maison du pelletier"], ["comptoir_fourrures", "Comptoir de fourrures"], ["pelleterie", "Usine de fourrures"]],
+	"pellet": [["", "Maison du fourreur"], ["comptoir_fourrures", "Comptoir de fourrures"], ["pelleterie", "Usine de fourrures"]],
 	"ecole": [["ecole", "École"], ["college", "Collège"], ["universite", "Université"]],
 }
 ## Ordre d'affichage à l'écran…
@@ -154,7 +154,7 @@ const PROJETS := {
 	"filature":   {"nom": "Filature", "marteaux": 240, "outils": 100, "pop": 8, "requis": "atelier_tissage", "pere": "smith",
 			"desc": "Usine : +50 % de tissu pour le même coton."},
 	"comptoir_fourrures": {"nom": "Comptoir de fourrures", "marteaux": 64, "outils": 20, "pop": 4,
-			"desc": "Les pelletiers produisent deux fois plus de manteaux."},
+			"desc": "Les fourreurs produisent deux fois plus de manteaux."},
 	"pelleterie": {"nom": "Usine de fourrures", "marteaux": 240, "outils": 100, "pop": 8, "requis": "comptoir_fourrures",
 			"pere": "smith", "desc": "Usine : +50 % de manteaux pour les mêmes fourrures."},
 	# --- commerce
@@ -334,7 +334,7 @@ const SPECIALITES := {
 	"distillateur": {"nom": "Maître distillateur", "couleur": Color(0.510, 0.275, 0.157)},
 	"tabagiste": {"nom": "Maître tabagiste", "couleur": Color(0.431, 0.314, 0.196)},
 	"tisserand": {"nom": "Maître tisserand", "couleur": Color(0.745, 0.314, 0.392)},
-	"pelletier": {"nom": "Maître pelletier", "couleur": Color(0.510, 0.353, 0.235)},
+	"pelletier": {"nom": "Maître fourreur", "couleur": Color(0.510, 0.353, 0.235)},
 	"homme_etat": {"nom": "Homme d'État", "couleur": Color(0.235, 0.196, 0.353)},
 	"predicateur": {"nom": "Prédicateur", "couleur": Color(0.157, 0.141, 0.141)},
 	"serviteur": {"nom": "Serviteur sous contrat", "couleur": Color(0.588, 0.549, 0.471)},

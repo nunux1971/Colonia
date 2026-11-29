@@ -10,7 +10,6 @@ extends Node2D
 
 const TAILLE := 32
 
-static var _planche: Texture2D
 
 var nom: String
 ## À qui appartient la colonie : "" = le joueur, sinon une nation rivale.
@@ -52,8 +51,6 @@ func _init(nom_colonie: String, case_colonie: Vector2i, couleur: Color, tour_act
 	for bien in Regles.MARCHANDISES:
 		entrepot[bien] = 0
 	position = Vector2(case * TAILLE)
-	if _planche == null:
-		_planche = load("res://assets/tuiles/colonies.png")
 	_creer_etiquette()
 
 
@@ -596,15 +593,11 @@ func est_cotiere(carte: DonneesCarte) -> bool:
 
 
 func _draw() -> void:
-	# Petite colonie (1 à 3 habitants) ou grande (4 et plus) : colonne 0 ou 1 de la planche.
-	var colonne := 0 if population() < 4 else 1
-	var murs := Rect2(colonne * TAILLE, 0, TAILLE, TAILLE)
-	var toits := Rect2(colonne * TAILLE, TAILLE, TAILLE, TAILLE)
-	var ici := Rect2(0, 0, TAILLE, TAILLE)
-	draw_texture_rect_region(_planche, ici, murs)
-	# « modulate » : les toits sont en niveaux de gris dans la planche ; multipliés par la
-	# couleur de la nation, ils deviennent bleus pour la France, rouges pour l'Angleterre…
-	draw_texture_rect_region(_planche, ici, toits, couleur_nation)
+	# Hameau, bourg ou ville selon la population, avec son mur d'enceinte s'il y en a un.
+	# Les toits sont gris dans la planche : multipliés par la couleur de la nation, ils
+	# deviennent bleus pour la France, rouges pour l'Angleterre… (voir habitats.gd).
+	Habitats.dessiner(self, Habitats.colonne_colonie(population()), couleur_nation,
+			Habitats.fort_de(construits))
 
 	# Population, en haut à droite, en cyan comme dans l'original.
 	# (Aligné à droite : on mesure la largeur du nombre avec get_string_size.)
