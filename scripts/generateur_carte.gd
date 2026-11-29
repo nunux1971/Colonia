@@ -31,11 +31,15 @@ var hasard := RandomNumberGenerator.new()
 ## La nation du joueur : il arrive au large de sa région historique.
 var nation := "france"
 var mode := "variee"
+## Le lieu d'arrivée choisi par le joueur (Vector2 longitude, latitude), ou null.
+var arrivee: Variant = null
 
 
 ## Point d'entrée : GenerateurCarte.generer(1234) renvoie une carte toute neuve.
+## « arrivee » : où le joueur aborde (longitude, latitude), ou null pour la région
+## historique de sa nation.
 static func generer(graine: int, largeur_carte := 80, hauteur_carte := 60, nation := "france",
-		mode := "variee") -> DonneesCarte:
+		mode := "variee", arrivee: Variant = null) -> DonneesCarte:
 	var g := GenerateurCarte.new()
 	g.largeur = largeur_carte
 	g.hauteur = hauteur_carte
@@ -48,6 +52,7 @@ static func generer(graine: int, largeur_carte := 80, hauteur_carte := 60, natio
 	g.hasard.seed = 1492 if mode == "reelle" else graine
 	g.nation = nation
 	g.mode = mode
+	g.arrivee = arrivee
 	return g._fabriquer_inconnue() if mode == "inconnue" else g._fabriquer()
 
 
@@ -175,7 +180,8 @@ func _fabriquer() -> DonneesCarte:
 
 	# --- 5. haute mer, arrivée, rivaux, tribus
 	_haute_mer(carte, terre)
-	carte.depart = _point_d_arrivee(terre, GeographieAmeriques.CIBLES_NATIONS[nation])
+	var cible: Vector2 = arrivee if arrivee is Vector2 else GeographieAmeriques.CIBLES_NATIONS[nation]
+	carte.depart = _point_d_arrivee(terre, cible)
 	for rivale in GeographieAmeriques.CIBLES_NATIONS:
 		if rivale != nation:
 			var p := vers_carte(GeographieAmeriques.CIBLES_NATIONS[rivale])

@@ -120,6 +120,7 @@ static func unite_vers(u: Unite) -> Dictionary:
 		"case_depart_europe": case_vers(u.case_depart_europe),
 		"objectif": objectif, "marchandises": u.marchandises, "cargaison": passagers,
 		"reparation": u.reparation,
+		"attend": u.attend,
 	}
 
 
@@ -218,6 +219,7 @@ static func unite_depuis(d: Dictionary, jeu: Jeu) -> Unite:
 	u.tours_travail = int(d["tours_travail"])
 	u.fortifie = d["fortifie"]
 	u.reparation = int(d.get("reparation", 0))
+	u.attend = bool(d.get("attend", false))
 	for c in d["chemin"]:
 		u.chemin.append(case_depuis(c))
 	u.vers_europe = d["vers_europe"]

@@ -129,7 +129,8 @@ func _ready() -> void:
 		var g := graine if graine != 0 else randi() % 1000000 + 1
 		var debut_generation := Time.get_ticks_msec()
 		var mode: String = parametres.get("carte", "variee")
-		carte = GenerateurCarte.generer(g, taille_carte.x, taille_carte.y, Regles.joueur, mode)
+		carte = GenerateurCarte.generer(g, taille_carte.x, taille_carte.y, Regles.joueur, mode,
+				parametres.get("arrivee", null))
 		print("Carte générée (graine %d) en %d ms" % [g, Time.get_ticks_msec() - debut_generation])
 		# (La vraie carte des Amériques est toujours la même : pas de numéro à retenir.)
 		graine_partie = 0 if mode == "reelle" else g

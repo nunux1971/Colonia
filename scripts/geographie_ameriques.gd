@@ -152,6 +152,23 @@ const CIBLES_NATIONS := {
 	"hollande": Vector2(-55, 5.8),
 }
 
+## Les LIEUX D'ARRIVÉE qu'on peut choisir avant la partie (longitude, latitude).
+## « historique » : la région de sa nation ; « hasard » : un de ces lieux tiré au sort.
+const LIEUX_ARRIVEE := [
+	["historique", "Selon votre nation", null],
+	["saint_laurent", "Saint-Laurent", Vector2(-62, 48.5)],
+	["nouvelle_angleterre", "Nouvelle-Angleterre", Vector2(-69.5, 42.5)],
+	["virginie", "Virginie", Vector2(-76.5, 36.5)],
+	["floride", "Floride", Vector2(-80.2, 27.5)],
+	["golfe", "Golfe du Mexique", Vector2(-91, 28.5)],
+	["yucatan", "Yucatán", Vector2(-88, 20)],
+	["caraibes", "Caraïbes", Vector2(-71, 18.8)],
+	["guyanes", "Guyanes", Vector2(-55, 5.8)],
+	["bresil", "Brésil", Vector2(-37, -10)],
+	["plata", "Rio de la Plata", Vector2(-56, -35)],
+	["hasard", "Au hasard", null],
+]
+
 ## Le cœur du territoire de chaque tribu amérindienne.
 const REGIONS_TRIBUS := {
 	"iroquois": Vector2(-75, 45),

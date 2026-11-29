@@ -82,6 +82,10 @@ static func sprite(type_unite: String, specialite_unite: String) -> AtlasTexture
 static func nom_de(type_unite: String, specialite_unite: String) -> String:
 	var base: String = TYPES[type_unite]["nom"]
 	if specialite_unite == "" or not Regles.SPECIALITES.has(specialite_unite):
+		# Un simple colon équipé : « Colon pionnier », pour ne pas le confondre avec un
+		# pionnier de métier (le nom d'un spécialiste dit déjà qu'il est expert).
+		if type_unite in ["pionnier", "eclaireur"]:
+			return "Colon " + base.to_lower()
 		return base
 	var expert: String = Regles.SPECIALITES[specialite_unite]["nom"]
 	match specialite_unite:
@@ -110,15 +114,15 @@ static func nom_de(type_unite: String, specialite_unite: String) -> String:
 		"pionnier":
 			match type_unite:
 				"pionnier":
-					return "Pionnier expert"
+					return "Pionnier"
 				"colon":
-					return "Pionnier expert, sans outils"
+					return "Pionnier, sans outils"
 		"eclaireur":
 			match type_unite:
 				"eclaireur":
-					return "Éclaireur expert"
+					return "Éclaireur"
 				"colon":
-					return "Éclaireur expert, sans cheval"
+					return "Éclaireur, sans cheval"
 	match type_unite:
 		"colon":
 			return expert
@@ -142,6 +146,8 @@ var specialite := ""
 var outils := 0
 ## Navire endommagé : tours de réparation restants (il ne bouge pas en attendant).
 var reparation := 0
+## En Europe, sur les quais : vrai si l'unité NE DOIT PAS embarquer au prochain départ.
+var attend := false
 ## Travail en cours d'un pionnier : "" (aucun), "defricher", "labourer" ou "route".
 var travail := ""
 var tours_travail := 0

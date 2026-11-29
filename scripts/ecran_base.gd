@@ -311,6 +311,14 @@ class Jeton extends TextureRect:
 		elif zone != null:
 			zone._drop_data(ou, data)
 
+	## Facultatif : une fonction appelée par un simple clic (sans glisser) sur le jeton.
+	var clic := Callable()
+
+	func _gui_input(event: InputEvent) -> void:
+		if clic.is_valid() and event is InputEventMouseButton and not event.pressed \
+				and event.button_index == MOUSE_BUTTON_LEFT and not get_viewport().gui_is_dragging():
+			clic.call()
+
 
 ## Une petite pile (icône + texte) qu'on peut faire glisser : une marchandise.
 class Glissable extends VBoxContainer:
@@ -327,11 +335,49 @@ class Glissable extends VBoxContainer:
 		set_drag_preview(apercu)
 		return donnees
 
+	# Une marchandise « attrape » la souris (pour pouvoir la faire glisser) : sans ces
+	# deux fonctions, un dépôt lâché PILE sur elle serait refusé, au lieu d'aller à la zone
+	# qui la contient (le marché, un navire…). C'est ce qui faisait échouer certaines ventes.
+	func _can_drop_data(ou: Vector2, data: Variant) -> bool:
+		var zone := EcranBase.zone_parente(self)
+		return zone != null and zone._can_drop_data(ou, data)
+
+	# Le clic droit est transmis à la zone (par exemple : décharger tout un navire).
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+			var zone := EcranBase.zone_parente(self)
+			if zone is ZonePanneau and zone.clic_droit.is_valid():
+				zone.clic_droit.call()
+				accept_event()
+
+	func _drop_data(ou: Vector2, data: Variant) -> void:
+		var zone := EcranBase.zone_parente(self)
+		if zone != null:
+			zone._drop_data(ou, data)
+
+
+## La première zone de dépôt (ZonePanneau ou ZoneLibre) qui contient ce nœud.
+static func zone_parente(noeud: Node) -> Control:
+	var p := noeud.get_parent()
+	while p != null:
+		if p is ZonePanneau or p is ZoneLibre:
+			return p
+		p = p.get_parent()
+	return null
+
 
 ## Une zone de dépôt en forme de panneau.
 class ZonePanneau extends PanelContainer:
 	var accepte := Callable()
 	var recoit := Callable()
+	## Facultatif : une fonction appelée par un clic DROIT sur la zone.
+	var clic_droit := Callable()
+
+	func _gui_input(event: InputEvent) -> void:
+		if clic_droit.is_valid() and event is InputEventMouseButton and event.pressed \
+				and event.button_index == MOUSE_BUTTON_RIGHT:
+			clic_droit.call()
+			accept_event()
 
 	func _can_drop_data(_position: Vector2, data: Variant) -> bool:
 		return data is Dictionary and accepte.is_valid() and accepte.call(data)

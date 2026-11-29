@@ -89,14 +89,65 @@ func deposer_dans_batiment(donnees: Dictionary, cle: String) -> void:
 		_apres(erreur if erreur != "" else _texte_message)
 
 
-## Un habitant qu'on dépose aux portes quitte la colonie.
+## Un habitant qu'on dépose aux portes : comme dans l'original, un menu demande ce qu'il
+## devient en sortant (tel quel, ou équipé avec ce qu'il y a dans l'entrepôt).
 func faire_sortir(h: Habitant) -> void:
 	if colonie.population() <= 1:
 		_apres("Le dernier colon ne peut pas abandonner la colonie.")
 		return
+	var stock: Dictionary = colonie.entrepot
+	var outils := mini(Colonie.OUTILS_PIONNIER_MAX, stock["Outils"])
+	var mousquets: bool = stock["Mousquets"] >= Colonie.EQUIPEMENT_SOLDAT
+	var chevaux: bool = stock["Chevaux"] >= Colonie.EQUIPEMENT_DRAGON
+	# Un PopupMenu : une petite fenêtre avec une liste de choix (comme un menu clic droit).
+	var menu := PopupMenu.new()
+	menu.add_item("%s, sans équipement" % h.nom(), 0)
+	menu.add_item("Pionnier  (%d outils)" % maxi(outils, Colonie.OUTILS_PIONNIER_MIN), 1)
+	menu.set_item_disabled(1, outils < Colonie.OUTILS_PIONNIER_MIN)
+	menu.add_item("Soldat  (%d mousquets)" % Colonie.EQUIPEMENT_SOLDAT, 2)
+	menu.set_item_disabled(2, not mousquets)
+	menu.add_item("Éclaireur  (%d chevaux)" % Colonie.EQUIPEMENT_DRAGON, 3)
+	menu.set_item_disabled(3, not chevaux)
+	menu.add_item("Dragon  (%d mousquets, %d chevaux)" % [Colonie.EQUIPEMENT_SOLDAT, Colonie.EQUIPEMENT_DRAGON], 4)
+	menu.set_item_disabled(4, not (mousquets and chevaux))
+	menu.add_separator()
+	menu.add_item("Annuler : il reste dans la colonie", 9)
+	menu.id_pressed.connect(_sortir_comme.bind(h))
+	# Fermé sans choix (Échap, clic à côté) : on le détruit, rien ne change.
+	menu.popup_hide.connect(menu.queue_free)
+	add_child(menu)
+	menu.popup(Rect2i(Vector2i(get_viewport().get_mouse_position()), Vector2i.ZERO))
+
+
+## Le choix fait dans le menu de sortie.
+func _sortir_comme(choix: int, h: Habitant) -> void:
+	if choix == 9 or not h in colonie.habitants:
+		return
+	var avant: Array = _unites_dehors.call()
 	var sortie := colonie.faire_sortir(h)
+	# Le jeu crée l'unité aussitôt (le signal est traité immédiatement) : on la retrouve
+	# en comparant les unités aux portes avant et après.
 	habitant_sorti.emit(colonie, sortie["specialite"])
-	_apres(sortie["message"])
+	var nouvelle: Unite = null
+	for u in _unites_dehors.call():
+		if not u in avant:
+			nouvelle = u
+	var message: String = "%s sort de la colonie." % h.nom()
+	if nouvelle != null:
+		match choix:
+			1:
+				message = colonie.equiper(nouvelle, "Outils")
+			2:
+				message = colonie.equiper(nouvelle, "Mousquets")
+			3:
+				message = colonie.equiper(nouvelle, "Chevaux")
+			4:
+				colonie.equiper(nouvelle, "Mousquets")
+				message = colonie.equiper(nouvelle, "Chevaux")
+		nouvelle.queue_redraw()
+	if choix in [2, 4]:
+		Sons.jouer("mousquets")
+	_apres(message)
 
 
 ## Des marchandises glissées depuis le stock SUR une unité aux portes.

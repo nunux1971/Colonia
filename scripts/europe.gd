@@ -166,6 +166,46 @@ func lever_boycott(bien: String) -> String:
 
 # ------------------------------------------------------------------ quais et recrutement
 
+## Équipe une unité des quais en achetant directement au marché : 50 mousquets (colon →
+## soldat, éclaireur → dragon), 50 chevaux (colon → éclaireur, soldat → dragon) ou des
+## outils (colon → pionnier, jusqu'à 100). Renvoie un message.
+func equiper(u: Unite, bien: String) -> String:
+	if bien in boycotts:
+		return "%s est boycotté : impossible d'en acheter." % bien
+	var quantite := 0
+	var nouveau_type := ""
+	match bien:
+		"Mousquets":
+			if not u.type in ["colon", "eclaireur"]:
+				return "Seul un colon ou un éclaireur peut recevoir des mousquets."
+			quantite = Colonie.EQUIPEMENT_SOLDAT
+			nouveau_type = "soldat" if u.type == "colon" else "dragon"
+		"Chevaux":
+			if not u.type in ["colon", "soldat"]:
+				return "Seul un colon ou un soldat peut recevoir des chevaux."
+			quantite = Colonie.EQUIPEMENT_DRAGON
+			nouveau_type = "eclaireur" if u.type == "colon" else "dragon"
+		"Outils":
+			if not u.type in ["colon", "pionnier"]:
+				return "Seul un colon ou un pionnier peut prendre des outils."
+			quantite = Colonie.OUTILS_PIONNIER_MAX - u.outils
+			if quantite <= 0:
+				return "Ce pionnier a déjà tous ses outils."
+			nouveau_type = "pionnier"
+		_:
+			return "On ne peut pas équiper une unité avec : %s." % bien.to_lower()
+	var cout := quantite * prix_achat(bien)
+	if tresor < cout:
+		return "Il faut %d pièces d'or pour acheter %d %s." % [cout, quantite, bien.to_lower()]
+	tresor -= cout
+	if bien == "Outils":
+		u.outils += quantite
+	u.changer_type(nouveau_type)
+	var message := "%d %s achetés (%d pièces d'or) : c'est maintenant un %s." % [quantite, bien.to_lower(), cout,
+			u.nom().to_lower()]
+	return message + " " + _mouvement_marche(bien, -quantite)
+
+
 func prix_recrutement() -> int:
 	return 200 + 40 * recrues
 
@@ -202,6 +242,27 @@ static func recrue(candidat: String) -> Array:
 		"dragon":
 			return ["dragon", "veteran"]
 	return ["colon", candidat]
+
+
+## FORMER un expert, comme dans l'original : on paie une école de La Rochelle pour qu'un
+## spécialiste parte (plus cher qu'un recrutement, mais on choisit le métier).
+const FORMATION := {
+	"fermier": 1100, "pecheur": 1000, "bucheron": 700, "mineur": 600, "argentier": 1500,
+	"charpentier": 900, "forgeron": 1050, "armurier": 1300, "distillateur": 1050, "tabagiste": 1100,
+	"tisserand": 1050, "pelletier": 950, "pionnier": 1200, "eclaireur": 1000, "veteran": 2000,
+	"predicateur": 1500, "homme_etat": 2000,
+}
+
+
+func former(specialite: String, fabrique: Callable) -> String:
+	var prix: int = FORMATION[specialite]
+	if tresor < prix:
+		return "Pas assez d'or pour former ce spécialiste (%d pièces)." % prix
+	tresor -= prix
+	var r := recrue(specialite)
+	var u: Unite = fabrique.call(r[0], r[1])
+	quais.append(u)
+	return "Formation terminée : %s vous attend sur les quais (%d pièces d'or)." % [u.nom(), prix]
 
 
 ## Recrute le candidat n° « i ». « fabrique » crée l'unité (fournie par le jeu, qui

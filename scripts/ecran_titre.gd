@@ -1,7 +1,8 @@
 ## L'ÉCRAN DE TITRE, puis le choix de la partie (comme dans l'original) :
 ##   - le menu : nouvelle partie, charger la partie, quitter ;
 ##   - la nouvelle partie : la NATION (chacune a son atout), la DIFFICULTÉ (de Découvreur
-##     à Vice-roi), la taille du Nouveau Monde, et une graine facultative.
+##     à Vice-roi), la taille du Nouveau Monde, une graine facultative et, en Amérique,
+##     le LIEU D'ARRIVÉE (une région de la liste, ou un point cliqué sur la carte).
 ## Les choix sont rangés dans Jeu.parametres, puis on change de scène vers le jeu.
 ## (C'est la scène principale du projet : scenes/titre.tscn.)
 extends Control
@@ -31,6 +32,26 @@ var _boutons_carte: Array[Button] = []
 var _atout: Label
 var _desc_difficulte: Label
 var _graine: LineEdit
+
+## Le lieu d'arrivée : un indice dans GeographieAmeriques.LIEUX_ARRIVEE, ou -1 pour un
+## point cliqué sur l'aperçu (_point_libre, en longitude et latitude).
+var _lieu := 0
+var _point_libre := Vector2.ZERO
+var _col_arrivee: VBoxContainer
+var _liste_lieux: OptionButton
+var _apercu: TextureRect
+var _nom_lieu: Label
+## L'aperçu de la carte des Amériques, calculé une seule fois (une petite carte de 48 cases).
+const APERCU_LARGEUR := 48
+const APERCU_ECHELLE := 5
+static var _image_apercu: Image
+static var _hauteur_apercu := 0
+const COULEURS_APERCU := {
+	"haute_mer": Color(0.09, 0.19, 0.42), "ocean": Color(0.14, 0.30, 0.58),
+	"plaine": Color(0.70, 0.66, 0.30), "herbage": Color(0.27, 0.48, 0.21), "prairie": Color(0.46, 0.62, 0.25),
+	"savane": Color(0.70, 0.61, 0.30), "desert": Color(0.84, 0.71, 0.49), "toundra": Color(0.50, 0.53, 0.44),
+	"marais": Color(0.35, 0.47, 0.30), "marecage": Color(0.22, 0.35, 0.24), "arctique": Color(0.86, 0.90, 0.95),
+}
 
 
 func _ready() -> void:
@@ -197,6 +218,26 @@ func _construire_choix() -> Control:
 	_graine.placeholder_text = "au hasard"
 	col_monde.add_child(_graine)
 
+	# --- le lieu d'arrivée (seulement pour les Amériques)
+	_col_arrivee = _colonne("Lieu d'arrivée", colonnes)
+	_liste_lieux = OptionButton.new()
+	for lieu in GeographieAmeriques.LIEUX_ARRIVEE:
+		_liste_lieux.add_item(lieu[1])
+	_liste_lieux.item_selected.connect(_choisir_lieu)
+	_col_arrivee.add_child(_liste_lieux)
+	_apercu = TextureRect.new()
+	_apercu.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_apercu.stretch_mode = TextureRect.STRETCH_SCALE
+	_apercu.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST     # gros pixels nets
+	_apercu.mouse_filter = Control.MOUSE_FILTER_STOP
+	_apercu.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_apercu.tooltip_text = "Cliquez près d'une côte : votre navire arrivera là."
+	_apercu.gui_input.connect(_clic_apercu)
+	_apercu.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_col_arrivee.add_child(_apercu)
+	_nom_lieu = _texte_long(_col_arrivee)
+	_nom_lieu.custom_minimum_size.y = 40
+
 	# --- les boutons
 	var bas := HBoxContainer.new()
 	bas.add_theme_constant_override("separation", 16)
@@ -252,6 +293,77 @@ func _carre_de_couleur(couleur: Color) -> ImageTexture:
 func _choisir_nation(cle: String) -> void:
 	_nation = cle
 	_actualiser_textes()
+	_actualiser_arrivee()
+
+
+func _choisir_lieu(i: int) -> void:
+	_lieu = i
+	_actualiser_arrivee()
+
+
+## Un clic sur l'aperçu : la position du clic devient une longitude et une latitude.
+func _clic_apercu(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+		return
+	var f: Vector2 = event.position / _apercu.size        # de 0 à 1 dans chaque sens
+	_point_libre = Vector2(
+			lerpf(GeographieAmeriques.LON_OUEST, GeographieAmeriques.LON_EST, f.x),
+			lerpf(GeographieAmeriques.LAT_NORD, GeographieAmeriques.LAT_SUD, f.y))
+	_lieu = -1
+	_liste_lieux.select(-1)          # aucun lieu de la liste
+	Sons.jouer("clic")
+	_actualiser_arrivee()
+
+
+## Le point visé, en longitude et latitude (null au hasard : on ne sait pas encore où).
+func _cible() -> Variant:
+	if _lieu == -1:
+		return _point_libre
+	var lieu: Array = GeographieAmeriques.LIEUX_ARRIVEE[_lieu]
+	if lieu[0] == "historique":
+		return GeographieAmeriques.CIBLES_NATIONS[_nation]
+	return lieu[2]
+
+
+## Redessine l'aperçu (la carte, et une croix rouge sur le lieu visé) et son texte.
+func _actualiser_arrivee() -> void:
+	if _col_arrivee == null:
+		return
+	_col_arrivee.visible = CARTES[_carte]["cle"] != "inconnue"
+	if not _col_arrivee.visible:
+		return
+	if _image_apercu == null:
+		# La vraie carte, en tout petit (elle est toujours la même : on la garde).
+		var petite := GenerateurCarte.generer(1492, APERCU_LARGEUR, 0, "france", "reelle")
+		_hauteur_apercu = petite.hauteur
+		_image_apercu = Image.create(petite.largeur, petite.hauteur, false, Image.FORMAT_RGBA8)
+		for y in petite.hauteur:
+			for x in petite.largeur:
+				var c: Color = COULEURS_APERCU.get(petite.terrain_en(x, y), Color.GRAY)
+				if petite.relief_en(x, y) == 2:
+					c = c.darkened(0.35)
+				elif petite.foret_en(x, y):
+					c = c.darkened(0.18)
+				_image_apercu.set_pixel(x, y, c)
+		_apercu.custom_minimum_size = Vector2(APERCU_LARGEUR, _hauteur_apercu) * APERCU_ECHELLE
+	var image := _image_apercu.duplicate()
+	var cible: Variant = _cible()
+	if cible is Vector2:
+		var p := Vector2i(
+				roundi(inverse_lerp(GeographieAmeriques.LON_OUEST, GeographieAmeriques.LON_EST, cible.x) * APERCU_LARGEUR),
+				roundi(inverse_lerp(GeographieAmeriques.LAT_NORD, GeographieAmeriques.LAT_SUD, cible.y) * _hauteur_apercu))
+		for d in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var q: Vector2i = p + d
+			if q.x >= 0 and q.y >= 0 and q.x < image.get_width() and q.y < image.get_height():
+				image.set_pixelv(q, Color(0.95, 0.1, 0.05) if d != Vector2i.ZERO else Color.WHITE)
+	_apercu.texture = ImageTexture.create_from_image(image)
+	if _lieu == -1:
+		_nom_lieu.text = "Point choisi : %d° %s, %d° O.\nLe navire abordera la côte la plus proche." % [
+				absi(roundi(_point_libre.y)), "N" if _point_libre.y >= 0 else "S", absi(roundi(_point_libre.x))]
+	elif GeographieAmeriques.LIEUX_ARRIVEE[_lieu][0] == "hasard":
+		_nom_lieu.text = "Une côte tirée au sort, la surprise au bout de la traversée."
+	else:
+		_nom_lieu.text = "Ou cliquez sur la carte pour choisir un autre point de la côte."
 
 
 func _choisir_difficulte(i: int) -> void:
@@ -266,6 +378,7 @@ func _choisir_taille(i: int) -> void:
 func _choisir_carte(i: int) -> void:
 	_carte = i
 	_actualiser_textes()
+	_actualiser_arrivee()
 
 
 func _actualiser_textes() -> void:
@@ -282,6 +395,13 @@ func _commencer() -> void:
 	var graine := 0
 	if _graine.text.strip_edges().is_valid_int():
 		graine = int(_graine.text.strip_edges())
+	# Le lieu d'arrivée (pas pour un Nouveau Monde inconnu, qui n'a pas de géographie).
+	var arrivee: Variant = null
+	if CARTES[_carte]["cle"] != "inconnue":
+		arrivee = _cible()
+		if _lieu >= 0 and GeographieAmeriques.LIEUX_ARRIVEE[_lieu][0] == "hasard":
+			var possibles := GeographieAmeriques.LIEUX_ARRIVEE.filter(func(l: Array) -> bool: return l[2] != null)
+			arrivee = possibles[randi() % possibles.size()][2]
 	Jeu.parametres = {"nation": _nation, "difficulte": _difficulte, "carte": CARTES[_carte]["cle"],
-			"taille": TAILLES[_taille]["taille"], "graine": graine}
+			"taille": TAILLES[_taille]["taille"], "graine": graine, "arrivee": arrivee}
 	get_tree().change_scene_to_file(SCENE_JEU)
