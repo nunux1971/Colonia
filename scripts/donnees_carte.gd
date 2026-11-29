@@ -24,6 +24,8 @@ var relief: PackedByteArray = PackedByteArray()     # 0 = plat, 1 = collines, 2 
 ## Aménagements faits par les pionniers (1 = oui). Les colonies comptent comme des routes.
 var laboure: PackedByteArray = PackedByteArray()
 var route: PackedByteArray = PackedByteArray()
+## Les ressources (numéro dans Regles.RESSOURCES, 0 = aucune).
+var ressource: PackedByteArray = PackedByteArray()
 var depart: Vector2i = Vector2i.ZERO                # case d'arrivée de la caravelle
 ## Pour chaque nation rivale, la région où elle s'installe : { "angleterre": Vector2i, … }
 var cibles_rivaux := {}
@@ -44,6 +46,8 @@ static func creer(largeur_carte: int, hauteur_carte: int) -> DonneesCarte:
 	c.relief.resize(n)
 	c.laboure.resize(n)
 	c.route.resize(n)
+	c.ressource.resize(n)
+	c.ressource.fill(0)
 	c.foret.fill(0)
 	c.relief.fill(0)
 	c.laboure.fill(0)
@@ -106,6 +110,10 @@ func foret_en(x: int, y: int) -> bool:
 ## Défricher (par exemple quand on fonde une colonie dans une forêt).
 func retirer_foret(x: int, y: int) -> void:
 	foret[indice(x, y)] = 0
+	# Les chênes et le gibier disparaissent avec la forêt.
+	var r := ressource_en(x, y)
+	if r > 0 and Regles.RESSOURCES[r]["bien"] in ["Bois", "Fourrures"]:
+		ressource[indice(x, y)] = 0
 
 
 func laboure_en(x: int, y: int) -> bool:
@@ -126,6 +134,65 @@ func poser_route(x: int, y: int) -> void:
 
 func relief_en(x: int, y: int) -> int:
 	return relief[indice(x, y)]
+
+
+func ressource_en(x: int, y: int) -> int:
+	if ressource.size() != largeur * hauteur:
+		return 0
+	return ressource[indice(x, y)]
+
+
+## Sème les ressources sur la carte (une fois, à la création). Sur chaque case, on regarde
+## quelles ressources auraient un sens (celles dont le bien y est déjà produit : du tabac
+## là où pousse le tabac, du poisson sur l'océan près des côtes…), et on en pose une de
+## temps en temps, jamais deux trop près l'une de l'autre.
+func placer_ressources(graine: int) -> void:
+	ressource.resize(largeur * hauteur)
+	ressource.fill(0)
+	var hasard := RandomNumberGenerator.new()
+	hasard.seed = graine
+	for y in range(1, hauteur - 1):
+		for x in range(largeur):
+			var possibles: Array[int] = []
+			var t := terrain_en(x, y)
+			if t == "ocean":
+				# Le poisson : sur l'océan, seulement à deux pas d'une côte.
+				var cote := false
+				for dy in range(-2, 3):
+					for dx in range(-2, 3):
+						if not est_eau(x + dx, y + dy):
+							cote = true
+				if cote:
+					possibles.append(1)
+			elif not t in EAUX:
+				var rendement := Regles.rendement_case(self, x, y)
+				for k in range(2, Regles.RESSOURCES.size()):
+					var bien: String = Regles.RESSOURCES[k]["bien"]
+					# Chênes et gibier : seulement dans une vraie forêt (pas sur des collines
+					# ou des montagnes boisées, où l'on ne voit pas d'arbres).
+					if bien in ["Bois", "Fourrures"] and relief_en(x, y) > 0:
+						continue
+					if rendement.has(bien):
+						possibles.append(k)
+			if possibles.is_empty() or hasard.randf() > 0.07:
+				continue
+			# Pas deux ressources à moins de 3 cases.
+			var seule := true
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					if ressource_en(x + dx, y + dy) > 0:
+						seule = false
+			if seule:
+				ressource[indice(x, y)] = possibles[hasard.randi_range(0, possibles.size() - 1)]
+
+
+## Retire les chênes et le gibier posés sur des collines ou des montagnes (les premières
+## parties avec ressources en avaient : on corrige leurs sauvegardes au chargement).
+func nettoyer_ressources() -> void:
+	for i in ressource.size():
+		var r := ressource[i]
+		if r > 0 and relief[i] > 0 and Regles.RESSOURCES[r]["bien"] in ["Bois", "Fourrures"]:
+			ressource[i] = 0
 
 
 func est_eau(x: int, y: int) -> bool:

@@ -234,6 +234,9 @@ func survoler(case: Vector2i) -> void:
 		amenagements.append("labours")
 	if not amenagements.is_empty():
 		lignes.append("Aménagée : " + ", ".join(amenagements))
+	var r := carte.ressource_en(case.x, case.y)
+	if r > 0:
+		lignes.append("Ressource : %s" % Regles.RESSOURCES[r]["nom"])
 	var rendement := Regles.rendement_case(carte, case.x, case.y)
 	var produits := PackedStringArray()
 	for bien in rendement:

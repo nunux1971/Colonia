@@ -72,6 +72,7 @@ var _cotes: Array[Image] = []         # 16 × 4 : plage, écume et hauts-fonds
 var _decors: Array[Image] = []        # arbres, collines, montagnes (48 × 48)
 var _labours: Array[Image] = []
 var _routes: Array[Image] = []
+var _ressources: Array[Image] = []   # médaillons de 20 × 20
 var _rang := {}                       # nom du sol → rang dans SOLS
 
 
@@ -88,6 +89,7 @@ func _init() -> void:
 	_decors = _decouper("decors.png", TAILLE_DECOR)
 	_labours = _decouper("labours.png", TAILLE)
 	_routes = _decouper("routes.png", TAILLE)
+	_ressources = _decouper("ressources.png", 20)
 	for i in SOLS.size():
 		_rang[SOLS[i]] = i
 
@@ -179,6 +181,19 @@ func _dessiner(cible: Image, origine: Vector2i, carte: DonneesCarte, zone: Rect2
 			_amenagements(cible, Vector2i(x, y) * TAILLE - origine, carte, x, y)
 	# 3. Les décors, du haut vers le bas.
 	_poser_decors(cible, origine, carte, zone)
+	# 4. Les routes des collines et des montagnes PAR-DESSUS les reliefs (sinon le dessin
+	#    de la montagne les cacherait) : elles semblent franchir le col.
+	for y in range(zone.position.y, zone.end.y):
+		for x in range(zone.position.x, zone.end.x):
+			if carte.relief_en(x, y) > 0 and carte.route_en(x, y):
+				_routes_de_la_case(cible, Vector2i(x, y) * TAILLE - origine, carte, x, y)
+	# 5. Les ressources : un médaillon dans le coin bas-droit, au-dessus de tout.
+	for y in range(zone.position.y, zone.end.y):
+		for x in range(zone.position.x, zone.end.x):
+			var r := carte.ressource_en(x, y)
+			if r > 0:
+				cible.blend_rect(_ressources[r - 1], Rect2i(0, 0, 20, 20),
+						Vector2i(x, y) * TAILLE - origine + Vector2i(12, 12))
 
 
 ## Une case duale : ses 4 coins sont les cases (i-1, j-1), (i, j-1), (i-1, j) et (i, j).
@@ -233,13 +248,17 @@ func _amenagements(cible: Image, pos: Vector2i, carte: DonneesCarte, x: int, y: 
 		return
 	if carte.laboure_en(x, y) and _sol(carte, x, y) == carte.terrain_en(x, y):
 		cible.blend_rect(_labours[h32([x, y, 11]) % 2], RECT, pos)
-	if carte.route_en(x, y):
-		# Un tronçon vers chaque voisin qui a lui aussi une route, puis le carrefour.
-		for k in 8:
-			var d: Vector2i = DECALAGES[k]
-			if carte.dans_la_carte(x + d.x, y + d.y) and carte.route_en(x + d.x, y + d.y):
-				cible.blend_rect(_routes[k], RECT, pos)
-		cible.blend_rect(_routes[8], RECT, pos)
+	if carte.route_en(x, y) and carte.relief_en(x, y) == 0:
+		_routes_de_la_case(cible, pos, carte, x, y)
+
+
+## Un tronçon de route vers chaque voisin qui a lui aussi une route, puis le carrefour.
+func _routes_de_la_case(cible: Image, pos: Vector2i, carte: DonneesCarte, x: int, y: int) -> void:
+	for k in 8:
+		var d: Vector2i = DECALAGES[k]
+		if carte.dans_la_carte(x + d.x, y + d.y) and carte.route_en(x + d.x, y + d.y):
+			cible.blend_rect(_routes[k], RECT, pos)
+	cible.blend_rect(_routes[8], RECT, pos)
 
 
 ## Les décors de la zone (et des cases autour, qui peuvent déborder dedans), triés par la

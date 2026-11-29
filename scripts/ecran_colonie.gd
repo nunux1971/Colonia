@@ -19,6 +19,7 @@ class_name EcranColonie
 extends EcranBase
 
 signal habitant_sorti(colonie: Colonie, specialite: String)
+signal colonie_abandonnee(colonie: Colonie)   # son dernier colon l'a quittée
 signal unite_integree(unite: Unite)     # une unité de la carte est devenue habitant
 ## Un colon est déposé sur une case qui appartient à un village amérindien : c'est le jeu
 ## qui demande au joueur s'il veut acheter ou prendre la case (voir Jeu._negocier_terre).
@@ -93,8 +94,25 @@ func deposer_dans_batiment(donnees: Dictionary, cle: String) -> void:
 ## devient en sortant (tel quel, ou équipé avec ce qu'il y a dans l'entrepôt).
 func faire_sortir(h: Habitant) -> void:
 	if colonie.population() <= 1:
-		_apres("Le dernier colon ne peut pas abandonner la colonie.")
+		# Le dernier colon : sortir, c'est abandonner la colonie. On demande confirmation.
+		var fenetre := ConfirmationDialog.new()
+		fenetre.title = "Abandonner %s ?" % colonie.nom
+		fenetre.dialog_text = ("C'est le dernier colon de %s. S'il part, la colonie est abandonnée :\n"
+				+ "ses bâtiments et les marchandises de l'entrepôt seront perdus\n"
+				+ "(chargez-les d'abord sur un navire ou un chariot si vous voulez les garder).") % colonie.nom
+		fenetre.ok_button_text = "Abandonner la colonie"
+		fenetre.cancel_button_text = "Rester"
+		fenetre.confirmed.connect(_menu_sortie.bind(h, true))
+		fenetre.confirmed.connect(fenetre.queue_free)
+		fenetre.canceled.connect(fenetre.queue_free)
+		add_child(fenetre)
+		fenetre.popup_centered()
 		return
+	_menu_sortie(h, false)
+
+
+## Le menu « que devient-il en sortant ? ». abandon : c'est le dernier colon.
+func _menu_sortie(h: Habitant, abandon: bool) -> void:
 	var stock: Dictionary = colonie.entrepot
 	var outils := mini(Colonie.OUTILS_PIONNIER_MAX, stock["Outils"])
 	var mousquets: bool = stock["Mousquets"] >= Colonie.EQUIPEMENT_SOLDAT
@@ -112,7 +130,7 @@ func faire_sortir(h: Habitant) -> void:
 	menu.set_item_disabled(4, not (mousquets and chevaux))
 	menu.add_separator()
 	menu.add_item("Annuler : il reste dans la colonie", 9)
-	menu.id_pressed.connect(_sortir_comme.bind(h))
+	menu.id_pressed.connect(_sortir_comme.bind(h, abandon))
 	# Fermé sans choix (Échap, clic à côté) : on le détruit, rien ne change.
 	menu.popup_hide.connect(menu.queue_free)
 	add_child(menu)
@@ -120,7 +138,7 @@ func faire_sortir(h: Habitant) -> void:
 
 
 ## Le choix fait dans le menu de sortie.
-func _sortir_comme(choix: int, h: Habitant) -> void:
+func _sortir_comme(choix: int, h: Habitant, abandon := false) -> void:
 	if choix == 9 or not h in colonie.habitants:
 		return
 	var avant: Array = _unites_dehors.call()
@@ -147,6 +165,10 @@ func _sortir_comme(choix: int, h: Habitant) -> void:
 		nouvelle.queue_redraw()
 	if choix in [2, 4]:
 		Sons.jouer("mousquets")
+	if abandon:
+		colonie_abandonnee.emit(colonie)     # le jeu retire la colonie de la carte
+		fermer()
+		return
 	_apres(message)
 
 
@@ -518,7 +540,11 @@ func _portes() -> Control:
 func _batiments(r: Dictionary) -> Control:
 	var pile := _panneau("Bâtiments", null)
 	var grille := GridContainer.new()
-	grille.columns = 5
+	# Autant de colonnes que la largeur le permet : chaque bâtiment prend environ 250 pixels
+	# (3 places de 64, plus les cadres), et la colonne de gauche (terres, chantier) et les marges
+	# environ 480.
+	# En 1600 de large, ça fait 4 colonnes ; sur un écran plus large, 5.
+	grille.columns = clampi(int((get_viewport_rect().size.x - 480) / 240), 3, 5)
 	grille.add_theme_constant_override("h_separation", 10)
 	grille.add_theme_constant_override("v_separation", 10)
 	pile.add_child(grille)

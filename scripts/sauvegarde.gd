@@ -95,6 +95,7 @@ static func carte_vers(carte: DonneesCarte) -> Dictionary:
 		"relief": Marshalls.raw_to_base64(carte.relief),
 		"laboure": Marshalls.raw_to_base64(carte.laboure),
 		"route": Marshalls.raw_to_base64(carte.route),
+		"ressource": Marshalls.raw_to_base64(carte.ressource),
 		"depart": case_vers(carte.depart),
 		"cibles_rivaux": cibles,
 		# Vector2 → [x, y] (JSON ne connaît pas les vecteurs).
@@ -198,6 +199,12 @@ static func carte_depuis(d: Dictionary) -> DonneesCarte:
 	c.relief = Marshalls.base64_to_raw(d["relief"])
 	c.laboure = Marshalls.base64_to_raw(d["laboure"])
 	c.route = Marshalls.base64_to_raw(d["route"])
+	# (Les anciennes sauvegardes n'avaient pas de ressources : on les sème.)
+	if d.has("ressource"):
+		c.ressource = Marshalls.base64_to_raw(d["ressource"])
+		c.nettoyer_ressources()
+	else:
+		c.placer_ressources(c.largeur * 7919 + c.hauteur)
 	c.depart = case_depuis(d["depart"])
 	for nation in d["cibles_rivaux"]:
 		c.cibles_rivaux[nation] = case_depuis(d["cibles_rivaux"][nation])

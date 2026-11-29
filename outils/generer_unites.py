@@ -262,7 +262,7 @@ def cavalier(habit, coiffe="shako", arme=True, robe=(134, 86, 46), baudrier=Fals
 # Même ordre que Regles.ORDRE_SPECIALITES : (clé, couleur de l'habit, coiffe, outil).
 SPECIALITES = [
     ("", (232, 228, 214), "tricorne", "baluchon"),
-    ("pionnier", (176, 90, 40), "large", "pioche"),
+    ("pionnier", (176, 90, 40), "large", None),          # sans outils : les mains vides
     ("eclaireur", (100, 120, 50), "large", "longue_vue"),
     ("fermier", (176, 140, 60), "large", "fourche"),
     ("pecheur", (60, 110, 150), "bonnet", "canne"),

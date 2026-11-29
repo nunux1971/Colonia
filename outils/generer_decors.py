@@ -2,7 +2,7 @@
 
 Lancer :  python3 outils/generer_decors.py      (nécessite numpy et pillow)
 Sortie :  assets/tuiles/ (sols.png, masques_eau.png, masques_sol.png, cotes.png,
-          decors.png, labours.png, routes.png)
+          decors.png, labours.png, routes.png, ressources.png)
 
 LA GRILLE DUALE
 ---------------
@@ -674,6 +674,101 @@ def routes():
     return images
 
 
+# ====================================================================== ressources
+
+def ressources():
+    """ressources.png : 8 médaillons de 20 × 20 (poisson, chênes, gibier, tabac, coton,
+    canne à sucre, minerai, argent), posés dans le coin bas-droit des cases riches."""
+    icones = []
+
+    def toile():
+        return Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+
+    def fin(im):
+        a = np.array(im)
+        plein = a[:, :, 3] == 255
+        g = np.zeros_like(plein)
+        g[1:, :] |= plein[:-1, :]; g[:-1, :] |= plein[1:, :]
+        g[:, 1:] |= plein[:, :-1]; g[:, :-1] |= plein[:, 1:]
+        a[g & ~plein] = (20, 16, 12, 255)
+        return a
+
+    from PIL import ImageDraw as D
+    # 1. Poisson qui saute, avec ses éclaboussures.
+    im = toile(); d = D.Draw(im)
+    d.ellipse((2, 5, 12, 10), fill=(170, 190, 210, 255))
+    d.ellipse((3, 5, 11, 7), fill=(220, 232, 244, 255))
+    d.polygon([(11, 7), (15, 4), (15, 11)], fill=(140, 160, 186, 255))
+    d.point((4, 7), fill=(20, 20, 30, 255))
+    d.line((2, 13, 5, 13), fill=(236, 246, 255, 255)); d.line((9, 13, 13, 13), fill=(236, 246, 255, 255))
+    icones.append(fin(im))
+    # 2. Chênes : une bille de bois coupée, cernes visibles.
+    im = toile(); d = D.Draw(im)
+    d.rectangle((1, 6, 11, 12), fill=(128, 84, 44, 255)); d.line((1, 6, 11, 6), fill=(160, 112, 62, 255))
+    d.ellipse((9, 5, 15, 13), fill=(220, 186, 128, 255))
+    d.ellipse((11, 7, 13, 11), outline=(170, 128, 76, 255)); d.point((12, 9), fill=(150, 104, 56, 255))
+    d.line((2, 9, 9, 9), fill=(100, 64, 32, 255))
+    icones.append(fin(im))
+    # 3. Gibier : une tête de cerf et ses bois.
+    im = toile(); d = D.Draw(im)
+    d.ellipse((5, 6, 10, 13), fill=(150, 100, 56, 255)); d.rectangle((6, 11, 9, 14), fill=(180, 130, 80, 255))
+    d.point((6, 9), fill=(20, 16, 12, 255)); d.point((9, 9), fill=(20, 16, 12, 255))
+    for x0, sens in ((5, -1), (10, 1)):
+        d.line((x0, 6, x0 + 2 * sens, 2), fill=(214, 196, 150, 255))
+        d.line((x0 + sens, 4, x0 + 3 * sens, 4), fill=(214, 196, 150, 255))
+    icones.append(fin(im))
+    # 4. Tabac : une grande feuille dorée et sa nervure.
+    im = toile(); d = D.Draw(im)
+    d.ellipse((3, 2, 12, 14), fill=(176, 150, 52, 255)); d.ellipse((4, 3, 9, 10), fill=(214, 190, 80, 255))
+    d.line((7, 2, 8, 15), fill=(120, 96, 30, 255))
+    icones.append(fin(im))
+    # 5. Coton : trois capsules blanches sur leur tige.
+    im = toile(); d = D.Draw(im)
+    d.line((8, 6, 8, 15), fill=(90, 120, 50, 255)); d.line((8, 10, 4, 7), fill=(90, 120, 50, 255))
+    d.line((8, 9, 12, 6), fill=(90, 120, 50, 255))
+    for cx, cy in ((4, 5), (12, 5), (8, 3)):
+        d.ellipse((cx - 2, cy - 2, cx + 2, cy + 2), fill=(250, 250, 246, 255))
+        d.point((cx + 1, cy + 1), fill=(200, 200, 196, 255))
+    icones.append(fin(im))
+    # 6. Canne à sucre : des tiges vertes à nœuds.
+    im = toile(); d = D.Draw(im)
+    for x in (4, 8, 12):
+        d.line((x, 3, x, 15), fill=(120, 176, 70, 255)); d.line((x + 1, 3, x + 1, 15), fill=(80, 130, 50, 255))
+        for y in (6, 10):
+            d.line((x, y, x + 1, y), fill=(220, 210, 120, 255))
+        d.line((x, 3, x - 2, 1), fill=(120, 176, 70, 255))
+    icones.append(fin(im))
+    # 7. Minerai : un tas de pierres sombres veinées de rouille.
+    im = toile(); d = D.Draw(im)
+    d.polygon([(2, 14), (5, 7), (9, 5), (13, 8), (15, 14)], fill=(110, 104, 100, 255))
+    d.polygon([(5, 7), (9, 5), (8, 10)], fill=(150, 144, 138, 255))
+    for x, y in ((6, 11), (11, 10), (9, 13), (12, 12)):
+        d.point((x, y), fill=(176, 90, 50, 255))
+    icones.append(fin(im))
+    # 8. Argent : une pépite brillante.
+    im = toile(); d = D.Draw(im)
+    d.polygon([(3, 11), (6, 5), (11, 4), (14, 9), (10, 14), (5, 14)], fill=(176, 182, 196, 255))
+    d.polygon([(6, 5), (11, 4), (9, 8)], fill=(236, 240, 250, 255))
+    d.point((11, 7), fill=(255, 255, 255, 255)); d.point((7, 11), fill=(130, 136, 150, 255))
+    d.line((12, 1, 12, 3), fill=(255, 255, 230, 255)); d.line((11, 2, 13, 2), fill=(255, 255, 230, 255))
+    icones.append(fin(im))
+    # Chaque icône est posée sur un MÉDAILLON clair cerclé de sombre (20 × 20), pour bien
+    # se détacher sur n'importe quel sol, même sous les arbres.
+    medailles = []
+    yy, xx = np.mgrid[0:20, 0:20]
+    d2 = (xx - 9.5) ** 2 + (yy - 9.5) ** 2
+    for icone in icones:
+        m = np.zeros((20, 20, 4), np.uint8)
+        m[d2 <= 9.8 ** 2] = (24, 18, 12, 255)
+        m[d2 <= 8.8 ** 2] = (238, 226, 186, 255)
+        m[(d2 <= 8.8 ** 2) & (yy > 11)] = (214, 198, 150, 255)       # ombre du bas
+        opaque = icone[:, :, 3] > 0
+        zone = m[2:18, 2:18]
+        zone[opaque] = icone[opaque]
+        medailles.append(m)
+    return planche(medailles, 8, 20)
+
+
 # ====================================================================== tout générer
 
 def generer():
@@ -689,6 +784,7 @@ def generer():
     decors().save(f"{OUT}/decors.png")
     planche([labour(1), labour(2)], 2).save(f"{OUT}/labours.png")
     planche(routes(), 9).save(f"{OUT}/routes.png")
+    ressources().save(f"{OUT}/ressources.png")
 
 
 if __name__ == "__main__":

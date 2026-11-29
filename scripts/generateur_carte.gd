@@ -53,7 +53,9 @@ static func generer(graine: int, largeur_carte := 80, hauteur_carte := 60, natio
 	g.nation = nation
 	g.mode = mode
 	g.arrivee = arrivee
-	return g._fabriquer_inconnue() if mode == "inconnue" else g._fabriquer()
+	var carte := g._fabriquer_inconnue() if mode == "inconnue" else g._fabriquer()
+	carte.placer_ressources(graine)
+	return carte
 
 
 # ================================================================== coordonnées

@@ -37,6 +37,22 @@ const TERRAINS := {
 	"marecage":  {"nom": "Marécage", "nourriture": 3, "bien": "Sucre", "quantite": 2},
 	"arctique":  {"nom": "Arctique", "nourriture": 0, "bien": "", "quantite": 0},
 }
+## Les RESSOURCES : des cases riches (un banc de poissons, un filon d'argent…). Elles
+## DOUBLENT la production de leur bien sur la case, et un colon qui y travaille apprend
+## le métier deux fois plus vite. Le numéro (1 à 8) est rangé dans DonneesCarte.ressource
+## (0 = pas de ressource) ; c'est aussi la colonne de l'icône dans ressources.png (moins 1).
+const RESSOURCES := [
+	{},
+	{"nom": "Banc de poissons", "bien": "Nourriture"},
+	{"nom": "Chênes centenaires", "bien": "Bois"},
+	{"nom": "Gibier abondant", "bien": "Fourrures"},
+	{"nom": "Tabac sauvage", "bien": "Tabac"},
+	{"nom": "Coton sauvage", "bien": "Coton"},
+	{"nom": "Canne à sucre", "bien": "Sucre"},
+	{"nom": "Filon de minerai", "bien": "Minerai"},
+	{"nom": "Filon d'argent", "bien": "Argent"},
+]
+
 ## Nourriture d'une case boisée, selon le terrain.
 const NOURRITURE_FORET := {
 	"plaine": 3, "herbage": 2, "prairie": 2, "savane": 3, "desert": 2, "toundra": 2, "marais": 1, "marecage": 2,
@@ -415,6 +431,12 @@ static func rendement_case(carte: DonneesCarte, x: int, y: int) -> Dictionary:
 		for culture in CULTURES:
 			if res.has(culture):
 				res[culture] += 1
+	# Une ressource double la production de son bien (un filon d'argent donne au moins 4).
+	var r := carte.ressource_en(x, y)
+	if r > 0:
+		var bien: String = RESSOURCES[r]["bien"]
+		if res.has(bien):
+			res[bien] = maxi(res[bien] * 2, 4 if bien == "Argent" else 0)
 	# On retire les productions nulles.
 	var propre := {}
 	for bien in res:

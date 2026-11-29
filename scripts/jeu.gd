@@ -176,6 +176,7 @@ func _ready() -> void:
 	couche.add_child(ecran_colonie)
 	# On écoute ses signaux : il nous prévient quand un colon sort, ou quand il se ferme.
 	ecran_colonie.habitant_sorti.connect(_sur_habitant_sorti)
+	ecran_colonie.colonie_abandonnee.connect(_sur_colonie_abandonnee)
 	ecran_colonie.ferme.connect(_sur_ecran_ferme)
 	ecran_colonie.unite_integree.connect(retirer_unite)
 	ecran_colonie.terre_demandee.connect(_sur_terre_demandee)
@@ -653,20 +654,7 @@ func capturer_colonie(c: Colonie, nouveau: String, attaquant: Unite) -> void:
 		colonies_rivales.append(c)
 		if ecran_colonie.visible and ecran_colonie.colonie == c:
 			ecran_colonie.fermer()
-		# Les navires au port s'enfuient vers une case d'eau voisine (ou sont perdus).
-		for navire in navires_en(c.case):
-			var refuge := Vector2i(-1, -1)
-			for d in Colonie.VOISINES:
-				var v: Vector2i = c.case + d
-				if carte.dans_la_carte(v.x, v.y) and carte.est_eau(v.x, v.y):
-					refuge = v
-					break
-			if refuge == Vector2i(-1, -1):
-				for p in navire.cargaison.duplicate():
-					retirer_unite(p)
-				retirer_unite(navire)
-			else:
-				navire.deplacer_vers(refuge, 0)
+		_evacuer_navires(c)
 	else:
 		# Nous prenons la colonie.
 		colonies_rivales.erase(c)
@@ -682,6 +670,34 @@ func capturer_colonie(c: Colonie, nouveau: String, attaquant: Unite) -> void:
 		attaquant.deplacer_vers(c.case, 0)
 		attaquant.fortifie = true
 	actualiser_visibilite()
+
+
+## Les navires au port d'une colonie qu'on perd s'enfuient vers une case d'eau voisine
+## (ou sont perdus s'il n'y en a pas).
+func _evacuer_navires(c: Colonie) -> void:
+	for navire in navires_en(c.case):
+		var refuge := Vector2i(-1, -1)
+		for d in Colonie.VOISINES:
+			var v: Vector2i = c.case + d
+			if carte.dans_la_carte(v.x, v.y) and carte.est_eau(v.x, v.y):
+				refuge = v
+				break
+		if refuge == Vector2i(-1, -1):
+			for p in navire.cargaison.duplicate():
+				retirer_unite(p)
+			retirer_unite(navire)
+		else:
+			navire.deplacer_vers(refuge, 0)
+
+
+## Le dernier colon est sorti : la colonie disparaît (sa route reste).
+func _sur_colonie_abandonnee(c: Colonie) -> void:
+	colonies.erase(c)
+	_evacuer_navires(c)
+	c.queue_free()
+	afficher_message("%s est abandonnée." % c.nom)
+	actualiser_visibilite()
+	mettre_a_jour_infos()
 
 
 ## Fenêtre « Faire voile vers l'Europe ? » (ConfirmationDialog : deux boutons).
@@ -1327,12 +1343,14 @@ func commencer_travail(route: bool) -> void:
 			tours += 2
 		elif carte.relief_en(x, y) == 2:
 			tours += 3
+	elif carte.terrain_en(x, y) == "arctique" or carte.relief_en(x, y) == 2:
+		# (Vérifié AVANT la forêt : une case de montagne peut garder une marque « forêt »
+		# dans les données, invisible sur la carte ; on ne la défriche ni ne la laboure.)
+		afficher_message("Ce terrain ne peut pas être labouré.")
+		return
 	elif carte.foret_en(x, y):
 		travail = "defricher"
 		tours = Regles.DUREE_TRAVAUX["defricher"]
-	elif carte.terrain_en(x, y) == "arctique" or carte.relief_en(x, y) == 2:
-		afficher_message("Ce terrain ne peut pas être labouré.")
-		return
 	elif carte.laboure_en(x, y):
 		afficher_message("Cette terre est déjà labourée.")
 		return

@@ -478,7 +478,14 @@ func tour(carte: DonneesCarte) -> Dictionary:
 			h.metier_pratique = m
 			h.experience = 0
 		h.experience = mini(h.experience + 1, 200)
-		if randf() < mini(h.experience, 100) / 2000.0:
+		# Sur une case à ressource (de son bien), on apprend deux fois plus vite.
+		var chance := mini(h.experience, 100) / 2000.0
+		if h.poste == "case":
+			var c: Vector2i = case + Vector2i(h.dx, h.dy)
+			var res := carte.ressource_en(c.x, c.y)
+			if res > 0 and Regles.RESSOURCES[res]["bien"] == h.bien:
+				chance *= 2
+		if randf() < chance:
 			h.specialite = m
 			h.experience = 0
 			evenements.append("%s : à force de pratique, un colon libre devient %s !" % [nom,
