@@ -46,6 +46,13 @@ var texture_carte: Texture2D
 ## l'écran a toujours la liste à jour, sans avoir besoin de connaître le jeu.
 var _unites_dehors: Callable      # unités sur la case de la colonie (aux portes)
 var _navires_au_port: Callable    # navires sur la case de la colonie
+## Fournies par le jeu : le prix pour ACHEVER le chantier en payant, et l'achat lui-même
+## (prix_chantier.call(colonie) → or ; acheter_chantier.call(colonie) → message).
+var prix_chantier := Callable()
+var acheter_chantier := Callable()
+## L'onglet affiché dans le cadre du bas à droite, comme les trois boutons de l'original :
+## "production" (la maison), "unites" (le mousquet), "construction" (le marteau).
+var _onglet := "production"
 
 
 
@@ -190,6 +197,50 @@ func equiper(u: Unite, bien: String) -> void:
 	_apres(colonie.equiper(u, bien))
 
 
+## Le menu d'une unité aux portes : ce qu'on peut lui donner (si l'entrepôt en a assez)
+## ou lui reprendre. Les choix impossibles sont grisés, avec ce qui manque.
+func _menu_equipement(u: Unite) -> void:
+	var menu := PopupMenu.new()
+	var actions: Array[Callable] = []
+	var stock := colonie.entrepot
+	# [texte, possible ?, action]
+	var choix := []
+	if u.type in ["colon", "eclaireur"]:
+		choix.append(["Armer : %d mousquets  →  %s" % [Colonie.EQUIPEMENT_SOLDAT, "soldat" if u.type == "colon" else "dragon"],
+				stock["Mousquets"] >= Colonie.EQUIPEMENT_SOLDAT, equiper.bind(u, "Mousquets"), "Mousquets"])
+	if u.type in ["colon", "soldat"]:
+		choix.append(["Monter à cheval : %d chevaux  →  %s" % [Colonie.EQUIPEMENT_DRAGON, "éclaireur" if u.type == "colon" else "dragon"],
+				stock["Chevaux"] >= Colonie.EQUIPEMENT_DRAGON, equiper.bind(u, "Chevaux"), "Chevaux"])
+	if u.type == "colon" or (u.type == "pionnier" and u.outils < Colonie.OUTILS_PIONNIER_MAX):
+		choix.append(["Prendre des outils  →  pionnier",
+				stock["Outils"] >= (Colonie.OUTILS_PIONNIER_MIN if u.type == "colon" else 1), equiper.bind(u, "Outils"), "Outils"])
+	if u.type in ["soldat", "dragon"]:
+		choix.append(["Rendre les mousquets", true, _desequiper.bind(u, "Mousquets"), ""])
+	if u.type in ["dragon", "eclaireur"]:
+		choix.append(["Rendre les chevaux", true, _desequiper.bind(u, "Chevaux"), ""])
+	if u.type == "pionnier":
+		choix.append(["Rendre les outils (%d)" % u.outils, true, _desequiper.bind(u, "Outils"), ""])
+	if choix.is_empty():
+		return
+	menu.add_separator(u.nom())
+	for c in choix:
+		var texte: String = c[0]
+		if not c[1]:
+			texte += "   (en stock : %d)" % stock[c[3]]
+		menu.add_item(texte, actions.size())
+		menu.set_item_disabled(menu.item_count - 1, not c[1])
+		actions.append(c[2])
+	menu.id_pressed.connect(func(id: int) -> void:
+		actions[id].call())
+	menu.popup_hide.connect(menu.queue_free)
+	add_child(menu)
+	menu.popup(Rect2i(Vector2i(get_viewport().get_mouse_position()), Vector2i.ZERO))
+
+
+func _desequiper(u: Unite, quoi: String) -> void:
+	_apres(colonie.desequiper(u, quoi))
+
+
 func clic_case(d: Vector2i) -> void:
 	var h := colonie.habitant_sur(d)
 	if h:
@@ -233,6 +284,7 @@ func embarquer_au_port(navire: Unite, u: Unite) -> void:
 		_apres("Seul un galion peut transporter un trésor.")
 		return
 	navire.embarquer(u)
+	navire.annuler_ordres()        # on s'en occupe : il n'est plus fortifié ni en sentinelle
 	_apres("%s monte à bord de %s." % [u.nom(), navire.nom().to_lower()])
 
 
@@ -246,6 +298,9 @@ func charger_navire(navire: Unite, bien: String, quantite := -1) -> void:
 		_apres("Plus de place dans les cales.")
 		return
 	colonie.entrepot[bien] -= charge
+	# Comme dans l'original, charger un navire ou un chariot annule ses ordres (fortifié,
+	# sentinelle…) : on le prépare à partir.
+	navire.annuler_ordres()
 	_apres("%d %s chargés à bord." % [charge, bien.to_lower()])
 
 
@@ -256,6 +311,7 @@ func decharger(navire: Unite, i: int, quantite := -1) -> void:
 	if cale["quantite"] <= 0:
 		navire.marchandises.remove_at(i)
 	colonie.entrepot[cale["bien"]] += n
+	navire.annuler_ordres()
 	navire.queue_redraw()
 	_apres("%d %s déchargés à l'entrepôt." % [n, String(cale["bien"]).to_lower()])
 
@@ -338,7 +394,8 @@ func _depot_entrepot(data: Dictionary) -> void:
 func rafraichir() -> void:
 	var r := colonie.rapport(carte)
 	var tableau := _nouveau_tableau()
-	_placer(tableau, _en_tete_colonie(), Rect2(0, 0, LARGEUR, 40))
+	# Le bandeau fait 50 de haut : le bouton « Retour » (avec le cadre du thème) en a besoin.
+	_placer(tableau, _en_tete_colonie(), Rect2(0, 0, LARGEUR, 50))
 
 	# La VILLE : les bâtiments posés sur le sable, quatre par rangée, et le chantier.
 	var sol := TextureRect.new()
@@ -346,20 +403,19 @@ func rafraichir() -> void:
 	sol.stretch_mode = TextureRect.STRETCH_TILE
 	sol.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sol.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_placer(tableau, sol, Rect2(0, 40, 1010, 640))
+	_placer(tableau, sol, Rect2(0, 50, 1010, 630))
 	for i in Regles.ORDRE_BATIMENTS.size():
 		var cle: String = Regles.ORDRE_BATIMENTS[i]
-		_placer(tableau, _batiment(cle, r), Rect2(6 + (i % 4) * 250, 46 + (i / 4) * 210, 244, 206))
-	_placer(tableau, _chantier(r), Rect2(506, 470, 498, 204))
+		_placer(tableau, _batiment(cle, r), Rect2(6 + (i % 4) * 250, 54 + (i / 4) * 206, 244, 204))
 
 	# Les TERRES : la grille des 9 cases sur le bois, et ce qu'il faut savoir dessous.
-	_placer(tableau, _terres(r), Rect2(1065, 52, 3 * TAILLE_CASE, 3 * TAILLE_CASE))
-	_placer(tableau, _infos_colonie(r), Rect2(1030, 540, 550, 140))
+	_placer(tableau, _terres(r), Rect2(1065, 62, 3 * TAILLE_CASE, 3 * TAILLE_CASE))
+	_placer(tableau, _infos_colonie(r), Rect2(1030, 550, 550, 130))
 
 	# En bas : les portes, le port, la production.
 	_placer(tableau, _portes(), Rect2(0, 686, 560, 214))
 	_placer(tableau, _port(), Rect2(566, 686, 524, 214))
-	_placer(tableau, _production(r), Rect2(1096, 686, 504, 214))
+	_placer(tableau, _panneau_droite(r), Rect2(1096, 686, 504, 214))
 	var message := _label(_texte_message, 15, Color(1, 0.93, 0.7), true)
 	message.clip_text = true
 	_placer(tableau, message, Rect2(10, 902, LARGEUR - 20, 26))
@@ -434,7 +490,18 @@ func _en_tete_colonie() -> Control:
 	var texte := "%s   ·   %d habitant%s" % [colonie.nom, pop, "s" if pop > 1 else ""]
 	if infos_jeu.is_valid():
 		texte += "   ·   " + String(infos_jeu.call())
-	panneau.add_child(_entete(texte, "Retour à la carte (Échap)"))
+	# Une ligne en petits caractères (18) : en 27, le titre et le bouton débordaient du bandeau.
+	var ligne := HBoxContainer.new()
+	var titre := _label(texte, 18, DORE)
+	titre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titre.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ligne.add_child(titre)
+	var bouton := Button.new()
+	bouton.text = "Retour à la carte (Échap)"
+	bouton.add_theme_font_size_override("font_size", ThemeJeu.TAILLE)
+	bouton.pressed.connect(fermer)
+	ligne.add_child(bouton)
+	panneau.add_child(ligne)
 	return panneau
 
 
@@ -470,9 +537,9 @@ func _infos_colonie(r: Dictionary) -> Control:
 		if u.est_militaire():
 			soldats += 1
 	var fort := Habitats.fort_de(colonie.construits)
-	pile.add_child(_label("Défense : %s, %d soldat%s.   Entrepôt : %d par marchandise." % [
-			fort if fort != "" else "aucune fortification", soldats, "s" if soldats > 1 else "",
-			colonie.capacite()], 15, DORE, true))
+	pile.add_child(_label("Défense : %s, %d soldat%s." % [
+			fort if fort != "" else "aucune fortification", soldats, "s" if soldats > 1 else ""], 15, DORE, true))
+	pile.add_child(_label("Entrepôt : %d par marchandise." % colonie.capacite(), 15, DORE, true))
 	return pile
 
 
@@ -579,40 +646,6 @@ func _dessiner_colonie(zone: Control) -> void:
 	zone.add_child(dessin)
 
 
-## Construction en cours.
-func _chantier(r: Dictionary) -> Control:
-	var chantier := _panneau("Construction", null)
-	var possibles := colonie.projets_possibles(carte)
-	if colonie.projet == "":
-		chantier.add_child(_label("Tout est construit !", 14))
-		return chantier.get_parent()
-	var p: Dictionary = Regles.PROJETS[colonie.projet]
-	var choix := OptionButton.new()
-	for i in possibles.size():
-		choix.add_item(Regles.PROJETS[possibles[i]]["nom"], i)
-	choix.selected = possibles.find(colonie.projet)
-	# Une fonction anonyme (« lambda ») : appelée quand on choisit un autre projet.
-	choix.item_selected.connect(func(i: int) -> void:
-		colonie.projet = possibles[i]
-		_apres(""))
-	chantier.add_child(choix)
-	var barre := ProgressBar.new()
-	barre.max_value = p["marteaux"]
-	barre.value = colonie.marteaux
-	barre.show_percentage = false
-	barre.custom_minimum_size = Vector2(0, 14)
-	chantier.add_child(barre)
-	var besoin := "%d / %d marteaux  (+%d par tour)" % [colonie.marteaux, p["marteaux"], r["prod"]["Marteaux"]]
-	if p["outils"] > 0:
-		besoin += ",  %d outils" % p["outils"]
-	chantier.add_child(_label(besoin, 13))
-	chantier.add_child(_texte(p["desc"], 12, 460))
-	if r["prod"]["Marteaux"] == 0:
-		chantier.add_child(_label("Mettez un colon à la charpenterie (il faut du bois).", 12, ROUGE))
-	# _panneau(…, null) n'a pas ajouté le panneau : on renvoie son parent (le PanelContainer).
-	return chantier.get_parent()
-
-
 ## Aux portes : les unités présentes sur la case de la colonie, hors des murs.
 func _portes() -> Control:
 	var portes := _zone_panneau(Color(0.62, 0.50, 0.34), _accepte_portes, _depot_portes)
@@ -638,6 +671,8 @@ func _portes() -> Control:
 		# Le jeton accepte lui-même les marchandises : c'est ainsi qu'on équipe une unité.
 		j.accepte = _accepte_bien
 		j.recoit = _depot_equipement.bind(u)
+		# Un clic : le menu d'équipement (armer, monter à cheval, prendre des outils…).
+		j.clic = _menu_equipement.bind(u)
 		rangee.add_child(j)
 	pile.add_child(rangee)
 	# Le mode d'emploi passe dans l'infobulle (souris immobile sur la zone) : ça fait gagner
@@ -704,10 +739,13 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 			j.position = place
 			zone.add_child(j)
 		else:
-			var vide := _place_vide(Color(0.3, 0.2, 0.1, 0.10))
+			# Un simple ColorRect, SANS ancres : _place_vide() en pose qui l'étirent sur
+			# tout le bâtiment (c'était la grande bande sombre).
+			var vide := ColorRect.new()
+			vide.color = Color(0.3, 0.2, 0.1, 0.12)
 			vide.position = place + Vector2(6, 6)
-			vide.custom_minimum_size = Vector2(52, 52)
 			vide.size = Vector2(52, 52)
+			vide.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			zone.add_child(vide)
 
 	if cle == "ecole":
@@ -768,8 +806,9 @@ func _carte_navire(navire: Unite) -> Control:
 	var pile := VBoxContainer.new()
 	pile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zone.add_child(pile)
-	pile.add_child(_label("%s  (%d / %d cales)" % [navire.nom(), navire.capacite() - navire.places_libres(),
-			navire.capacite()], 15))
+	var etat := navire.texte_ordres()
+	pile.add_child(_label("%s  (%d / %d cales)%s" % [navire.nom(), navire.capacite() - navire.places_libres(),
+			navire.capacite(), "  · " + etat if etat != "" else ""], 15))
 	var cales := HBoxContainer.new()
 	cales.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for p in navire.cargaison:
@@ -822,30 +861,193 @@ func _entrepot(_r: Dictionary) -> Control:
 	return zone
 
 
-## La production nette de la colonie : une pastille par marchandise (rouge si elle
-## baisse), puis les marteaux, cloches et croix, et l'humeur des colons.
-func _production(r: Dictionary) -> Control:
+# ------------------------------------------------------------------ le cadre à trois onglets
+
+## Le cadre du bas à droite, comme dans l'original : le contenu à gauche, et trois boutons
+## à droite pour choisir ce qu'on y voit (production, unités présentes, construction).
+func _panneau_droite(r: Dictionary) -> Control:
 	var cadre := PanelContainer.new()
 	cadre.add_theme_stylebox_override("panel", _style_paysage("paysage.png"))
+	var ligne := HBoxContainer.new()
+	ligne.add_theme_constant_override("separation", 6)
+	cadre.add_child(ligne)
+	var contenu: Control
+	match _onglet:
+		"unites":
+			contenu = _vue_unites()
+		"construction":
+			contenu = _vue_construction(r)
+		_:
+			contenu = _vue_production(r)
+	contenu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	contenu.custom_minimum_size.x = 0
+	ligne.add_child(contenu)
+	var boutons := VBoxContainer.new()
+	boutons.add_theme_constant_override("separation", 4)
+	ligne.add_child(boutons)
+	var maison := AtlasTexture.new()
+	maison.atlas = _dessins_batiments()
+	maison.region = Rect2(40, Regles.ORDRE_BATIMENTS.find("charp") * 96 + 30, 96, 66)
+	for b in [["production", maison, "Production de la colonie"],
+			["unites", _texture_icone("Mousquets"), "Unités présentes"],
+			["construction", _texture_icone("Marteaux"), "Construction"]]:
+		var bouton := Button.new()
+		bouton.icon = b[1]
+		bouton.expand_icon = true
+		bouton.custom_minimum_size = Vector2(58, 58)
+		bouton.toggle_mode = true
+		bouton.button_pressed = _onglet == b[0]
+		bouton.tooltip_text = b[2]
+		var cle: String = b[0]
+		bouton.pressed.connect(func() -> void:
+			_onglet = cle
+			_apres(""))
+		boutons.add_child(bouton)
+	return cadre
+
+
+## Le titre d'un onglet, en blanc cerné de noir (lisible sur le ciel).
+func _titre_onglet(texte: String) -> Label:
+	return _texte_onglet(texte, Color.WHITE)
+
+
+## Un texte d'onglet qui revient à la ligne : sans ça, une longue phrase élargirait le
+## cadre et pousserait les trois boutons hors de l'écran.
+func _texte_onglet(texte: String, couleur: Color) -> Label:
+	var l := _label(texte, 15, couleur, true)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+
+## Une barre noire dont la longueur suit la quantité, avec le nombre à gauche et l'icône
+## au bout (les barres de production de l'original). Rouge si la quantité baisse.
+func _barre_production(n: int, bien: String, largeur_max: float) -> Control:
+	var largeur := clampf(76.0 + absi(n) * 6.0, 76.0, largeur_max)
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(largeur, 30)
+	c.mouse_filter = Control.MOUSE_FILTER_PASS
+	c.tooltip_text = "%s : %+d par tour" % [bien, n]
+	var icone := _texture_icone(bien)
+	var texte := "%+d" % n if bien in Regles.MARCHANDISES else str(n)
+	var couleur := Color.WHITE if n >= 0 else Color(1, 0.45, 0.4)
+	c.draw.connect(func() -> void:
+		c.draw_rect(Rect2(0, 2, c.size.x - 14, 26), Color(0.03, 0.02, 0.02, 0.9))
+		c.draw_circle(Vector2(c.size.x - 14, 15), 13, Color(0.03, 0.02, 0.02, 0.9))
+		c.draw_string(ThemeJeu.charger_police(), Vector2(6, 22), texte, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				ThemeJeu.TAILLE, couleur)
+		c.draw_texture_rect(icone, Rect2(c.size.x - 30, 0, 30, 30), false))
+	return c
+
+
+## Onglet « production » : une barre par marchandise produite ou consommée, puis les
+## marteaux, cloches et croix, et l'humeur des colons.
+func _vue_production(r: Dictionary) -> Control:
 	var pile := VBoxContainer.new()
 	pile.add_theme_constant_override("separation", 4)
-	cadre.add_child(pile)
-	pile.add_child(_label("Production par tour", 15, Color.WHITE, true))
-	var pastilles := HFlowContainer.new()
-	pastilles.add_theme_constant_override("h_separation", 4)
-	pastilles.add_theme_constant_override("v_separation", 4)
-	pile.add_child(pastilles)
+	pile.add_child(_titre_onglet("Production par tour"))
+	var barres := HFlowContainer.new()
+	barres.add_theme_constant_override("h_separation", 6)
+	barres.add_theme_constant_override("v_separation", 4)
+	pile.add_child(barres)
 	for bien in Regles.MARCHANDISES:
 		var net: int = r["net"][bien]
 		if net != 0:
-			pastilles.add_child(_pastille("%+d" % net, bien, Color.WHITE if net > 0 else Color(1, 0.45, 0.4)))
+			barres.add_child(_barre_production(net, bien, 340))
 	for bien in Regles.PRODUITS_SPECIAUX:
 		var n: int = r["prod"][bien]
 		if n > 0:
-			pastilles.add_child(_pastille(str(n), bien))
+			barres.add_child(_barre_production(n, bien, 340))
 	if colonie.bonus_liberte() > 0:
-		pile.add_child(_label("Fils de la Liberté : +%d par travailleur." % colonie.bonus_liberte(), 15, DORE, true))
+		pile.add_child(_texte_onglet("Fils de la Liberté : +%d par travailleur." % colonie.bonus_liberte(), DORE))
 	elif colonie.bonus_liberte() < 0:
-		pile.add_child(_label("Trop de tories : %d par travailleur !" % colonie.bonus_liberte(), 15,
-				Color(1, 0.55, 0.45), true))
-	return cadre
+		pile.add_child(_texte_onglet("Trop de tories : %d par travailleur !" % colonie.bonus_liberte(), Color(1, 0.55, 0.45)))
+	return pile
+
+
+## Onglet « unités présentes » : toutes les unités sur la case de la colonie (soldats,
+## canons, chariots compris). Un clic fortifie l'unité, ou la sort de ses retranchements.
+func _vue_unites() -> Control:
+	var pile := VBoxContainer.new()
+	pile.add_child(_titre_onglet("Unités présentes   (clic : fortifier)"))
+	var rangee := HFlowContainer.new()
+	rangee.add_theme_constant_override("h_separation", 2)
+	rangee.add_theme_constant_override("v_separation", 2)
+	pile.add_child(rangee)
+	var aucune := true
+	for u in _unites_dehors.call():
+		if u.est_navire():
+			continue
+		aucune = false
+		var j := _jeton_unite(u, null, "%s%s : cliquez pour %s" % [u.nom(), " (fortifié)" if u.fortifie else "",
+				"le faire sortir de ses retranchements" if u.fortifie else "le fortifier"])
+		j.clic = func() -> void:
+			u.fortifie = not u.fortifie
+			u.sentinelle = false
+			u.queue_redraw()
+			_apres("%s %s." % [u.nom(), "se fortifie" if u.fortifie else "quitte ses retranchements"])
+		if u.fortifie:
+			# Le « F » de l'original, dans un petit fanion bleu.
+			var f := _label("F", 18, Color.WHITE, true)
+			f.position = Vector2(40, 0)
+			j.add_child(f)
+		rangee.add_child(j)
+	if aucune:
+		pile.add_child(_texte_onglet("Aucune unité sur la case de la colonie.", Color.WHITE))
+	return pile
+
+
+## Onglet « construction » : le projet en cours, les marteaux réunis (une rangée de
+## marteaux qui se remplit), les outils nécessaires, et deux boutons : CHANGER de projet,
+## ou l'ACHETER (le payer pour l'achever au prochain tour).
+func _vue_construction(r: Dictionary) -> Control:
+	var pile := VBoxContainer.new()
+	pile.add_theme_constant_override("separation", 4)
+	var possibles := colonie.projets_possibles(carte)
+	if colonie.projet == "" or not Regles.PROJETS.has(colonie.projet):
+		pile.add_child(_titre_onglet("Construction"))
+		pile.add_child(_texte_onglet("Tout est construit !", Color.WHITE))
+		return pile
+	var p: Dictionary = Regles.PROJETS[colonie.projet]
+	pile.add_child(_titre_onglet("En construction : %s" % p["nom"]))
+	var boutons := HBoxContainer.new()
+	boutons.add_theme_constant_override("separation", 8)
+	pile.add_child(boutons)
+	var changer := MenuButton.new()
+	changer.text = "Changer"
+	changer.flat = false
+	for i in possibles.size():
+		changer.get_popup().add_item(Regles.PROJETS[possibles[i]]["nom"], i)
+	changer.get_popup().id_pressed.connect(func(i: int) -> void:
+		colonie.projet = possibles[i]
+		_apres("Le chantier passe à : %s." % Regles.PROJETS[possibles[i]]["nom"]))
+	boutons.add_child(changer)
+	if prix_chantier.is_valid():
+		var prix: int = prix_chantier.call(colonie)
+		var acheter := Button.new()
+		acheter.text = "Acheter (%d or)" % prix
+		acheter.disabled = prix <= 0
+		acheter.tooltip_text = "Payer les ouvriers et les outils qui manquent : le chantier sera achevé au prochain tour."
+		acheter.pressed.connect(func() -> void:
+			_apres(acheter_chantier.call(colonie)))
+		boutons.add_child(acheter)
+	# La rangée de marteaux, qui se remplit avec le chantier.
+	var part := clampf(float(colonie.marteaux) / maxi(1, p["marteaux"]), 0.0, 1.0)
+	var marteau := _texture_icone("Marteaux")
+	var barre := Control.new()
+	barre.custom_minimum_size = Vector2(0, 34)
+	barre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	barre.draw.connect(func() -> void:
+		barre.draw_rect(Rect2(Vector2.ZERO, barre.size), Color(0.03, 0.02, 0.02, 0.85))
+		var n := int((barre.size.x - 8) / 14.0 * part)
+		for i in n:
+			barre.draw_texture_rect(marteau, Rect2(4 + i * 14, 2, 30, 30), false))
+	pile.add_child(barre)
+	var besoin := "%d / %d marteaux (+%d par tour)" % [colonie.marteaux, p["marteaux"], r["prod"]["Marteaux"]]
+	if p["outils"] > 0:
+		besoin += ", nécessite %d outils" % p["outils"]
+	pile.add_child(_texte_onglet(besoin, Color.WHITE))
+	if r["prod"]["Marteaux"] == 0:
+		pile.add_child(_texte_onglet("Mettez un colon à la charpenterie (il faut du bois).", Color(1, 0.6, 0.5)))
+	pile.tooltip_text = p["desc"]
+	return pile

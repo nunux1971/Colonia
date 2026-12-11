@@ -151,7 +151,8 @@ func _activites(tableau: Control) -> void:
 	var congres := jeu.congres
 
 	# 1. Les cloches réunies pour le candidat : une rangée de cloches qui se remplit.
-	var texte_cloches := "Aucun candidat : choisissez qui le Congrès doit convaincre."
+	var texte_cloches := "Aucun candidat : choisissez qui le Congrès doit convaincre." if not jeu.colonies.is_empty() \
+			else "Fondez une colonie : les cloches de son hôtel de ville réuniront le Congrès."
 	var part := 0.0
 	if congres.candidat != "":
 		texte_cloches = "Candidat : %s   —   %d / %d cloches" % [Congres.PERES[congres.candidat]["nom"],
@@ -195,8 +196,9 @@ func _activites(tableau: Control) -> void:
 		plus_grand = maxi(plus_grand, f[2])
 	var x := 30.0
 	for f in forces:
-		var largeur := 90.0 + 180.0 * f[2] / plus_grand
-		var dessin := Unite.sprite(f[0], f[1])
+		# f est un tableau sans type : on précise le type de ce qu'on en tire.
+		var largeur: float = 90.0 + 180.0 * f[2] / plus_grand
+		var dessin: AtlasTexture = Unite.sprite(f[0], f[1])
 		var nombre: int = f[2]
 		var teinte: Color = f[3]
 		_poser(tableau, _barre(largeur, 48, func(c: Control) -> void:
@@ -227,7 +229,8 @@ func _activites(tableau: Control) -> void:
 	_poser(tableau, grille, Vector2(30, 430))
 
 	var boutons := [["La salle du Congrès", ouvrir_salle.bind("")]]
-	if congres.candidat == "" and not congres.candidats_possibles().is_empty():
+	# (Il faut au moins une colonie : sans cloches, pas de Congrès.)
+	if congres.candidat == "" and not jeu.colonies.is_empty() and not congres.candidats_possibles().is_empty():
 		# En refermant l'écran, le jeu propose le choix (voir Jeu._sur_congres_ferme).
 		boutons.append(["Choisir un candidat", fermer])
 	boutons.append(["OK", fermer])
@@ -239,32 +242,34 @@ func _activites(tableau: Control) -> void:
 func _salle(tableau: Control) -> void:
 	_fond(tableau, "salle_congres.png")
 	var membres: Array = jeu.congres.membres
-	# Deux rangées de 13 au plus : les premiers venus au fond, les suivants devant.
-	# Chaque personnage est affiché ×3 (120 × 192) ; ils se serrent un peu, comme sur la photo
-	# de groupe de l'original.
-	var rangees := [membres.slice(0, 13), membres.slice(13)]
-	var hauts := [300.0, 470.0]
-	for r in 2:
+	# Les personnages sont affichés ×4 (160 × 256), debout sur le dallage, serrés comme
+	# sur la photo de groupe de l'original. Jusqu'à 8, une seule rangée ; au-delà, deux :
+	# les premiers venus au fond, les suivants devant.
+	var rangees := [membres] if membres.size() <= 8 else [membres.slice(0, (membres.size() + 1) / 2),
+			membres.slice((membres.size() + 1) / 2)]
+	var pieds := [700.0] if rangees.size() == 1 else [585.0, 715.0]
+	for r in rangees.size():
 		var rangee: Array = rangees[r]
-		var pas := 86.0
-		var depart := (LARGEUR - (rangee.size() - 1) * pas - 120) / 2.0
+		var pas: float = minf(130.0, (LARGEUR - 200.0) / maxi(1, rangee.size() - 1))
+		var depart: float = (LARGEUR - (rangee.size() - 1) * pas - 160) / 2.0
 		for i in rangee.size():
 			var cle: String = rangee[i]
-			var place := Vector2(depart + i * pas, hauts[r])
+			var place := Vector2(depart + i * pas, pieds[r] - 256)
 			if cle == _nouveau:
-				# Le nouveau venu : un halo doré à ses pieds.
+				# Le nouveau venu : un halo doré, aplati, sous ses pieds.
 				var halo := Control.new()
 				halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				halo.draw.connect(func() -> void:
-					halo.draw_circle(Vector2(60, 186), 58, Color(1, 0.85, 0.3, 0.35))
-					halo.draw_circle(Vector2(60, 186), 40, Color(1, 0.9, 0.45, 0.4)))
-				_poser(tableau, halo, place, Vector2(120, 200))
+					halo.draw_set_transform(Vector2(80, 248), 0.0, Vector2(1.0, 0.3))
+					halo.draw_circle(Vector2.ZERO, 80, Color(1, 0.85, 0.3, 0.35))
+					halo.draw_circle(Vector2.ZERO, 55, Color(1, 0.9, 0.45, 0.45)))
+				_poser(tableau, halo, place, Vector2(160, 256))
 			var image := TextureRect.new()
 			image.texture = portrait(cle)
 			image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			image.stretch_mode = TextureRect.STRETCH_SCALE
 			image.tooltip_text = "%s : %s" % [Congres.PERES[cle]["nom"], Congres.PERES[cle]["effet"]]
-			_poser(tableau, image, place, Vector2(120, 192))
+			_poser(tableau, image, place, Vector2(160, 256))
 
 	# Le bandeau du haut : l'arrivée du nouveau père, ou le nom de la salle.
 	var bandeau := PanelContainer.new()

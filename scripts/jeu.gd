@@ -43,7 +43,7 @@ D : diplomatie   ·   I : affaires indiennes   ·   K : Congrès   ·   J : bila
 F2 : écran de titre (nouvelle partie)   ·   F5 / F9 : sauver / charger
 M : musique oui / non   ·   N : bruitages oui / non
 Clic : choisir une unité, ouvrir une colonie
-Molette : zoom   ·   Clic droit maintenu : faire glisser la carte
+Molette : zoom   ·   Clic droit maintenu : faire glisser la carte   ·   Clic droit : ordres des unités
 Mini-carte : cliquer pour s'y rendre"""
 
 ## Touches de déplacement → direction. Le pavé numérique permet les diagonales ;
@@ -198,6 +198,8 @@ func _ready() -> void:
 	# L'en-tête de l'écran de colonie : la date et l'or (comme dans l'original).
 	ecran_colonie.infos_jeu = func() -> String:
 		return "%s   ·   Or : %d" % [date_texte(), europe.tresor]
+	ecran_colonie.prix_chantier = prix_chantier
+	ecran_colonie.acheter_chantier = acheter_chantier
 	ecran_europe = EcranEurope.new()
 	couche.add_child(ecran_europe)
 	ecran_europe.ferme.connect(_sur_ecran_ferme)
@@ -342,11 +344,25 @@ func nouvelle_partie() -> void:
 
 # ------------------------------------------------------------------ sauvegarde
 
-## Touche F9 : on relance la scène, qui reconstruira la partie sauvegardée (voir _ready).
-func charger_partie() -> void:
-	var donnees := Sauvegarde.lire()
+## Touche F5 : on choisit l'emplacement où enregistrer la partie.
+func enregistrer_partie() -> void:
+	ChoixSauvegarde.ouvrir(self, "enregistrer", func(n: int) -> void:
+		afficher_message(Sauvegarde.enregistrer(self, n)))
+
+
+## Touche F9 : on choisit la partie à charger.
+func choisir_partie_a_charger() -> void:
+	if not Sauvegarde.existe_une():
+		afficher_message("Aucune partie enregistrée (F5 pour enregistrer).")
+		return
+	ChoixSauvegarde.ouvrir(self, "charger", charger_partie)
+
+
+## On relance la scène, qui reconstruira la partie enregistrée (voir _ready).
+func charger_partie(emplacement: int) -> void:
+	var donnees := Sauvegarde.lire(emplacement)
 	if donnees.is_empty():
-		afficher_message("Aucune sauvegarde à charger (F5 pour enregistrer).")
+		afficher_message("Impossible de lire cette partie (fichier abîmé ou d'une ancienne version).")
 		return
 	partie_a_charger = donnees
 	get_tree().reload_current_scene()
@@ -955,7 +971,9 @@ func visiter_village(u: Unite, v: Village) -> void:
 			actions.append(["Exiger un tribut", _action_village.bind("tribut", u, v)])
 			actions.append(["Attaquer le village", _action_village.bind("attaquer", u, v)])
 		"colon":
-			if u.specialite in ["serviteur", "criminel"]:
+			# Comme dans l'original : les Amérindiens instruisent les colons libres ET les
+			# serviteurs sous contrat, mais pas les criminels.
+			if u.specialite == "criminel":
 				texte += "Les %s refusent d'instruire un %s." % [v.nom_tribu(), u.nom().to_lower()]
 			elif u.specialite == "predicateur":
 				if v.mission:
@@ -963,7 +981,7 @@ func visiter_village(u: Unite, v: Village) -> void:
 				else:
 					texte += "Votre prédicateur peut fonder une mission (il restera au village)."
 					actions.append(["Fonder une mission", _action_village.bind("mission", u, v)])
-			elif u.specialite != "":
+			elif u.specialite not in ["", "serviteur"]:
 				texte += "Votre %s n'a rien à apprendre ici." % u.nom().to_lower()
 			elif v.instruit:
 				texte += "Ce village a déjà transmis son savoir."
@@ -972,7 +990,7 @@ func visiter_village(u: Unite, v: Village) -> void:
 						% String(Regles.SPECIALITES[v.competence]["nom"]).to_lower()
 				actions.append(["Apprendre", _action_village.bind("apprendre", u, v)])
 		_:
-			texte += "Un colon libre pourrait apprendre leur savoir ; un éclaireur, parler au chef."
+			texte += "Un colon libre ou un serviteur pourrait apprendre leur savoir ; un éclaireur, parler au chef."
 	_choisir(v.titre(), texte, actions)
 	mettre_a_jour_infos()
 
@@ -1492,6 +1510,34 @@ func _sur_ecran_ferme() -> void:
 	selectionner(unite_suivante() if unite_active == null else unite_active)
 
 
+## Le prix pour ACHEVER le chantier d'une colonie en payant (comme le bouton « Acheter »
+## de l'original) : les marteaux qui manquent, et les outils qui manquent au prix d'Europe
+## majoré de moitié. 0 si le chantier est déjà payé.
+func prix_chantier(c: Colonie) -> int:
+	if c.projet == "" or not Regles.PROJETS.has(c.projet):
+		return 0
+	var p: Dictionary = Regles.PROJETS[c.projet]
+	var marteaux_manquants := maxi(0, int(p["marteaux"]) - c.marteaux)
+	var outils_manquants := maxi(0, int(p["outils"]) - c.entrepot["Outils"])
+	return marteaux_manquants * 13 + outils_manquants * europe.prix_achat("Outils") * 3 / 2
+
+
+## Achète le chantier : marteaux et outils sont réunis, il s'achèvera au prochain tour.
+func acheter_chantier(c: Colonie) -> String:
+	var prix := prix_chantier(c)
+	if prix <= 0:
+		return "Le chantier est déjà payé : il s'achèvera au prochain tour."
+	if europe.tresor < prix:
+		return "Pas assez d'or : il faut %d pièces." % prix
+	var p: Dictionary = Regles.PROJETS[c.projet]
+	europe.tresor -= prix
+	c.marteaux = maxi(c.marteaux, int(p["marteaux"]))
+	c.entrepot["Outils"] = maxi(c.entrepot["Outils"], int(p["outils"]))
+	Sons.jouer("or")
+	mettre_a_jour_infos()
+	return "%s est payé (%d pièces d'or) : il sera achevé au prochain tour." % [p["nom"], prix]
+
+
 ## Peut-on fonder une colonie là où se trouve l'unité ?
 ## Renvoie un message d'erreur, ou une chaîne vide si c'est possible.
 ## (Mêmes règles que la version Python.)
@@ -1838,6 +1884,10 @@ func fin_du_tour() -> void:
 		if not u.chemin.is_empty():
 			avancer_sur_chemin(u)
 	selectionner(unite_suivante())
+	# La sauvegarde automatique, tous les 5 tours (emplacement « automatique »), une fois
+	# le tour entièrement joué : on reprendra exactement ici.
+	if tour % Sauvegarde.TOURS_AUTOMATIQUE == 0:
+		Sauvegarde.enregistrer(self, Sauvegarde.AUTOMATIQUE)
 	nouvelles.insert(0, "Nous sommes en %d%s." % [annee(), "" if saison() == "" else " (%s)" % saison()])
 	afficher_message("   ·   ".join(nouvelles))
 	annoncer_rencontres()
@@ -2210,9 +2260,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_N:
 			afficher_message("Bruitages : %s." % ("oui" if sons.basculer_bruitages() else "non"))
 		elif event.keycode == KEY_F5:
-			afficher_message(Sauvegarde.enregistrer(self))
+			enregistrer_partie()
 		elif event.keycode == KEY_F9:
-			charger_partie()
+			choisir_partie_a_charger()
 		elif event.keycode == KEY_F and unite_active and not unite_active.est_a_bord():
 			# F : l'unité se fortifie (meilleure défense) et n'est plus proposée à chaque tour.
 			# Un navire ne se fortifie qu'à quai, dans une de nos colonies.
@@ -2273,6 +2323,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				donner_destination(unite_active, case)
 			else:
 				clic_sur_case(case)
+	# --- souris, bouton droit : appuyer-glisser fait défiler la carte (camera_carte.gd) ;
+	# un simple clic (la souris n'a presque pas bougé) ouvre le menu des ordres.
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		if event.pressed:
+			_clic_droit_depuis = event.position
+		elif event.position.distance_to(_clic_droit_depuis) < 6.0:
+			ouvrir_menu_ordres(case_sous_souris())
 	elif event is InputEventMouseMotion and _glisse_depuis != Vector2i(-1, -1):
 		# Pendant le glisser : on affiche le trajet jusqu'à la case survolée.
 		var case := case_sous_souris()
@@ -2289,6 +2346,76 @@ func _unhandled_input(event: InputEvent) -> void:
 func case_sous_souris() -> Vector2i:
 	# get_global_mouse_position : position de la souris en coordonnées de carte (zoom compris).
 	return Vector2i((get_global_mouse_position() / RenduCarte.TAILLE).floor())
+
+
+## Où le bouton droit a été enfoncé (pour distinguer un clic d'un glisser).
+var _clic_droit_depuis := Vector2(-999, -999)
+
+
+## Le MENU DES ORDRES (clic droit sur une case) : pour chacune de nos unités de la case,
+## y compris dans une colonie et les navires au port, on peut l'activer, la fortifier, la
+## mettre en sentinelle, annuler ses ordres, gérer sa route commerciale.
+func ouvrir_menu_ordres(case: Vector2i) -> void:
+	var ici: Array[Unite] = []
+	for u in unites:
+		if u.case == case and not u.est_a_bord():
+			ici.append(u)
+	if ici.is_empty():
+		return
+	var menu := PopupMenu.new()
+	# Chaque entrée du menu a un numéro (id) ; actions[id] est ce qu'elle fait.
+	var actions: Array[Callable] = []
+	var ajouter := func(texte: String, action: Callable) -> void:
+		menu.add_item(texte, actions.size())
+		actions.append(action)
+	for u in ici:
+		var etat := u.texte_ordres()
+		menu.add_separator(u.nom() + ("  (%s)" % etat if etat != "" else ""))
+		ajouter.call("Activer", func() -> void:
+			u.annuler_ordres()
+			selectionner(u)
+			afficher_message("%s attend vos ordres." % u.nom()))
+		var peut_fortifier := not u.est_navire() or colonie_en(u.case) != null
+		if not u.fortifie and peut_fortifier:
+			ajouter.call("Fortifier", func() -> void:
+				u.annuler_ordres()
+				u.fortifie = true
+				u.queue_redraw()
+				_apres_ordre(u, "%s se fortifie." % u.nom()))
+		if not u.sentinelle:
+			ajouter.call("Sentinelle", func() -> void:
+				u.annuler_ordres()
+				u.sentinelle = true
+				u.queue_redraw()
+				_apres_ordre(u, "%s monte la garde (sentinelle)." % u.nom()))
+		if u.fortifie or u.sentinelle or not u.chemin.is_empty() or u.vers_europe or u.travail != "":
+			ajouter.call("Annuler les ordres", func() -> void:
+				u.annuler_ordres()
+				_apres_ordre(u, "%s n'a plus d'ordres." % u.nom()))
+		if u.est_navire() or u.type == "chariot":
+			if u.route.is_empty():
+				ajouter.call("Route commerciale…", func() -> void:
+					selectionner(u)
+					routes_commerciales.ouvrir(u))
+			else:
+				ajouter.call("Arrêter la route commerciale", func() -> void:
+					u.route = {}
+					u.queue_redraw()
+					_apres_ordre(u, "%s quitte sa route commerciale." % u.nom()))
+	menu.id_pressed.connect(func(id: int) -> void:
+		actions[id].call())
+	menu.popup_hide.connect(menu.queue_free)
+	add_child(menu)
+	menu.popup(Rect2i(Vector2i(get_viewport().get_mouse_position()), Vector2i.ZERO))
+
+
+## Après un ordre donné depuis le menu : le message, et l'unité suivante si c'était elle.
+func _apres_ordre(u: Unite, message: String) -> void:
+	afficher_message(message)
+	if unite_active == u and (u.fortifie or u.sentinelle):
+		selectionner(unite_suivante())
+	actualiser_visibilite()
+	mettre_a_jour_infos()
 
 
 func clic_sur_case(case: Vector2i) -> void:

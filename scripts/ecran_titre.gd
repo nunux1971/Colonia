@@ -133,8 +133,8 @@ func _construire_menu() -> Control:
 	# Comme dans l'original : deux façons de commencer (on peut encore changer ensuite).
 	pile.add_child(_bouton("Commencer une partie en Amérique", _montrer_choix.bind(0)))
 	pile.add_child(_bouton("Commencer dans un Nouveau Monde inconnu", _montrer_choix.bind(2)))
-	var charger := _bouton("Charger la partie sauvegardée", _charger)
-	charger.disabled = not Sauvegarde.existe()
+	var charger := _bouton("Charger une partie", _charger)
+	charger.disabled = not Sauvegarde.existe_une()
 	pile.add_child(charger)
 	pile.add_child(_bouton("Quitter", get_tree().quit))
 	return cadre
@@ -159,12 +159,14 @@ func _montrer_menu() -> void:
 	_menu.visible = true
 
 
+## « Charger une partie » : la liste des parties enregistrées, puis on lance la partie choisie.
 func _charger() -> void:
-	var donnees := Sauvegarde.lire()
-	if donnees.is_empty():
-		return
-	Jeu.partie_a_charger = donnees
-	get_tree().change_scene_to_file(SCENE_JEU)
+	ChoixSauvegarde.ouvrir(self, "charger", func(n: int) -> void:
+		var donnees := Sauvegarde.lire(n)
+		if donnees.is_empty():
+			return
+		Jeu.partie_a_charger = donnees
+		get_tree().change_scene_to_file(SCENE_JEU))
 
 
 # ================================================================== le choix de la partie

@@ -215,6 +215,37 @@ func _init(type_unite: String, case_depart: Vector2i, couleur: Color, specialite
 	position = Vector2(case * TAILLE)
 
 
+## Annule les ordres de l'unité : elle n'est plus fortifiée ni en sentinelle, oublie son
+## trajet (« aller à », départ pour l'Europe) et arrête son travail. (La route commerciale,
+## un ordre permanent, se retire à part.) Renvoie vrai si elle avait un ordre.
+func annuler_ordres() -> bool:
+	var avait := fortifie or sentinelle or not chemin.is_empty() or vers_europe or travail != ""
+	fortifie = false
+	sentinelle = false
+	chemin.clear()
+	vers_europe = false
+	travail = ""
+	tours_travail = 0
+	queue_redraw()
+	return avait
+
+
+## Son état, en quelques mots (« fortifié », « en sentinelle »…), ou "".
+func texte_ordres() -> String:
+	var etats := PackedStringArray()
+	if fortifie:
+		etats.append("fortifié")
+	if sentinelle:
+		etats.append("en sentinelle")
+	if travail != "":
+		etats.append("au travail")
+	if not chemin.is_empty() or vers_europe:
+		etats.append("en route")
+	if not route.is_empty():
+		etats.append("route commerciale")
+	return ", ".join(etats)
+
+
 func nom() -> String:
 	if type == "artillerie" and endommagee:
 		return "Artillerie endommagée"

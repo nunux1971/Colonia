@@ -5,42 +5,125 @@
 ## Les objets (Unite, Colonie…) ne peuvent pas être écrits tels quels : chaque classe a
 ## donc sa fonction « vers dictionnaire » et sa fonction inverse « depuis dictionnaire ».
 ##
-## Le fichier est dans le dossier des données de l'utilisateur (user://), sous Linux :
-##   ~/.local/share/godot/app_userdata/Nouveau Monde/sauvegarde.json
-## C'est un fichier texte : on peut l'ouvrir pour voir comment la partie est enregistrée.
+## Il y a plusieurs EMPLACEMENTS : le n° 0 est la sauvegarde automatique (tous les
+## 5 tours), les n° 1 à 8 sont ceux du joueur. Chaque partie est dans le dossier des données
+## de l'utilisateur (user://), sous Linux :
+##   ~/.local/share/godot/app_userdata/Nouveau Monde/sauvegardes/partie_3.json
+## avec, à côté, un petit fichier partie_3.info.json (nation, date, colonies…) : la liste
+## des parties se lit vite, sans ouvrir les gros fichiers. Ce sont des fichiers texte : on
+## peut les ouvrir pour voir comment la partie est enregistrée.
 ##
 ## Pour CHARGER, on relance la scène (reload_current_scene) en lui laissant la partie à
 ## reconstruire dans Jeu.partie_a_charger : tout repart de zéro, proprement.
 class_name Sauvegarde
 extends RefCounted
 
-const CHEMIN := "user://sauvegarde.json"
+const DOSSIER := "user://sauvegardes/"
+## L'ancien fichier unique (avant les emplacements) : il devient l'emplacement 1.
+const ANCIEN_CHEMIN := "user://sauvegarde.json"
 const VERSION := 1
+const AUTOMATIQUE := 0
+const NOMBRE_EMPLACEMENTS := 8
+## Tous les combien de tours la sauvegarde automatique est faite.
+const TOURS_AUTOMATIQUE := 5
+
+## Le dernier emplacement utilisé (proposé en premier la fois suivante).
+static var dernier_emplacement := 1
 
 
-static func existe() -> bool:
-	return FileAccess.file_exists(CHEMIN)
+static func chemin(emplacement: int) -> String:
+	return DOSSIER + "partie_%d.json" % emplacement
 
 
-## Écrit la partie dans le fichier. Renvoie un message pour le joueur.
-static func enregistrer(jeu: Jeu) -> String:
-	var fichier := FileAccess.open(CHEMIN, FileAccess.WRITE)
-	if fichier == null:
-		return "Impossible d'enregistrer la partie (erreur %d)." % FileAccess.get_open_error()
-	# « \t » : le fichier est indenté avec des tabulations, plus lisible pour un humain.
-	fichier.store_string(JSON.stringify(vers_dictionnaire(jeu), "\t"))
-	fichier.close()
-	return "Partie enregistrée (%d). F9 pour la recharger." % jeu.annee()
+static func chemin_info(emplacement: int) -> String:
+	return DOSSIER + "partie_%d.info.json" % emplacement
 
 
-## Lit le fichier de sauvegarde. Renvoie un dictionnaire vide en cas de problème.
-static func lire() -> Dictionary:
-	if not existe():
+## Crée le dossier, et range l'ancienne sauvegarde unique dans l'emplacement 1.
+static func _preparer() -> void:
+	DirAccess.make_dir_recursive_absolute(DOSSIER)
+	if FileAccess.file_exists(ANCIEN_CHEMIN) and not FileAccess.file_exists(chemin(1)):
+		DirAccess.rename_absolute(ANCIEN_CHEMIN, chemin(1))
+		_ecrire_json(chemin_info(1), {"nation": "?", "date": "ancienne sauvegarde", "colonies": 0,
+				"habitants": 0, "or": 0, "horodatage": ""})
+
+
+static func existe(emplacement: int) -> bool:
+	_preparer()
+	return FileAccess.file_exists(chemin(emplacement))
+
+
+## Y a-t-il au moins une partie à charger ?
+static func existe_une() -> bool:
+	for i in range(AUTOMATIQUE, NOMBRE_EMPLACEMENTS + 1):
+		if existe(i):
+			return true
+	return false
+
+
+## Le résumé d'une partie enregistrée (pour la liste), ou {} si l'emplacement est vide.
+static func info(emplacement: int) -> Dictionary:
+	if not existe(emplacement):
 		return {}
-	var donnees = JSON.parse_string(FileAccess.get_file_as_string(CHEMIN))
+	var d = JSON.parse_string(FileAccess.get_file_as_string(chemin_info(emplacement))) \
+			if FileAccess.file_exists(chemin_info(emplacement)) else null
+	return d if d is Dictionary else {"date": "?", "nation": "?"}
+
+
+static func _ecrire_json(fichier_: String, d: Dictionary, indente := "") -> bool:
+	var fichier := FileAccess.open(fichier_, FileAccess.WRITE)
+	if fichier == null:
+		return false
+	fichier.store_string(JSON.stringify(d, indente))
+	fichier.close()
+	return true
+
+
+## Écrit la partie dans un emplacement. Renvoie un message pour le joueur.
+static func enregistrer(jeu: Jeu, emplacement: int) -> String:
+	_preparer()
+	# « \t » : le fichier est indenté avec des tabulations, plus lisible pour un humain.
+	if not _ecrire_json(chemin(emplacement), vers_dictionnaire(jeu), "\t"):
+		return "Impossible d'enregistrer la partie (erreur %d)." % FileAccess.get_open_error()
+	var habitants := 0
+	for c in jeu.colonies:
+		habitants += c.population()
+	_ecrire_json(chemin_info(emplacement), {
+		"nation": Regles.NATIONS[Regles.joueur]["nom"],
+		"difficulte": Regles.DIFFICULTES[Regles.difficulte]["nom"],
+		"date": jeu.date_texte(),
+		"colonies": jeu.colonies.size(),
+		"habitants": habitants,
+		"or": jeu.europe.tresor,
+		# L'heure réelle de l'enregistrement : « 2026-12-11 22:40 ».
+		"horodatage": Time.get_datetime_string_from_system(false, true).substr(0, 16),
+	})
+	if emplacement != AUTOMATIQUE:
+		dernier_emplacement = emplacement
+	return "Partie enregistrée (%s) dans l'emplacement %s." % [jeu.date_texte(), nom_emplacement(emplacement)]
+
+
+static func nom_emplacement(emplacement: int) -> String:
+	return "automatique" if emplacement == AUTOMATIQUE else str(emplacement)
+
+
+## Lit une partie. Renvoie un dictionnaire vide en cas de problème.
+static func lire(emplacement: int) -> Dictionary:
+	if not existe(emplacement):
+		return {}
+	var donnees = JSON.parse_string(FileAccess.get_file_as_string(chemin(emplacement)))
 	if not donnees is Dictionary or int(donnees.get("version", 0)) != VERSION:
 		return {}
+	if emplacement != AUTOMATIQUE:
+		dernier_emplacement = emplacement
 	return donnees
+
+
+## Efface une partie (et son résumé).
+static func supprimer(emplacement: int) -> void:
+	for f in [chemin(emplacement), chemin_info(emplacement)]:
+		if FileAccess.file_exists(f):
+			DirAccess.remove_absolute(f)
 
 
 # ================================================================== écrire

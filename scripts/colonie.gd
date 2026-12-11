@@ -185,6 +185,33 @@ func equiper(u: Unite, bien: String) -> String:
 	return "On ne peut pas équiper une unité avec : %s." % bien.to_lower()
 
 
+## L'inverse : l'unité rend une partie de son équipement à l'entrepôt.
+##   quoi = "Mousquets" : soldat → colon, dragon → éclaireur ;
+##   quoi = "Chevaux"   : dragon → soldat, éclaireur → colon ;
+##   quoi = "Outils"    : pionnier → colon (tous ses outils).
+func desequiper(u: Unite, quoi: String) -> String:
+	match quoi:
+		"Mousquets":
+			if not u.type in ["soldat", "dragon"]:
+				return "Cette unité n'a pas de mousquets."
+			entrepot["Mousquets"] += EQUIPEMENT_SOLDAT
+			u.changer_type("colon" if u.type == "soldat" else "eclaireur")
+		"Chevaux":
+			if not u.type in ["dragon", "eclaireur"]:
+				return "Cette unité n'a pas de chevaux."
+			entrepot["Chevaux"] += EQUIPEMENT_DRAGON
+			u.changer_type("soldat" if u.type == "dragon" else "colon")
+		"Outils":
+			if u.type != "pionnier":
+				return "Cette unité n'a pas d'outils."
+			entrepot["Outils"] += u.outils
+			u.outils = 0
+			u.changer_type("colon")
+		_:
+			return ""
+	return "%s rendu%s à l'entrepôt : c'est maintenant un %s." % [quoi, "s", u.nom().to_lower()]
+
+
 # ------------------------------------------------------------------ cases autour
 
 ## Peut-on travailler sur la case située au décalage « d » ? Renvoie la raison du refus,
@@ -461,10 +488,28 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 		prod[b["sortie"]] += produit
 		batiments[cle] = [produit, possible * 3 / 2 if niveau >= 3 else possible]
 
+	# L'ÉLEVAGE, comme dans l'original : à partir de 2 chevaux, le troupeau s'agrandit
+	# quand la colonie a de la nourriture EN TROP ; chaque poulain mange 1 de nourriture.
+	# Au plus 1 poulain par tranche de 10 chevaux (+1), et jamais plus de la moitié du
+	# surplus : il en reste pour faire grandir la colonie.
+	var poulains := poulains_du_tour(prod["Nourriture"] - cons["Nourriture"])
+	prod["Chevaux"] += poulains
+	cons["Nourriture"] += poulains
+
 	var net := {}
 	for bien in prod:
 		net[bien] = prod[bien] - cons[bien]
-	return {"prod": prod, "cons": cons, "net": net, "batiments": batiments, "cases": cases}
+	return {"prod": prod, "cons": cons, "net": net, "batiments": batiments, "cases": cases,
+			"poulains": poulains}
+
+
+## Combien de chevaux naissent ce tour, avec ce surplus de nourriture (voir rapport).
+func poulains_du_tour(surplus: int) -> int:
+	var troupeau: int = entrepot["Chevaux"]
+	if troupeau < 2 or surplus <= 0 or troupeau >= capacite():
+		return 0
+	var n := mini(troupeau / 10 + 1, (surplus + 1) / 2)
+	return clampi(n, 0, capacite() - troupeau)
 
 
 ## Fin de tour : applique la production, la croissance et les constructions.
