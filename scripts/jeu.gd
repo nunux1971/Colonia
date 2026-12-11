@@ -34,11 +34,12 @@ const AIDE := """Flèches / pavé numérique : déplacer l'unité active
 Espace : passer   ·   Entrée : fin du tour   ·   C : centrer
 B : fonder une colonie (ou y entrer)
 F : fortifier (un navire : au port)   ·   S : sentinelle
-T : route commerciale (chariot ou navire)
+T : route commerciale (chariot ou navire)   ·   W : attendre   ·   Maj+D : disperser
+Z / X : zoom avant / arrière   ·   la barre de menus en haut donne accès aux rapports
 P : labourer / défricher   ·   R : route
 G : aller à (aussi : glisser l'unité active avec la souris)
 V : vers l'Europe   ·   E : écran de l'Europe
-D : diplomatie   ·   I : affaires indiennes   ·   K : Congrès
+D : diplomatie   ·   I : affaires indiennes   ·   K : Congrès   ·   J : bilan (score)
 F2 : écran de titre (nouvelle partie)   ·   F5 / F9 : sauver / charger
 M : musique oui / non   ·   N : bruitages oui / non
 Clic : choisir une unité, ouvrir une colonie
@@ -243,6 +244,56 @@ func _construire_interface() -> void:
 	bande_message.add_child(label_message)
 	bande_message.visible = false
 	couche_interface.add_child(bande_message)
+
+	# La barre de menus en haut (Jeu, Vue, Ordres, Rapports, Commerce, Colonizopédie).
+	couche_interface.add_child(MenuJeu.new(self))
+
+
+## Ordres du menu (et touche W) : l'unité active passe en fin de file ; on propose la suivante.
+func attendre() -> void:
+	if unite_active == null:
+		return
+	var u := unite_active
+	unites.erase(u)
+	unites.append(u)
+	selectionner(unite_suivante())
+
+
+## Maj+D : disperser (supprimer) l'unité active, après confirmation.
+func disperser() -> void:
+	var u := unite_active
+	if u == null:
+		return
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = "Disperser"
+	fenetre.dialog_text = "Disperser %s ? L'unité disparaît définitivement%s." % [u.nom().to_lower(),
+			" (avec ses passagers et sa cargaison)" if u.est_navire() else ""]
+	fenetre.ok_button_text = "Disperser"
+	fenetre.confirmed.connect(func() -> void:
+		for p in u.cargaison.duplicate():
+			retirer_unite(p)
+		retirer_unite(u)
+		afficher_message("Unité dispersée."))
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
+
+
+## Se retirer : la partie s'arrête ici, avec le score du moment.
+func se_retirer() -> void:
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = "Se retirer"
+	fenetre.dialog_text = "Prendre votre retraite maintenant ? La partie se termine et votre score est figé."
+	fenetre.ok_button_text = "Se retirer"
+	fenetre.confirmed.connect(func() -> void:
+		_score_final = score()[1]
+		_annoncer("Retraite", "Vous vous retirez en %d.\n\nScore final : %d points (touche J pour le détail)." % [
+				annee(), _score_final], "Fermer"))
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
 
 
 func afficher_aide() -> void:
@@ -573,6 +624,9 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 	# Une unité terrestre qui « avance » vers l'eau : elle monte à bord, s'il y a un navire.
 	if not u.est_navire() and carte.est_eau(cible.x, cible.y):
 		var navire := navire_avec_place(cible)
+		if navire and u.type == "tresor" and navire.type != "galion":
+			afficher_message("Seul un galion peut transporter un trésor.")
+			return false
 		if navire:
 			navire.embarquer(u)
 			afficher_message("%s monte à bord." % u.nom())
@@ -596,6 +650,8 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 	if u.est_navire() and colonie_en(cible):
 		afficher_message("%s entre dans le port de %s. Ouvrez la colonie pour charger ou décharger."
 				% [u.nom(), colonie_en(cible).nom])
+	if u.type == "tresor" and colonie_en(cible):
+		_proposer_transport_tresor(u, colonie_en(cible))
 	elif u.est_navire() and carte.terrain_en(cible.x, cible.y) == "haute_mer" \
 			and carte.terrain_en(depart.x, depart.y) != "haute_mer":
 		afficher_message("Haute mer : touche V pour faire voile vers l'Europe.")
@@ -609,6 +665,49 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 	actualiser_visibilite()
 	mettre_a_jour_infos()
 	return true
+
+
+## Crée un convoi de trésor (cité oubliée, cité pillée…).
+func creer_tresor(case: Vector2i, valeur: int) -> Unite:
+	var u := creer_unite("tresor", case)
+	u.valeur = valeur
+	u.mouvements_restants = 0
+	return u
+
+
+## Un convoi de trésor arrive dans une de nos colonies. Si elle est au bord de la mer, le
+## roi propose de l'emporter en Europe… contre la moitié (rien avec Cortés). Sinon (ou si
+## on refuse), il faudra un galion : le trésor sera alors vendu en Europe, impôt déduit.
+func _proposer_transport_tresor(u: Unite, c: Colonie) -> void:
+	if independance.etat != "":
+		afficher_message("Depuis l'indépendance, le trésor reste au pays : %d pièces d'or versées au trésor." % u.valeur)
+		europe.tresor += u.valeur
+		retirer_unite(u)
+		return
+	if not c.est_cotiere(carte):
+		afficher_message("Le trésor est à %s, mais il faut une colonie au bord de la mer pour l'expédier." % c.nom)
+		return
+	var part := 0 if Congres.a("cortes") else u.valeur / 2
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = "Trésor à %s" % c.nom
+	fenetre.dialog_text = ("Un trésor de %d pièces d'or est arrivé à %s.\n\n" +
+			"Le roi propose de le transporter en Europe%s.\n" +
+			"Vous pouvez aussi attendre un galion (le trésor sera alors vendu en Europe, impôt déduit).") % [
+			u.valeur, c.nom, " gratuitement (Cortés)" if part == 0 else ", mais il en garde la moitié (%d)" % part]
+	fenetre.ok_button_text = "Accepter (%d or pour nous)" % (u.valeur - part)
+	fenetre.cancel_button_text = "Attendre un galion"
+	fenetre.confirmed.connect(func() -> void:
+		if not u in unites:
+			return
+		europe.tresor += u.valeur - part
+		Sons.jouer("or")
+		afficher_message("Le trésor part pour l'Europe : %d pièces d'or rejoignent notre trésor." % (u.valeur - part))
+		retirer_unite(u)
+		mettre_a_jour_infos())
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
 
 
 ## Une unité attaque la case « cible » (voir combat.gd).
@@ -1349,7 +1448,7 @@ func _sur_ecran_ferme() -> void:
 func raison_refus_fondation(u: Unite) -> String:
 	if u.est_navire():
 		return "Un navire ne peut pas fonder de colonie."
-	if u.type in ["chariot", "artillerie"]:
+	if u.type in ["chariot", "artillerie", "tresor"]:
 		return "Un %s ne peut ni fonder ni rejoindre une colonie." % u.nom().to_lower()
 	if u.est_a_bord():
 		return "Débarquez d'abord."
@@ -1652,6 +1751,7 @@ func fin_du_tour() -> void:
 		Sons.jouer("tambour")
 		_annoncer("Guerre d'indépendance", "\n\n".join(alertes_guerre), "Aux armes !")
 	_verifier_fin_de_guerre()
+	_verifier_annee_butoir()
 	if arrivee_congres != "":
 		_annoncer("Congrès continental", arrivee_congres, "Bienvenue !")
 	# Pas encore de candidat, et nous avons au moins une colonie : le Congrès en cherche un.
@@ -1798,6 +1898,71 @@ func _proclamer_independance() -> void:
 	mettre_a_jour_infos()
 
 
+## L'ANNÉE BUTOIR, comme dans l'original : en 1850, la partie se termine. Si l'indépendance
+## n'est pas gagnée, le roi a tout le temps de reprendre la main… (on peut continuer à
+## jouer, mais le score est figé).
+const ANNEE_FIN := 1850
+var _score_final := -1
+
+
+## Le SCORE, détaillé : [[raison, points], …] puis le total.
+func score() -> Array:
+	var lignes := []
+	var habitants := 0
+	var experts := 0
+	for c in colonies:
+		for h in c.habitants:
+			habitants += 1
+			if not h.specialite in ["", "serviteur", "criminel", "converti"]:
+				experts += 1
+	lignes.append(["Colons (1 point chacun)", habitants])
+	lignes.append(["Spécialistes (1 point de plus chacun)", experts])
+	var soutien := independance.soutien_global()
+	lignes.append(["Esprit de liberté (%d %%)" % soutien, soutien / 2])
+	lignes.append(["Pères fondateurs au Congrès (5 chacun)", congres.membres.size() * 5])
+	lignes.append(["Trésor (1 point pour 1 000 or)", europe.tresor / 1000])
+	if independance.etat == "gagnee":
+		lignes.append(["Indépendance gagnée !", 100])
+		var avance := maxi(0, ANNEE_FIN - annee())
+		if avance > 0 and _score_final < 0:
+			lignes.append(["… et %d ans avant %d (2 par année)" % [avance, ANNEE_FIN], avance * 2])
+	var total := 0
+	for l in lignes:
+		total += l[1]
+	return [lignes, total]
+
+
+## Touche J : le bilan de la partie (le score, ligne par ligne).
+func ouvrir_bilan() -> void:
+	var resultat := score()
+	var texte := PackedStringArray()
+	for l in resultat[0]:
+		texte.append("%s : %d" % [l[0], l[1]])
+	texte.append("")
+	texte.append("TOTAL : %d points" % (resultat[1] if _score_final < 0 else _score_final))
+	texte.append("")
+	if _score_final >= 0:
+		texte.append("La partie est terminée (score final, figé en %d)." % ANNEE_FIN)
+	else:
+		texte.append("Nous sommes en %d : il reste %d ans avant %d." % [annee(), ANNEE_FIN - annee(), ANNEE_FIN])
+	_annoncer("Bilan de %s" % Regles.NATIONS[Regles.joueur]["nom"], "\n".join(texte), "Fermer")
+
+
+func _verifier_annee_butoir() -> void:
+	if _score_final >= 0 or annee() < ANNEE_FIN:
+		return
+	_score_final = score()[1]
+	Sons.jouer("fanfare" if independance.etat == "gagnee" else "defaite")
+	var texte := ""
+	if independance.etat == "gagnee":
+		texte = "En %d, votre nation libre prospère. Les historiens se souviendront de vous !" % ANNEE_FIN
+	else:
+		texte = ("En %d, les colonies n'ont toujours pas conquis leur indépendance. Le roi vous rappelle\n" +
+				"en Europe : votre carrière de gouverneur s'achève ici.") % ANNEE_FIN
+	_annoncer("Fin de la partie", "%s\n\nScore final : %d points (touche J pour le détail).\n\nVous pouvez continuer à jouer pour le plaisir." % [
+			texte, _score_final], "Fermer")
+
+
 ## Victoire ou défaite dans la guerre d'indépendance : une fenêtre, une seule fois.
 var _fin_annoncee := false
 
@@ -1908,6 +2073,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			ouvrir_menu_destinations()
 		elif event.keycode == KEY_E:
 			ouvrir_europe()
+		elif event.keycode == KEY_D and event.shift_pressed:
+			disperser()
 		elif event.keycode == KEY_D:
 			ouvrir_diplomatie()
 		elif event.keycode == KEY_F2:
@@ -1940,6 +2107,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			unite_active.queue_redraw()
 			afficher_message("%s se fortifie." % unite_active.nom())
 			selectionner(unite_suivante())
+		elif event.keycode == KEY_J:
+			ouvrir_bilan()
+		elif event.keycode == KEY_W:
+			attendre()
+		elif event.keycode == KEY_Z:
+			camera.changer_zoom(+1, get_viewport_rect().size / 2.0)
+		elif event.keycode == KEY_X:
+			camera.changer_zoom(-1, get_viewport_rect().size / 2.0)
 		elif event.keycode == KEY_T and unite_active and not unite_active.est_a_bord():
 			# T : route commerciale (chariots et navires).
 			routes_commerciales.ouvrir(unite_active)

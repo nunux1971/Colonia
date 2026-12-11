@@ -24,6 +24,9 @@ const TYPES := {
 	"dragon": {"nom": "Dragon", "mouvements": 4, "domaine": "terre", "vue": 1},
 	"eclaireur": {"nom": "Éclaireur", "mouvements": 4, "domaine": "terre", "vue": 2},
 	"artillerie": {"nom": "Artillerie", "mouvements": 1, "domaine": "terre", "vue": 1},
+	# Le convoi de TRÉSOR (l'or d'une cité oubliée, d'une cité pillée) : il faut l'amener
+	# dans une colonie côtière, puis le faire passer en Europe (le roi, ou un galion).
+	"tresor": {"nom": "Convoi de trésor", "mouvements": 1, "domaine": "terre", "vue": 1},
 }
 
 ## L'ÉQUIPEMENT fait le rôle :
@@ -50,7 +53,7 @@ const OUTILS_PAR_TRAVAIL := 20
 static var _cache_sprites := {}
 ## La place des navires et du canon dans unites.png (voir outils/generer_tuiles.py, unites()).
 const INDEX_UNITES := {"caravelle": 0, "artillerie": 6, "marchand": 7, "galion": 8, "corsaire": 9, "fregate": 10,
-		"chariot": 11}
+		"chariot": 11, "tresor": 12}
 static var _planche_unites: Texture2D
 static var _planche_personnages: Texture2D
 
@@ -64,7 +67,7 @@ static func sprite(type_unite: String, specialite_unite: String) -> AtlasTexture
 		_planche_personnages = load("res://assets/tuiles/personnages.png")
 	var morceau := AtlasTexture.new()
 	match type_unite:
-		"caravelle", "artillerie", "marchand", "galion", "corsaire", "fregate", "chariot":
+		"caravelle", "artillerie", "marchand", "galion", "corsaire", "fregate", "chariot", "tresor":
 			# Ces unités sont dans unites.png (6 dessins par rangée) : n° → colonne et rangée.
 			var n: int = INDEX_UNITES[type_unite]
 			morceau.atlas = _planche_unites
@@ -159,6 +162,8 @@ var fortifie := false
 var sentinelle := false
 ## Une ROUTE COMMERCIALE (chariots et navires) : voir routes_commerciales.gd. {} = aucune.
 var route := {}
+## La valeur d'un convoi de trésor, en pièces d'or.
+var valeur := 0
 
 ## TRANSPORT : un navire a une « cargaison » (les unités à son bord) ;
 ## une unité embarquée connaît son « transporteur ». Les deux liens vont ensemble.

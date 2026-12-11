@@ -12,7 +12,7 @@ Regles.ORDRE_SPECIALITES), une COLONNE par équipement :
   0 = sans équipement (avec l'outil de son métier) · 1 = outils (pionnier)
   2 = mousquets (soldat) · 3 = mousquets + chevaux (dragon) · 4 = chevaux (éclaireur)
 unites.png : 6 par rangée : caravelle, (5 colons, gardés pour compatibilité), canon,
-navire marchand, galion, corsaire, frégate, chariot.
+navire marchand, galion, corsaire, frégate, chariot, convoi de trésor.
 """
 import os, math
 import numpy as np
@@ -450,6 +450,33 @@ def chariot():
     return t.finir(ombre=(16, 28, 15, 2))
 
 
+def convoi_tresor():
+    """Le convoi de trésor : un chariot portant un grand coffre cerclé de fer, débordant d'or,
+    tiré par une mule."""
+    t = Toile()
+    t.rect(3, 18, 21, 21, BOIS[0]); t.ligne(3, 18, 21, 18, BOIS[2])              # plateau
+    t.rect(5, 9, 19, 17, (120, 70, 34))                                         # coffre
+    t.rect(5, 9, 19, 10, (150, 92, 48))
+    for x in (5, 12, 19):
+        t.ligne(x, 9, x, 17, (90, 90, 100))                                     # cerclages
+    t.rect(11, 12, 13, 14, (230, 190, 70))                                      # serrure
+    for x, y in ((7, 8), (9, 7), (11, 8), (13, 7), (15, 8), (17, 7), (10, 6), (14, 6)):
+        t.px(x, y, (250, 214, 80)); t.px(x + 1, y, (200, 150, 40))             # pièces d'or
+    for cx in (6, 18):                                                          # roues
+        t.ellipse(cx - 4, 19, cx + 4, 27, (60, 38, 18))
+        t.d.ellipse((cx - 3, 20, cx + 3, 26), outline=(110, 72, 36, 255))
+        t.ligne(cx - 3, 23, cx + 3, 23, (110, 72, 36)); t.ligne(cx, 20, cx, 26, (110, 72, 36))
+    robe, ro = (120, 110, 100), (86, 78, 70)                                    # la mule
+    t.ellipse(21, 14, 29, 21, robe)
+    t.poly([(26, 15), (29, 9), (31, 10), (31, 13), (29, 17)], robe)
+    t.ligne(28, 7, 28, 9, ro); t.ligne(30, 7, 30, 9, ro)                       # grandes oreilles
+    t.px(30, 11, (16, 10, 6))
+    for x in (22, 24, 26, 28):
+        t.ligne(x, 21, x, 26, ro); t.px(x, 27, (34, 24, 14))
+    t.ligne(20, 18, 21, 18, (60, 40, 20))
+    return t.finir(ombre=(16, 28, 15, 2))
+
+
 def canon():
     t = Toile()
     t.poly([(4, 21), (15, 13), (17, 15), (7, 24)], BOIS[0])               # affût
@@ -471,56 +498,67 @@ def unites():
     """unites.png, 6 par rangée. Les colonnes 1 à 5 de la 1re rangée ne servent plus
     (les personnages sont dans personnages.png) : on y met les colons de base."""
     perso = personnages()
-    return [caravelle()] + perso[:5] + [canon(), marchand(), galion(), corsaire(), fregate(), chariot()]
+    return [caravelle()] + perso[:5] + [canon(), marchand(), galion(), corsaire(), fregate(), chariot(),
+                                         convoi_tresor()]
 
 
 # ====================================================================== guerrier amérindien
 
-def guerrier():
-    """Le guerrier amérindien (le « brave »), en deux calques de 32 × 32 :
-    la base (peau cuivrée, cheveux, arc, mocassins) et la TEINTE, en gris, que le jeu
-    multiplie par la couleur de la tribu (plumes, bandeau, pagne, franges des jambières)."""
+PEAU_IND, PEAU_IND_O, PEAU_IND_C = (184, 112, 70), (140, 80, 48), (212, 144, 96)
+CHEVEUX_IND = (24, 20, 18)
+GRIS, GRIS_C, BLANC = (170, 170, 170), (214, 214, 214), (250, 250, 250)
+
+
+def _arme_a_pied(t, g, cx, arme):
+    """Dans la main gauche : la lance (pointe de silex, fanion de plumes) ou un mousquet."""
+    if arme:
+        t.ligne(cx - 7, 5, cx - 7, 27, (110, 70, 34))           # le fût
+        t.ligne(cx - 8, 20, cx - 8, 27, (140, 96, 52))          # la crosse, plus large
+        t.ligne(cx - 7, 0, cx - 7, 5, (150, 152, 164))          # le canon
+        t.px(cx - 7, 0, (220, 222, 232))
+    else:
+        t.ligne(cx - 7, 4, cx - 7, 28, (120, 80, 40))
+        t.ligne(cx - 8, 9, cx - 8, 27, (150, 106, 60))
+        t.poly([(cx - 9, 4), (cx - 7, -1), (cx - 5, 4)], (150, 150, 160))
+        t.ligne(cx - 7, 0, cx - 7, 3, (210, 210, 220))
+        g.ligne(cx - 6, 6, cx - 4, 9, GRIS_C); g.ligne(cx - 6, 7, cx - 4, 10, GRIS)
+
+
+def _guerrier_a_pied(arme):
     t, g = Toile(), Toile()                   # base, teinte
     cx = 16
-    peau, peau_o, peau_c = (184, 112, 70), (140, 80, 48), (212, 144, 96)
+    peau, peau_o, peau_c = PEAU_IND, PEAU_IND_O, PEAU_IND_C
     cuir, cuir_o = (176, 136, 88), (130, 96, 58)
-    cheveux = (24, 20, 18)
-    blanc, gris, gris_c = (250, 250, 250), (170, 170, 170), (214, 214, 214)
     # Jambes : jambières de cuir à franges (teintées) et mocassins.
     t.rect(cx - 3, 20, cx - 2, 26, cuir); t.rect(cx + 1, 20, cx + 2, 26, cuir_o)
     for y in (21, 23, 25):
-        g.px(cx - 4, y, gris_c); g.px(cx + 3, y, gris)
+        g.px(cx - 4, y, GRIS_C); g.px(cx + 3, y, GRIS)
     t.rect(cx - 4, 27, cx - 1, 28, (110, 76, 44)); t.rect(cx + 1, 27, cx + 3, 28, (90, 62, 36))
     # Le pagne (teinté), qui tombe entre les jambes.
-    g.poly([(cx - 4, 17), (cx + 3, 17), (cx + 2, 23), (cx - 3, 23)], gris_c)
-    g.ligne(cx - 4, 17, cx + 3, 17, gris)
+    g.poly([(cx - 4, 17), (cx + 3, 17), (cx + 2, 23), (cx - 3, 23)], GRIS_C)
+    g.ligne(cx - 4, 17, cx + 3, 17, GRIS)
     # Le torse nu, musclé : clair à gauche, ombré à droite ; un collier.
     t.poly([(cx - 4, 10), (cx + 3, 10), (cx + 3, 17), (cx - 4, 17)], peau)
     t.ligne(cx + 2, 11, cx + 3, 16, peau_o); t.ligne(cx - 4, 11, cx - 4, 15, peau_c)
     t.ligne(cx - 1, 12, cx - 1, 15, peau_o)
     for x in range(cx - 3, cx + 3):
         t.px(x, 11, (232, 220, 190) if x % 2 else (190, 60, 40))
-    # Les bras : le gauche tient la lance, le droit pend le long du corps.
+    # Les bras : le gauche tient l'arme, le droit pend le long du corps.
     t.ligne(cx - 5, 11, cx - 6, 16, peau, 2)
     t.ligne(cx + 4, 11, cx + 5, 17, peau_o, 2)
     t.px(cx + 5, 18, peau_o)
-    # La lance : une hampe de bois, une pointe de silex, un fanion de plumes (teinté).
-    t.ligne(cx - 7, 4, cx - 7, 28, (120, 80, 40))
-    t.ligne(cx - 8, 9, cx - 8, 27, (150, 106, 60))
-    t.poly([(cx - 9, 4), (cx - 7, -1), (cx - 5, 4)], (150, 150, 160))
-    t.ligne(cx - 7, 0, cx - 7, 3, (210, 210, 220))
-    g.ligne(cx - 6, 6, cx - 4, 9, gris_c); g.ligne(cx - 6, 7, cx - 4, 10, gris)
+    _arme_a_pied(t, g, cx, arme)
     # Le cou et la tête : longs cheveux noirs, une raie de peinture de guerre.
     t.rect(cx - 1, 9, cx + 1, 10, peau_o)
     t.rect(cx - 3, 3, cx + 2, 8, peau)
     t.ligne(cx + 2, 4, cx + 2, 8, peau_o)
     t.px(cx - 2, 5, (20, 14, 10)); t.px(cx + 1, 5, (20, 14, 10))
     t.ligne(cx - 2, 7, cx + 1, 7, (200, 40, 30))           # peinture de guerre
-    t.rect(cx - 3, 2, cx + 2, 3, cheveux)
-    t.ligne(cx - 4, 3, cx - 4, 11, cheveux); t.ligne(cx + 3, 3, cx + 3, 10, cheveux)
+    t.rect(cx - 3, 2, cx + 2, 3, CHEVEUX_IND)
+    t.ligne(cx - 4, 3, cx - 4, 11, CHEVEUX_IND); t.ligne(cx + 3, 3, cx + 3, 10, CHEVEUX_IND)
     # Le bandeau (teinté).
-    g.ligne(cx - 4, 2, cx + 3, 2, gris)
-    g.ligne(cx - 4, 1, cx + 3, 1, gris_c)
+    g.ligne(cx - 4, 2, cx + 3, 2, GRIS)
+    g.ligne(cx - 4, 1, cx + 3, 1, GRIS_C)
     # On descend tout le dessin de 2 pixels, pour laisser la place aux plumes au-dessus.
     for calque in (t, g):
         calque.im = Image.fromarray(np.roll(np.array(calque.im), 2, axis=0), "RGBA")
@@ -528,11 +566,70 @@ def guerrier():
     # Deux plumes dressées derrière la tête, blanches à pointe sombre (teintées).
     for x in (cx + 1, cx + 3):
         for j in range(4):
-            g.px(x, 3 - j, blanc if j < 3 else gris_c)
+            g.px(x, 3 - j, BLANC if j < 3 else GRIS_C)
         t.px(x, 0, (30, 24, 20))
         g.px(x, 0, (0, 0, 0, 0))
-    base = t.finir(ombre=(16, 30, 9, 2))
-    # Le contour de la teinte : on le dessine sur la base, autour de tout le dessin.
+    return t, g
+
+
+def _guerrier_a_cheval(arme):
+    """Le guerrier sur un cheval pie (blanc taché de brun), sans selle : une couverture
+    aux couleurs de la tribu. Tourné vers la droite, comme nos cavaliers."""
+    t, g = Toile(), Toile()
+    robe, tache, crin = (228, 218, 200), (146, 92, 52), (60, 40, 24)
+    ro = teinte(robe, 0.78)
+    # Jambes (arrière plus sombres), sabots.
+    for x, c in ((8, ro), (11, robe), (20, ro), (23, robe)):
+        t.ligne(x, 22, x, 27, c, 2)
+        t.rect(x, 28, x + 1, 28, (34, 24, 14))
+    # Corps, encolure, tête.
+    t.ellipse(6, 14, 25, 24, robe)
+    t.ligne(7, 22, 24, 22, ro)
+    t.poly([(21, 17), (25, 9), (28, 8), (31, 12), (30, 14), (27, 13), (25, 19)], robe)
+    t.px(28, 10, (16, 10, 6)); t.px(30, 13, ro)
+    # Les taches du cheval pie.
+    t.ellipse(7, 16, 11, 21, tache); t.ellipse(19, 18, 23, 22, tache); t.ellipse(24, 9, 27, 12, tache)
+    t.ligne(22, 12, 25, 8, crin, 2)                  # crinière
+    t.ligne(6, 15, 3, 23, crin, 2)                   # queue
+    # La couverture (teintée), bordée d'une frange.
+    g.rect(10, 15, 18, 20, GRIS_C)
+    g.ligne(10, 20, 18, 20, GRIS)
+    # Le cavalier : jambe nue qui pend, torse, bras vers la crinière.
+    t.ligne(15, 16, 16, 22, PEAU_IND_O, 2)
+    t.rect(15, 23, 17, 24, (110, 76, 44))             # mocassin
+    t.rect(12, 9, 17, 16, PEAU_IND)
+    t.ligne(12, 9, 12, 15, PEAU_IND_C); t.ligne(17, 10, 17, 16, PEAU_IND_O)
+    for x in range(13, 17):
+        t.px(x, 10, (232, 220, 190) if x % 2 else (190, 60, 40))   # collier
+    t.ligne(18, 11, 21, 14, PEAU_IND_O, 2)
+    # La tête, les cheveux longs dans le dos, la peinture de guerre.
+    t.rect(13, 4, 17, 8, PEAU_IND); t.ligne(17, 5, 17, 8, PEAU_IND_O)
+    t.px(16, 6, (20, 14, 10))
+    t.ligne(14, 7, 17, 7, (200, 40, 30))
+    t.rect(13, 3, 17, 3, CHEVEUX_IND)
+    t.ligne(12, 3, 12, 11, CHEVEUX_IND, 2)
+    g.ligne(12, 2, 17, 2, GRIS_C)                     # bandeau
+    for x in (13, 15):                                 # plumes
+        for j in range(3):
+            g.px(x, 1 - j + 1, BLANC if j < 2 else GRIS_C)
+        t.px(x, 0, (30, 24, 20))
+        g.px(x, 0, (0, 0, 0, 0))
+    # L'arme, tenue droite dans la main gauche.
+    if arme:
+        t.ligne(10, 3, 10, 20, (110, 70, 34))
+        t.ligne(9, 15, 9, 20, (140, 96, 52))
+        t.ligne(10, 0, 10, 3, (150, 152, 164))
+    else:
+        t.ligne(10, 4, 10, 24, (120, 80, 40))
+        t.poly([(8, 4), (10, 0), (12, 4)], (150, 150, 160))
+        g.ligne(9, 6, 7, 9, GRIS_C); g.ligne(9, 7, 7, 10, GRIS)
+    return t, g
+
+
+def _assembler(t, g, ombre):
+    """La base (avec un contour autour de TOUT le dessin, teinte comprise) au-dessus,
+    la teinte en dessous."""
+    base = t.finir(ombre=ombre)
     a, b = np.array(base), np.array(g.im)
     plein = (a[:, :, 3] == 255) | (b[:, :, 3] == 255)
     bord = np.zeros_like(plein)
@@ -543,6 +640,23 @@ def guerrier():
     out = Image.new("RGBA", (T, 2 * T), (0, 0, 0, 0))
     out.paste(Image.fromarray(a, "RGBA"), (0, 0))
     out.paste(g.im, (0, T))
+    return out
+
+
+def guerrier():
+    """Le guerrier amérindien (le « brave »). Chaque COLONNE est une variante, en deux
+    calques de 32 × 32 : en haut la base (peau cuivrée, cheveux, arme, cheval), en bas la
+    TEINTE, en gris, que le jeu multiplie par la couleur de la tribu (plumes, bandeau,
+    pagne, franges, couverture du cheval).
+      colonne 0 = à pied, lance · 1 = à pied, mousquet (armé)
+      colonne 2 = à cheval, lance (monté) · 3 = à cheval, mousquet (armé et monté)"""
+    out = Image.new("RGBA", (4 * T, 2 * T), (0, 0, 0, 0))
+    for i, (arme, monte) in enumerate([(False, False), (True, False), (False, True), (True, True)]):
+        if monte:
+            im = _assembler(*_guerrier_a_cheval(arme), ombre=(16, 29, 12, 2))
+        else:
+            im = _assembler(*_guerrier_a_pied(arme), ombre=(16, 30, 9, 2))
+        out.paste(im, (i * T, 0))
     return out
 
 

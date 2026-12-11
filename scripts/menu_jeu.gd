@@ -1,0 +1,156 @@
+## La BARRE DE MENUS en haut de l'écran, comme dans l'original :
+## Jeu · Vue · Ordres · Rapports · Commerce · Colonizopédie.
+##
+## Chaque menu est un MenuButton (un bouton qui ouvre une liste, un PopupMenu). La plupart
+## des choix font exactement ce que fait la touche du clavier indiquée à côté : pour ne pas
+## écrire deux fois le même code, on « appuie » sur la touche à la place du joueur
+## (Input.parse_input_event), et le jeu réagit comme d'habitude.
+class_name MenuJeu
+extends PanelContainer
+
+const HAUTEUR := 34
+
+var jeu: Jeu
+var rapports: Rapports
+
+
+func _init(le_jeu: Jeu) -> void:
+	jeu = le_jeu
+	rapports = Rapports.new(le_jeu)
+
+
+func _ready() -> void:
+	# Tout en haut, sur la largeur de la carte (le panneau latéral est à droite).
+	anchor_left = 0.0
+	anchor_right = 1.0
+	offset_right = -PanneauLateral.LARGEUR
+	offset_bottom = HAUTEUR
+	var style := StyleBoxTexture.new()
+	style.texture = load(ThemeJeu.DOSSIER + "bois.png")
+	style.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	style.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	style.content_margin_left = 10
+	style.content_margin_top = 2
+	style.content_margin_bottom = 2
+	add_theme_stylebox_override("panel", style)
+	var barre := HBoxContainer.new()
+	barre.add_theme_constant_override("separation", 18)
+	add_child(barre)
+
+	_menu(barre, "Jeu", [
+		["Sauvegarder", "F5", KEY_F5], ["Charger", "F9", KEY_F9], [],
+		["Musique oui / non", "M", KEY_M], ["Bruitages oui / non", "N", KEY_N], [],
+		["Déclarer l'indépendance…", "", "independance"], [],
+		["Se retirer (fin de partie et score)", "", "retirer"],
+		["Écran de titre", "F2", KEY_F2], ["Quitter le jeu", "", "quitter"],
+	])
+	_menu(barre, "Vue", [
+		["Statut européen (port de %s)" % Europe.port(), "E", KEY_E], ["Trouver une colonie…", "", "trouver"], [],
+		["Zoom avant", "Z", "zoom+"], ["Zoom arrière", "X", "zoom-"], [],
+		["Centrer sur l'unité active", "C", KEY_C], ["Aide (toutes les touches)", "H", KEY_H],
+	])
+	_menu(barre, "Ordres", [
+		["Attendre (unité suivante)", "W", "attendre"], ["Fortifier", "F", KEY_F], ["Sentinelle", "S", KEY_S], [],
+		["Fonder / rejoindre une colonie", "B", KEY_B], ["Labourer / défricher", "P", KEY_P], ["Construire une route", "R", KEY_R], [],
+		["Aller à…", "G", KEY_G], ["Faire voile vers l'Europe", "V", KEY_V], [],
+		["Pas d'ordres (passer)", "Espace", KEY_SPACE], ["Fin du tour", "Entrée", KEY_ENTER], [],
+		["Disperser l'unité", "Maj+D", "disperser"],
+	])
+	_menu(barre, "Rapports", [
+		["Informations terrain", "", rapports.terrain], [],
+		["Conseiller religieux", "", rapports.religieux], ["Congrès continental", "K", KEY_K],
+		["Conseiller du travail", "", rapports.travail], ["Conseiller économique", "", rapports.economie], [],
+		["Conseiller des colonies", "", rapports.colonies], ["Conseiller naval", "", rapports.naval],
+		["Affaires étrangères", "D", KEY_D], ["Affaires indiennes", "I", KEY_I], [],
+		["Score (bilan)", "J", KEY_J],
+	])
+	_menu(barre, "Commerce", [
+		["Route commerciale de l'unité active", "T", KEY_T], ["Routes en service", "", rapports.routes], [],
+		["Prix du marché européen", "", rapports.prix],
+	])
+	_menu(barre, "Colonizopédie", [
+		["Unités", "", rapports.encyclopedie_unites], ["Terrains", "", rapports.encyclopedie_terrains],
+		["Ressources", "", rapports.encyclopedie_ressources], ["Constructions", "", rapports.encyclopedie_batiments],
+		["Pères fondateurs", "", rapports.encyclopedie_peres],
+	])
+
+
+## Un menu : « choix » est une liste de [texte, raccourci affiché, action] ; [] = un trait.
+## L'action est une touche (int), une fonction (Callable) ou un nom d'action (String).
+func _menu(barre: HBoxContainer, titre: String, choix: Array) -> void:
+	var bouton := MenuButton.new()
+	bouton.text = titre
+	bouton.flat = true
+	bouton.add_theme_color_override("font_color", Color(0.95, 0.78, 0.3))
+	bouton.add_theme_color_override("font_hover_color", Color(1, 0.92, 0.55))
+	bouton.focus_mode = Control.FOCUS_NONE
+	bouton.add_theme_color_override("font_pressed_color", Color(1, 0.92, 0.55))
+	# Le thème des boutons décale le texte quand on appuie (effet « enfoncé ») : sur un
+	# bouton de menu, sans cadre, ça mangeait la fin du mot. Un style vide, avec les MÊMES
+	# marges pour tous les états, garde le texte immobile.
+	var vide := StyleBoxEmpty.new()
+	vide.content_margin_left = 6
+	vide.content_margin_right = 6
+	vide.content_margin_top = 2
+	vide.content_margin_bottom = 2
+	for etat in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		bouton.add_theme_stylebox_override(etat, vide)
+	barre.add_child(bouton)
+	var liste := bouton.get_popup()
+	for i in choix.size():
+		var c: Array = choix[i]
+		if c.is_empty():
+			liste.add_separator()
+			continue
+		liste.add_item(c[0] + ("    (%s)" % c[1] if c[1] != "" else ""), i)
+	liste.id_pressed.connect(func(id: int) -> void: _executer(choix[id][2]))
+
+
+func _executer(action: Variant) -> void:
+	if action is Callable:
+		action.call()
+	elif action is int:
+		_appuyer(action)
+	else:
+		match action:
+			"independance":
+				jeu.ouvrir_diplomatie()
+			"retirer":
+				jeu.se_retirer()
+			"quitter":
+				get_tree().quit()
+			"trouver":
+				_trouver_colonie()
+			"zoom+":
+				jeu.camera.changer_zoom(+1, jeu.get_viewport_rect().size / 2.0)
+			"zoom-":
+				jeu.camera.changer_zoom(-1, jeu.get_viewport_rect().size / 2.0)
+			"attendre":
+				jeu.attendre()
+			"disperser":
+				jeu.disperser()
+
+
+## Simule l'appui sur une touche : le jeu le reçoit comme si le joueur l'avait tapée.
+func _appuyer(touche: int) -> void:
+	var e := InputEventKey.new()
+	e.keycode = touche
+	e.physical_keycode = touche
+	e.pressed = true
+	Input.parse_input_event(e)
+
+
+## La liste des colonies ; un clic centre la carte sur celle choisie.
+func _trouver_colonie() -> void:
+	if jeu.colonies.is_empty():
+		jeu.afficher_message("Vous n'avez encore aucune colonie.")
+		return
+	var liste := PopupMenu.new()
+	for i in jeu.colonies.size():
+		liste.add_item("%s (%d habitants)" % [jeu.colonies[i].nom, jeu.colonies[i].population()], i)
+	liste.id_pressed.connect(func(i: int) -> void:
+		jeu.camera.position = Vector2(jeu.colonies[i].case * RenduCarte.TAILLE)
+		jeu.camera.limiter())
+	liste.popup_hide.connect(liste.queue_free)
+	add_child(liste)
+	liste.popup_centered()

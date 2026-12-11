@@ -329,8 +329,15 @@ func _economie(nation: String, cols: Array[Colonie], unites: Array[Unite]) -> vo
 	var bonus := 1.5 if nation == "hollande" else 1.0
 	for c in cols:
 		e["stock"] = e.get("stock", 0) + int(c.population() * 4 * bonus)
-		if _hasard.randf() < 0.05 and jeu.amerindiens.village_proche(c.case, 6) != null:
+		var voisin := jeu.amerindiens.village_proche(c.case, 6)
+		if _hasard.randf() < 0.05 and voisin != null:
 			e["or"] = e.get("or", 0) + int(_hasard.randi_range(30, 100) * bonus)
+			# Comme nous, les rivaux vendent parfois des chevaux ou des mousquets aux tribus.
+			if _hasard.randf() < 0.3:
+				if _hasard.randf() < 0.5:
+					voisin.chevaux += 10
+				else:
+					voisin.mousquets += 25
 	var solde := 0
 	for u in unites:
 		if u.est_militaire():

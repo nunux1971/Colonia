@@ -93,6 +93,11 @@ func deposer_dans_batiment(donnees: Dictionary, cle: String) -> void:
 ## Un habitant qu'on dépose aux portes : comme dans l'original, un menu demande ce qu'il
 ## devient en sortant (tel quel, ou équipé avec ce qu'il y a dans l'entrepôt).
 func faire_sortir(h: Habitant) -> void:
+	# Comme dans l'original : une colonie fortifiée (palissade ou mieux) ne peut pas tomber
+	# sous 3 habitants. On ne peut donc pas non plus l'abandonner.
+	if Habitats.fort_de(colonie.construits) != "" and colonie.population() <= 3:
+		_apres("Avec une palissade, la colonie doit garder au moins 3 habitants.")
+		return
 	if colonie.population() <= 1:
 		# Le dernier colon : sortir, c'est abandonner la colonie. On demande confirmation.
 		var fenetre := ConfirmationDialog.new()
@@ -215,6 +220,9 @@ func embarquer_au_port(navire: Unite, u: Unite) -> void:
 		return
 	if navire.places_libres() <= 0:
 		_apres("Plus de place à bord de %s." % navire.nom().to_lower())
+		return
+	if u.type == "tresor" and navire.type != "galion":
+		_apres("Seul un galion peut transporter un trésor.")
 		return
 	navire.embarquer(u)
 	_apres("%s monte à bord de %s." % [u.nom(), navire.nom().to_lower()])
@@ -535,7 +543,7 @@ func _portes() -> Control:
 	rangee.custom_minimum_size = Vector2(0, TAILLE_JETON)
 	for u in _unites_dehors.call():
 		# Navires, chariots et canons ne deviennent pas des habitants : pas aux portes.
-		if u.est_navire() or u.type in ["chariot", "artillerie"]:
+		if u.est_navire() or u.type in ["chariot", "artillerie", "tresor"]:
 			continue
 		var j := _jeton_unite(u, portes, "%s : glissez-le vers un poste pour qu'il s'installe" % u.nom())
 		# Le jeton accepte lui-même les marchandises : c'est ainsi qu'on équipe une unité.

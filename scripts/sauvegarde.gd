@@ -123,6 +123,7 @@ static func unite_vers(u: Unite) -> Dictionary:
 		"case_depart_europe": case_vers(u.case_depart_europe),
 		"objectif": objectif, "marchandises": u.marchandises, "cargaison": passagers,
 		"reparation": u.reparation,
+		"valeur": u.valeur,
 		"attend": u.attend,
 		"debarquer_en": case_vers(u.debarquer_en),
 	}
@@ -172,11 +173,13 @@ static func amerindiens_vers(a: Amerindiens) -> Dictionary:
 			"produit": v.produit, "desirs": v.desirs, "alarme": v.alarme, "tresor": v.tresor,
 			"tresor_max": v.tresor_max, "braves": v.braves, "parle": v.parle, "instruit": v.instruit,
 			"visite": v.visite, "mission": v.mission, "terres": terres,
+			"chevaux": v.chevaux, "mousquets": v.mousquets,
 		})
 	# Un brave est rattaché à son village par le NUMÉRO du village dans la liste.
 	var braves := []
 	for b in a.braves:
-		braves.append({"case": case_vers(b.case), "village": a.villages.find(b.village), "hostile": b.hostile})
+		braves.append({"case": case_vers(b.case), "village": a.villages.find(b.village), "hostile": b.hostile,
+				"arme": b.arme, "monte": b.monte})
 	return {"villages": villages, "rencontrees": a.rencontrees, "braves": braves}
 
 
@@ -254,6 +257,7 @@ static func unite_depuis(d: Dictionary, jeu: Jeu) -> Unite:
 	u.sentinelle = bool(d.get("sentinelle", false))
 	u.route = _route_depuis(d.get("route", {}))
 	u.reparation = int(d.get("reparation", 0))
+	u.valeur = int(d.get("valeur", 0))
 	u.attend = bool(d.get("attend", false))
 	if d.has("debarquer_en"):
 		u.debarquer_en = case_depuis(d["debarquer_en"])
@@ -357,6 +361,8 @@ static func amerindiens_depuis(d: Dictionary, a: Amerindiens) -> void:
 		v.instruit = vd["instruit"]
 		v.visite = vd["visite"]
 		v.mission = vd.get("mission", false)
+		v.chevaux = int(vd.get("chevaux", 0))
+		v.mousquets = int(vd.get("mousquets", 0))
 		for w in vd.get("terres", []):
 			v.terres.append(case_depuis(w))
 		a.ajouter_village(v)
@@ -368,6 +374,8 @@ static func amerindiens_depuis(d: Dictionary, a: Amerindiens) -> void:
 		if i >= 0 and i < a.villages.size():
 			var b := Brave.new(a.villages[i], case_depuis(bd["case"]))
 			b.hostile = bd.get("hostile", false)
+			b.arme = bd.get("arme", false)
+			b.monte = bd.get("monte", false)
 			a.ajouter_brave(b)
 
 

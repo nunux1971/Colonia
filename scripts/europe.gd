@@ -365,6 +365,14 @@ func avancer_voyages() -> Dictionary:
 			navires_au_port.append(navire)
 			arrives_europe.append(navire)
 			messages.append("%s est arrivée à %s." % [navire.nom(), port()])
+			# Un trésor à bord : il est vendu, impôt déduit.
+			for p in navire.cargaison.duplicate():
+				if p.type == "tresor":
+					var net: int = p.valeur - p.valeur * impot / 100
+					tresor += net
+					navire.cargaison.erase(p)
+					p.queue_free()
+					messages.append("Le trésor rapporte %d pièces d'or (impôt %d %%)." % [net, impot])
 		else:
 			arrives_amerique.append(navire)
 			messages.append("%s est de retour dans le Nouveau Monde." % navire.nom())

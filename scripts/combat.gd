@@ -143,6 +143,8 @@ static func vaincu(jeu: Jeu, u: Unite) -> String:
 		jeu.retirer_unite(u)
 	else:
 		jeu.retirer_unite_rivale(u)
+	if u.type == "tresor":
+		return "Le convoi de trésor (%d pièces d'or) est pillé !" % u.valeur
 	return "%s est %s." % [nom, "détruite" if u.type == "artillerie" else "tué"]
 
 

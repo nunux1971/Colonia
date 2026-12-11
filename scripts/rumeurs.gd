@@ -98,9 +98,10 @@ func explorer(u: Unite) -> String:
 		colon.mouvements_restants = 0
 		return "Les survivants d'une expédition perdue se joignent à vous : un nouveau colon !"
 	if r < 0.88:
-		var or_trouve := _hasard.randi_range(30, 80) * 10
-		jeu.europe.tresor += or_trouve
-		return "Les ruines d'une cité oubliée cachaient %d pièces d'or !" % or_trouve
+		# Une cité oubliée : un vrai trésor, qu'il faut ramener à une colonie côtière.
+		var valeur := _hasard.randi_range(10, 50) * 100
+		jeu.creer_tresor(u.case, valeur)
+		return "Les ruines d'une cité oubliée cachaient un trésor de %d pièces d'or ! Ramenez le convoi dans une colonie au bord de la mer." % valeur
 	jeu.brouillard.reveler(u.case, 5)
 	return "Une vieille carte trouvée dans les ruines révèle les terres alentour."
 

@@ -44,6 +44,8 @@ var parle := false         # un éclaireur a déjà parlé au chef
 var instruit := false      # le village a déjà formé un colon
 var visite := false        # on sait ce qu'il enseigne et ce qu'il désire
 var mission := false       # un prédicateur y a fondé une mission
+var chevaux := 0           # chevaux et mousquets acquis (voir Brave : 25 pour équiper)
+var mousquets := 0
 ## Les cases qui appartiennent au village (autour de lui). Pour y travailler, une colonie
 ## doit les acheter ou les prendre (voir Amerindiens.revendiquer).
 var terres: Array[Vector2i] = []
@@ -86,6 +88,13 @@ func description() -> String:
 			texte += "\n(Ils ont déjà transmis leur savoir.)"
 	if mission:
 		texte += "\nUne mission y est établie."
+	var equipement := PackedStringArray()
+	if mousquets >= Brave.EQUIPEMENT:
+		equipement.append("des mousquets")
+	if chevaux >= Brave.EQUIPEMENT:
+		equipement.append("des chevaux")
+	if not equipement.is_empty():
+		texte += "\nIls possèdent %s." % " et ".join(equipement)
 	return texte
 
 

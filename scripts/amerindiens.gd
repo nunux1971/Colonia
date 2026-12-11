@@ -327,6 +327,9 @@ func tour() -> Array[String]:
 		ajouter_alarme(v, mini(proches, 3) * 0.6 * facteur - (1.5 if v.mission else 1.0))
 		# Le trésor du village se reconstitue lentement.
 		v.tresor = mini(v.tresor_max, v.tresor + maxi(1, v.tresor_max / 60))
+		# Les chevaux se multiplient (il en faut au moins deux…).
+		if v.chevaux >= 2 and v.chevaux < 200 and _hasard.randf() < 0.5:
+			v.chevaux += maxi(1, v.chevaux / 25)
 		if not v.tribu in rencontrees:
 			continue
 		# Amicaux : un cadeau de temps en temps à la colonie la plus proche.
@@ -386,15 +389,17 @@ func _assaut(b: Brave, c: Colonie) -> String:
 		if u.est_militaire() and p > d:
 			defenseur = u
 			d = p
-	var a := 1.5
-	var debut := "Des guerriers %s (%.1f) attaquent %s (%.1f) : " % [v.nom_tribu(), a, c.nom, d]
+	var a := 1.5 * b.force()
+	var debut := "Des %s %s (%.1f) attaquent %s (%.1f) : " % [b.nom(true), v.nom_tribu(), a, c.nom, d]
 	if _hasard.randf() >= a / (a + d):
+		_perte_du_brave(b)
 		retirer_brave(b)
 		ajouter_alarme(v, -5)
 		return debut + "ils sont repoussés !"
 	if defenseur != null:
 		# Le défenseur est vaincu (il recule d'un cran) ; la colonie est pillée quand même.
-		return debut + Combat.vaincu(jeu, defenseur) + " " + _raid(v, c)
+		var prise := _prise_de_guerre(v, defenseur)
+		return debut + Combat.vaincu(jeu, defenseur) + prise + " " + _raid(v, c)
 	return debut + _raid(v, c)
 
 
@@ -411,6 +416,10 @@ func _raid(v: Village, c: Colonie) -> String:
 		var bien: String = _au_hasard(biens)
 		var n := maxi(1, c.entrepot[bien] * _hasard.randi_range(30, 60) / 100)
 		c.entrepot[bien] -= n
+		if bien == "Chevaux":
+			v.chevaux += n
+		elif bien == "Mousquets":
+			v.mousquets += n
 		return "Des guerriers %s pillent %s et emportent %d %s !" % [v.nom_tribu(), c.nom, n, bien.to_lower()]
 	if r < 0.65 and jeu.europe.tresor > 0:
 		var n := mini(400, maxi(1, jeu.europe.tresor / 10))
@@ -477,6 +486,11 @@ func exiger_tribut(_u: Unite, v: Village) -> String:
 func attaquer(u: Unite, v: Village) -> String:
 	var a := Combat.puissance(jeu, u, true, u.case) * _bonus_conquete()
 	var d: float = Village.GENRES[v.genre]["defense"] * (1.25 if v.alarme >= 50 else 1.0)
+	# Des braves armés et montés défendent bien mieux leur village.
+	if v.mousquets >= Brave.EQUIPEMENT:
+		d *= 1.5
+	if v.chevaux >= Brave.EQUIPEMENT:
+		d *= 1.25
 	u.mouvements_restants = 0
 	u.fortifie = false
 	u.queue_redraw()
@@ -484,20 +498,34 @@ func attaquer(u: Unite, v: Village) -> String:
 	var debut := "%s (%.1f) attaque le %s (%.1f) : " % [u.nom(), a, v.titre().to_lower(), d]
 	if _hasard.randf() >= a / (a + d):
 		# Défaite : comme contre les Européens, l'unité recule d'un cran (et perd ses galons).
-		return debut + "défaite ! " + Combat.vaincu(jeu, u)
+		var prise := _prise_de_guerre(v, u)
+		return debut + "défaite ! " + Combat.vaincu(jeu, u) + prise
 	var texte := debut + "victoire ! "
 	if u.est_militaire() and u.specialite == "" and _hasard.randf() < 0.2:
 		u.specialite = "veteran"
 		u.queue_redraw()
 		texte += "(Il gagne ses galons de vétéran !) "
 	v.braves -= 1
+	# Le brave tombé emporte ses armes et son cheval.
+	v.mousquets = maxi(0, v.mousquets - Brave.EQUIPEMENT)
+	v.chevaux = maxi(0, v.chevaux - Brave.EQUIPEMENT)
 	if v.braves > 0:
 		return texte + "Les braves reculent ; il en reste %d." % v.braves
 	# Le village est détruit : on trouve de l'or dans les ruines, la tribu crie vengeance.
 	var bornes: Array = Village.GENRES[v.genre]["butin"]
 	var butin := _hasard.randi_range(bornes[0], bornes[1])
-	jeu.europe.tresor += butin
+	if Congres.a("cortes"):
+		butin = butin * 3 / 2
 	retirer_village(v)
+	if v.genre == "ville":
+		# Une grande cité (Aztèques, Incas) : son or part en convoi de trésor.
+		jeu.creer_tresor(v.case, butin)
+		for autre in villages:
+			if autre.tribu == v.tribu:
+				ajouter_alarme(autre, 30)
+		return texte + "La %s tombe ! Un convoi de trésor de %d pièces d'or est à vous : ramenez-le à une colonie côtière. Toute la tribu des %s crie vengeance." \
+				% [v.titre().to_lower(), butin, v.nom_tribu()]
+	jeu.europe.tresor += butin
 	for autre in villages:
 		if autre.tribu == v.tribu:
 			ajouter_alarme(autre, 30)
@@ -574,6 +602,7 @@ func vendre(navire: Unite, v: Village, i: int) -> String:
 		return "Les %s n'ont plus d'or à vous offrir." % v.nom_tribu()
 	navire.marchandises.remove_at(i)
 	navire.queue_redraw()
+	_recevoir(v, bien, n)
 	v.tresor -= prix
 	jeu.europe.tresor += prix
 	ajouter_alarme(v, -4)
@@ -607,6 +636,7 @@ func offrir(navire: Unite, v: Village, i: int) -> String:
 	var n: int = cale["quantite"]
 	var gain := maxi(5, n * maxi(1, jeu.europe.prix_vente(bien)) / 15)
 	ajouter_alarme(v, -gain, -gain / 3.0)
+	_recevoir(v, bien, n)
 	return "Les %s apprécient votre cadeau (%d %s)." % [v.nom_tribu(), n, bien.to_lower()]
 
 
@@ -656,7 +686,7 @@ func _tour_guerrier(b: Brave) -> String:
 	if cible == null:
 		retirer_brave(b)
 		return ""
-	for pas in 2:
+	for pas in (4 if b.monte else 2):
 		if _distance(b.case, cible.case) <= 1:
 			break
 		var meilleure := Vector2i(-1, -1)
@@ -681,7 +711,7 @@ func _tour_guerrier(b: Brave) -> String:
 ## Défense du guerrier : 1, ×1,5 en forêt ou sur une colline, ×2 en montagne.
 func combattre_brave(u: Unite, b: Brave) -> String:
 	var a := Combat.puissance(jeu, u, true, u.case) * _bonus_conquete()
-	var d := 1.0
+	var d := b.force()
 	var carte := jeu.carte
 	if carte.relief_en(b.case.x, b.case.y) == 2:
 		d *= 2.0
@@ -690,12 +720,44 @@ func combattre_brave(u: Unite, b: Brave) -> String:
 	u.mouvements_restants = 0
 	u.fortifie = false
 	u.queue_redraw()
-	var debut := "%s (%.1f) attaque un guerrier %s (%.1f) : " % [u.nom(), a, b.village.nom_tribu(), d]
+	var debut := "%s (%.1f) attaque un %s %s (%.1f) : " % [u.nom(), a, b.nom(), b.village.nom_tribu(), d]
 	if _hasard.randf() >= a / (a + d):
-		return debut + "défaite ! " + Combat.vaincu(jeu, u)
+		var prise := _prise_de_guerre(b.village, u)
+		return debut + "défaite ! " + Combat.vaincu(jeu, u) + prise
+	_perte_du_brave(b)
 	retirer_brave(b)
 	ajouter_alarme(b.village, 5, 2)
 	return debut + "victoire ! Le guerrier est tué."
+
+
+## Les tribus reçoivent des chevaux ou des mousquets (vente, cadeau).
+func _recevoir(v: Village, bien: String, n: int) -> void:
+	if bien == "Chevaux":
+		v.chevaux += n
+	elif bien == "Mousquets":
+		v.mousquets += n
+
+
+## Une de nos unités est vaincue par les braves : ils ramassent ce qu'elle perd
+## (les chevaux d'un dragon ou d'un éclaireur, les mousquets d'un soldat).
+## À appeler AVANT Combat.vaincu, qui fait reculer l'unité d'un cran.
+func _prise_de_guerre(v: Village, u: Unite) -> String:
+	match u.type:
+		"dragon", "eclaireur":
+			v.chevaux += 50
+			return " Les %s s'emparent de ses chevaux." % v.nom_tribu()
+		"soldat":
+			v.mousquets += 50
+			return " Les %s s'emparent de ses mousquets." % v.nom_tribu()
+	return ""
+
+
+## Un brave est tué : son village perd le mousquet et le cheval qu'il portait.
+func _perte_du_brave(b: Brave) -> void:
+	if b.arme:
+		b.village.mousquets = maxi(0, b.village.mousquets - Brave.EQUIPEMENT)
+	if b.monte:
+		b.village.chevaux = maxi(0, b.village.chevaux - Brave.EQUIPEMENT)
 
 
 ## Une case voisine de « case » où un brave peut aller (terre ferme, libre, à 5 cases

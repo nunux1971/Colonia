@@ -23,6 +23,8 @@ const PERES := {
 	"washington": {"nom": "George Washington", "domaine": "Militaire", "effet": "Toute victoire fait un vétéran."},
 	"revere": {"nom": "Paul Revere", "domaine": "Militaire",
 			"effet": "Sans garnison, les colons prennent les mousquets de l'entrepôt pour se défendre."},
+	"cortes": {"nom": "Hernán Cortés", "domaine": "Militaire",
+			"effet": "Le roi transporte nos trésors sans prendre sa part ; les cités pillées livrent plus d'or."},
 	"drake": {"nom": "Francis Drake", "domaine": "Militaire", "effet": "Corsaires +50 % au combat."},
 	"jones": {"nom": "John Paul Jones", "domaine": "Militaire", "effet": "Une frégate rejoint votre flotte."},
 	"penn": {"nom": "William Penn", "domaine": "Religion", "effet": "+50 % de croix."},
