@@ -328,8 +328,9 @@ func _bandeau() -> StyleBoxFlat:
 func _en_tete() -> Control:
 	var panneau := PanelContainer.new()
 	panneau.add_theme_stylebox_override("panel", _bandeau())
-	panneau.add_child(_entete("%s   ·   Trésor : %d pièces d'or   ·   Impôt : %d %%"
-			% [Europe.port(), europe.tresor, europe.impot], "Retour au Nouveau Monde (Échap)"))
+	var date := ("   ·   " + String(infos_jeu.call())) if infos_jeu.is_valid() else ""
+	panneau.add_child(_entete("%s%s   ·   Trésor : %d pièces d'or   ·   Impôt : %d %%"
+			% [Europe.port(), date, europe.tresor, europe.impot], "Retour au Nouveau Monde (Échap)"))
 	return panneau
 
 

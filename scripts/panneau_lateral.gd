@@ -153,7 +153,7 @@ func preparer(le_jeu: Jeu) -> void:
 func actualiser() -> void:
 	if jeu == null:
 		return
-	_date.text = "%d" % jeu.annee()
+	_date.text = jeu.date_texte()
 	_tresor.text = "Tour %d   ·   %d colonie%s\nTrésor : %d or\nImpôt : %d %%\nCroix : %d / %d" % [jeu.tour + 1,
 			jeu.colonies.size(), "s" if jeu.colonies.size() > 1 else "", jeu.europe.tresor, jeu.europe.impot,
 			jeu.europe.croix, jeu.europe.seuil_croix()]

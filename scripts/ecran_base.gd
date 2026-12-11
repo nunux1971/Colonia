@@ -32,6 +32,9 @@ const TAILLE_JETON := 64
 var _icones: Texture2D
 var _contenu: Control = null
 var _texte_message := ""
+## Fournie par le jeu : la date (et l'or) pour l'en-tête des écrans, comme dans l'original
+## (« Montréal, printemps 1699, or : 14165 »). infos_jeu.call() → texte.
+var infos_jeu := Callable()
 ## Le contenu défile verticalement s'il est plus haut que l'écran. On retient où l'on
 ## en était, pour ne pas remonter tout en haut à chaque action (l'écran est reconstruit).
 var _defilement := 0

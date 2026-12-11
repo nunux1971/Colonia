@@ -166,6 +166,9 @@ var sentinelle := false
 var route := {}
 ## La valeur d'un convoi de trésor, en pièces d'or.
 var valeur := 0
+## Une artillerie vaincue n'est pas détruite tout de suite : elle est ENDOMMAGÉE (plus
+## faible). Vaincue une seconde fois, elle est perdue (comme dans l'original).
+var endommagee := false
 
 ## TRANSPORT : un navire a une « cargaison » (les unités à son bord) ;
 ## une unité embarquée connaît son « transporteur ». Les deux liens vont ensemble.
@@ -213,6 +216,8 @@ func _init(type_unite: String, case_depart: Vector2i, couleur: Color, specialite
 
 
 func nom() -> String:
+	if type == "artillerie" and endommagee:
+		return "Artillerie endommagée"
 	return nom_de(type, specialite)
 
 
@@ -352,6 +357,11 @@ func _draw() -> void:
 		draw_set_transform(Vector2(0, _houle))
 	var dessin := sprite(type, specialite)
 	draw_texture_rect_region(dessin.atlas, Rect2(0, 0, TAILLE, TAILLE), dessin.region)
+	if endommagee:
+		# Une artillerie endommagée : une roue brisée et un panache de fumée grise.
+		for k in 3:
+			draw_circle(Vector2(22 + k * 2, 10 - k * 3), 2.5 + k * 0.6, Color(0.45, 0.45, 0.45, 0.75 - k * 0.15))
+		draw_line(Vector2(9, 22), Vector2(14, 27), Color(0.1, 0.06, 0.03), 2.0)
 
 	# Fanion : un petit rectangle de la couleur de la nation, cerclé de noir.
 	# Il s'assombrit quand l'unité n'a plus de mouvements, comme dans l'original.

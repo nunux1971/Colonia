@@ -4,7 +4,7 @@ ouvriers se tiennent devant leur bâtiment.
 Lancer :  python3 outils/generer_batiments.py      (nécessite numpy et pillow)
 Sortie :  assets/interface/batiments.png : une LIGNE par bâtiment (ordre de
           Regles.ORDRE_BATIMENTS), une COLONNE par niveau (1 à 3) ; dessins de 96 × 48,
-          enregistrés agrandis ×2 (192 × 96), en fond de chaque cadre de bâtiment.
+          enregistrés agrandis ×2 (192 × 96), sur fond transparent (posés sur le sable de la ville).
 
 Les couleurs restent douces (le dessin est un FOND : les jetons des colons passent devant).
 Le niveau se lit à l'architecture : cabane de rondins (1), atelier à colombages (2),
@@ -52,7 +52,9 @@ class Dessin:
             self.im.putpixel((int(x), int(y)), c if len(c) == 4 else c + (255,))
 
     def fini(self):
-        """Ciel en dégradé tramé derrière, sol de terre battue, contour doux."""
+        """Contour doux, puis une petite cour de terre battue sous le bâtiment, au bord
+        tramé ; le ciel reste TRANSPARENT : le bâtiment se pose sur le sable de la ville
+        (écran de colonie), comme dans l'original."""
         a = np.array(self.im)
         plein = a[:, :, 3] > 0
         g = np.zeros_like(plein)
@@ -60,13 +62,15 @@ class Dessin:
         g[:, 1:] |= plein[:, :-1]; g[:, :-1] |= plein[:, 1:]
         bord = g & ~plein
         fond = np.zeros((H, L, 4), np.uint8)
-        for y in range(H):
-            for x in range(L):
-                if y >= SOL:
-                    c = TERRE if (x * 7 + y * 3) % 11 else TERRE_O
-                else:
-                    t = y / SOL
-                    c = CIEL if t > 0.5 or (x + y) % 2 else (216, 204, 176)
+        colonnes = np.where(plein.any(axis=0))[0]
+        gauche, droite = (colonnes.min(), colonnes.max()) if len(colonnes) else (0, L - 1)
+        for y in range(SOL - 1, H):
+            for x in range(max(0, gauche - 5), min(L, droite + 6)):
+                # Les deux pixels extrêmes de chaque côté sont tramés (un sur deux).
+                dehors = min(x - (gauche - 5), (droite + 5) - x)
+                if dehors < 2 and (x + y) % 2:
+                    continue
+                c = TERRE if (x * 7 + y * 3) % 11 else TERRE_O
                 fond[y, x] = (*c, 255)
         fond[bord] = (*CONTOUR, 255)
         fond[plein] = a[plein]

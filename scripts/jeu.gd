@@ -193,9 +193,13 @@ func _ready() -> void:
 	ecran_colonie.ferme.connect(_sur_ecran_ferme)
 	ecran_colonie.unite_integree.connect(retirer_unite)
 	ecran_colonie.terre_demandee.connect(_sur_terre_demandee)
+	# L'en-tête de l'écran de colonie : la date et l'or (comme dans l'original).
+	ecran_colonie.infos_jeu = func() -> String:
+		return "%s   ·   Or : %d" % [date_texte(), europe.tresor]
 	ecran_europe = EcranEurope.new()
 	couche.add_child(ecran_europe)
 	ecran_europe.ferme.connect(_sur_ecran_ferme)
+	ecran_europe.infos_jeu = date_texte
 
 	# Les Amérindiens d'abord : les rivaux évitent leurs villages en s'installant.
 	amerindiens = Amerindiens.new(self)
@@ -1720,8 +1724,28 @@ func avancer_travail(u: Unite) -> String:
 # ------------------------------------------------------------------ tours
 
 ## Les années passent comme dans l'original : une par tour au début.
+## Comme dans l'original : un tour par an jusqu'en 1600, puis DEUX tours par an
+## (printemps et automne) : la colonisation s'accélère, le temps ralentit.
+const TOURS_AVANT_1600 := 108
+
+
 func annee() -> int:
-	return 1492 + tour
+	if tour <= TOURS_AVANT_1600:
+		return 1492 + tour
+	return 1600 + (tour - TOURS_AVANT_1600) / 2
+
+
+## "" avant 1600, puis « printemps » ou « automne ».
+func saison() -> String:
+	if tour <= TOURS_AVANT_1600:
+		return ""
+	return "printemps" if (tour - TOURS_AVANT_1600) % 2 == 0 else "automne"
+
+
+## « 1550 », « printemps 1650 »…
+func date_texte() -> String:
+	var s := saison()
+	return str(annee()) if s == "" else "%s %d" % [s.capitalize(), annee()]
 
 
 func fin_du_tour() -> void:
@@ -1808,7 +1832,7 @@ func fin_du_tour() -> void:
 		if not u.chemin.is_empty():
 			avancer_sur_chemin(u)
 	selectionner(unite_suivante())
-	nouvelles.insert(0, "Nous sommes en %d." % annee())
+	nouvelles.insert(0, "Nous sommes en %d%s." % [annee(), "" if saison() == "" else " (%s)" % saison()])
 	afficher_message("   ·   ".join(nouvelles))
 	annoncer_rencontres()
 	annoncer_diplomatie()

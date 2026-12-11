@@ -368,7 +368,7 @@ func _taux_ouvrier(h: Habitant, cle: String, taux: int) -> int:
 	if h.specialite == Regles.METIERS_BATIMENTS.get(cle, "-"):
 		return taux * 2
 	match h.specialite:
-		"serviteur":
+		"serviteur", "converti":      # un converti, peu habitué aux ateliers, comme un serviteur
 			return taux * 2 / 3
 		"criminel":
 			return taux / 3
@@ -413,6 +413,10 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 			# Un expert dans son métier : +2 pour le fermier et le pêcheur, le double sinon.
 			if n > 0 and h.specialite == Regles.metier(h, carte, case):
 				n = n + 2 if h.specialite in ["fermier", "pecheur"] else n * 2
+			# Un converti connaît la terre : +1 aux champs, à la pêche, à la chasse et aux
+			# plantations (comme dans l'original).
+			if n > 0 and h.specialite == "converti" and h.bien in ["Nourriture", "Fourrures", "Sucre", "Tabac", "Coton"]:
+				n += 1
 			if n > 0:
 				n = maxi(1, n + bonus)       # les tories ralentissent, sans tout arrêter
 			if h.bien == "Fourrures" and Congres.a("hudson"):
