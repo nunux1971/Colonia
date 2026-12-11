@@ -26,6 +26,10 @@ var rencontrees: Array[String] = []
 var contacts_a_annoncer: Array[String] = []
 ## Les raids du dernier tour : le jeu les affiche dans une fenêtre, c'est important.
 var alertes: Array[String] = []
+## Une EXIGENCE du dernier tour (comme dans l'original, un chef inquiet vient réclamer des
+## marchandises ou de l'or à une colonie) : {"village", "colonie", "bien", "quantite"}
+## (bien == "" : de l'or). Le jeu pose la question au joueur ; vide s'il n'y en a pas.
+var exigence := {}
 var _hasard := RandomNumberGenerator.new()
 
 
@@ -324,7 +328,10 @@ func tour() -> Array[String]:
 		# Une mission apaise un peu plus vite. La difficulté et l'atout de la France
 		# (coopération) changent la vitesse à laquelle monte leur colère.
 		var facteur: float = Regles.reglage("colere") * (0.5 if Regles.joueur == "france" else 1.0)
-		ajouter_alarme(v, mini(proches, 3) * 0.6 * facteur - (1.5 if v.mission else 1.0))
+		var apaisement := 1.0
+		if v.mission:
+			apaisement = 2.0 if Congres.a("brebeuf") else 1.5
+		ajouter_alarme(v, mini(proches, 3) * 0.6 * facteur - apaisement)
 		# Le trésor du village se reconstitue lentement.
 		v.tresor = mini(v.tresor_max, v.tresor + maxi(1, v.tresor_max / 60))
 		# Les chevaux se multiplient (il en faut au moins deux…).
@@ -355,8 +362,14 @@ func tour() -> Array[String]:
 				var texte := "Des guerriers %s prennent le sentier de la guerre !" % v.nom_tribu()
 				nouvelles.append(texte)
 				alertes.append(texte)
+		# Inquiets (sans être encore sur le sentier de la guerre) : le chef vient exiger
+		# un tribut d'une de nos colonies voisines. Une seule exigence par tour.
+		if v.alarme >= 40 and v.alarme < 75 and exigence.is_empty() and _hasard.randf() < 0.02:
+			var visee := _colonie_la_plus_proche(v.case, 6)
+			if visee:
+				exigence = _preparer_exigence(v, visee)
 		# Une mission convertit parfois un habitant, qui rejoint une de nos colonies.
-		if v.mission and _hasard.randf() < 0.025:
+		if v.mission and _hasard.randf() < (0.05 if Congres.a("brebeuf") else 0.025):
 			var accueil := _colonie_la_plus_proche(v.case, 10)
 			if accueil:
 				jeu.creer_unite("colon", accueil.case, "converti")
@@ -505,6 +518,10 @@ func attaquer(u: Unite, v: Village) -> String:
 		u.specialite = "veteran"
 		u.queue_redraw()
 		texte += "(Il gagne ses galons de vétéran !) "
+	# Sepúlveda : les vaincus sont « soumis », et l'un d'eux nous rejoint comme converti.
+	if Congres.a("sepulveda") and _hasard.randf() < 0.5:
+		jeu.creer_unite("colon", u.case, "converti")
+		texte += "Un converti des %s rejoint nos rangs. " % v.nom_tribu()
 	v.braves -= 1
 	# Le brave tombé emporte ses armes et son cheval.
 	v.mousquets = maxi(0, v.mousquets - Brave.EQUIPEMENT)
@@ -728,6 +745,69 @@ func combattre_brave(u: Unite, b: Brave) -> String:
 	retirer_brave(b)
 	ajouter_alarme(b.village, 5, 2)
 	return debut + "victoire ! Le guerrier est tué."
+
+
+# ================================================================== exigences
+
+## Ce que le chef réclame : de préférence ce que désire sa tribu, sinon la marchandise la
+## plus abondante de l'entrepôt, sinon de l'or. {} s'il n'y a rien à prendre.
+func _preparer_exigence(v: Village, c: Colonie) -> Dictionary:
+	var bien := ""
+	for d in v.desirs:
+		if c.entrepot.get(d, 0) >= 20:
+			bien = d
+			break
+	if bien == "":
+		var plus := 0
+		for b in c.entrepot:
+			if b != "Nourriture" and c.entrepot[b] > plus and c.entrepot[b] >= 30:
+				bien = b
+				plus = c.entrepot[b]
+	if bien != "":
+		var n := mini(100, maxi(10, c.entrepot[bien] / 2 / 10 * 10))
+		return {"village": v, "colonie": c, "bien": bien, "quantite": n}
+	if jeu.europe.tresor >= 100:
+		return {"village": v, "colonie": c, "bien": "", "quantite": mini(500, jeu.europe.tresor / 10 / 10 * 10)}
+	return {}
+
+
+## Le texte de l'exigence en cours.
+func texte_exigence() -> String:
+	var e := exigence
+	var v: Village = e["village"]
+	var c: Colonie = e["colonie"]
+	var quoi: String = "%d pièces d'or" % e["quantite"] if e["bien"] == "" \
+			else "%d %s" % [e["quantite"], String(e["bien"]).to_lower()]
+	return ("Le chef des %s se présente à %s : les siens sont %s.\n\n« Vos colons prennent nos terres et chassent notre gibier. " +
+			"Donnez-nous %s, et nous resterons en paix. »") % [v.nom_tribu(), c.nom, Regles.humeur(v.alarme), quoi]
+
+
+## La réponse du joueur. Renvoie le récit.
+func repondre_exigence(accepte: bool) -> String:
+	var e := exigence
+	exigence = {}
+	var v: Village = e["village"]
+	var c: Colonie = e["colonie"]
+	if not v in villages or not c in jeu.colonies:
+		return ""
+	if accepte:
+		if e["bien"] == "":
+			jeu.europe.tresor -= mini(jeu.europe.tresor, e["quantite"])
+		else:
+			c.entrepot[e["bien"]] = maxi(0, c.entrepot[e["bien"]] - e["quantite"])
+			_recevoir(v, e["bien"], e["quantite"])
+		ajouter_alarme(v, -25, -5)
+		return "Les %s repartent satisfaits. Leur colère retombe." % v.nom_tribu()
+	# Un refus : la colère monte ; parfois, les guerriers se vengent aussitôt.
+	ajouter_alarme(v, 20, 5)
+	if v.alarme >= 75 and _hasard.randf() < 0.5:
+		var depart := _case_libre_autour(v.case, v)
+		if depart != Vector2i(-1, -1):
+			var b := Brave.new(v, depart)
+			b.hostile = true
+			ajouter_brave(b)
+			return "Les %s repartent furieux… et prennent le sentier de la guerre !" % v.nom_tribu()
+	return "Les %s repartent furieux. Leur colère grandit." % v.nom_tribu()
 
 
 ## Les tribus reçoivent des chevaux ou des mousquets (vente, cadeau).

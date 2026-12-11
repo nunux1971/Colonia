@@ -165,6 +165,9 @@ func actualiser() -> void:
 			_tresor.text += "\nSoutien à l'indépendance : %d %%" % jeu.independance.soutien_global()
 		"guerre":
 			_tresor.text += "\nGUERRE D'INDÉPENDANCE\nArmée royale en route : %d" % jeu.independance.taille_armee()
+			if not jeu.independance.intervention_arrivee:
+				_tresor.text += "\nIntervention : %d / %d cloches" % [jeu.independance.cloches_guerre,
+						Independance.SEUIL_INTERVENTION]
 		"gagnee":
 			_tresor.text += "\nNation indépendante !"
 

@@ -8,7 +8,10 @@
 ##      (touche D) : l'Europe ferme ses ports, nos navires là-bas sont confisqués, et les
 ##      vétérans fortifiés dans nos colonies deviennent l'ARMÉE CONTINENTALE ;
 ##   4. l'armée royale DÉBARQUE par vagues près de nos colonies et attaque ;
-##   5. on GAGNE quand toute l'armée royale est détruite ; on PERD si elle prend toutes
+##   5. pendant la guerre, nos colonies acquises à la cause (soutien ≥ 50 %) se défendent
+##      mieux (+50 %), et les cloches continuent de sonner : quand il y en a assez, une
+##      puissance étrangère INTERVIENT et nous envoie des troupes et une frégate ;
+##   6. on GAGNE quand toute l'armée royale est détruite ; on PERD si elle prend toutes
 ##      nos colonies.
 ##
 ## Les troupes royales sont des unités « rivales » dont le propriétaire est "roi" : le
@@ -27,6 +30,13 @@ var etat := ""
 var armee := DEPART.duplicate()
 ## Tours depuis le dernier débarquement.
 var minuteur := 0
+## Les cloches sonnées depuis la déclaration : à SEUIL_INTERVENTION, une puissance
+## étrangère (rivale du roi) vient à notre secours, comme la France en 1778.
+const SEUIL_INTERVENTION := 1500
+## Ce qu'elle envoie : [type d'unité, nombre].
+const FORCE_INTERVENTION := {"soldat": 3, "dragon": 2, "artillerie": 2}
+var cloches_guerre := 0
+var intervention_arrivee := false
 var _hasard := RandomNumberGenerator.new()
 
 
@@ -71,6 +81,82 @@ func raison_refus() -> String:
 	return ""
 
 
+## La puissance qui nous soutient : la France (l'histoire !), ou l'Espagne si c'est
+## de la France qu'on se libère.
+func puissance_alliee() -> String:
+	return "espagne" if Regles.joueur == "france" else "france"
+
+
+## Bonus de défense des colonies acquises à la cause, pendant la guerre.
+func bonus_defense(c: Colonie) -> float:
+	if en_guerre() and c.proprietaire == "" and c.soutien() >= SOUTIEN_REQUIS:
+		return 1.5
+	return 1.0
+
+
+# ================================================================== l'intervention
+
+## Les cloches du tour (pendant la guerre). Renvoie le récit de l'intervention, ou "".
+func ajouter_cloches(n: int) -> String:
+	if not en_guerre() or intervention_arrivee:
+		return ""
+	cloches_guerre += n
+	if cloches_guerre < SEUIL_INTERVENTION:
+		return ""
+	return _intervention()
+
+
+func _intervention() -> String:
+	# Les alliés débarquent dans notre colonie côtière la plus peuplée.
+	var accueil: Colonie = null
+	for c in jeu.colonies:
+		if _est_cotiere(c.case) and (accueil == null or c.population() > accueil.population()):
+			accueil = c
+	if accueil == null:
+		return ""          # pas de port : ils attendront qu'on en ait un
+	intervention_arrivee = true
+	var arrives := PackedStringArray()
+	for type in FORCE_INTERVENTION:
+		for i in FORCE_INTERVENTION[type]:
+			# Des troupes aguerries : des vétérans (l'artillerie n'a pas de grade).
+			var u := jeu.creer_unite(type, accueil.case, "veteran" if type != "artillerie" else "")
+			u.fortifie = true
+			u.queue_redraw()
+		arrives.append("%d %s" % [FORCE_INTERVENTION[type], _pluriel(type)])
+	# Et une frégate, au mouillage à côté de la colonie.
+	for d in Colonie.VOISINES:
+		var w: Vector2i = accueil.case + d
+		if jeu.carte.dans_la_carte(w.x, w.y) and jeu.carte.est_eau(w.x, w.y):
+			jeu.creer_unite("fregate", w)
+			arrives.append("1 frégate")
+			break
+	var allie: Dictionary = Regles.nation(puissance_alliee())
+	return ("Les cloches de la liberté ont été entendues jusqu'en Europe !
+" +
+			"La %s, ennemie du roi, reconnaît notre indépendance et entre en guerre à nos côtés.
+" +
+			"Ses troupes débarquent à %s : %s.") % [allie["nom"], accueil.nom, ", ".join(arrives)]
+
+
+static func _pluriel(type: String) -> String:
+	match type:
+		"soldat":
+			return "soldats vétérans"
+		"dragon":
+			return "dragons vétérans"
+		"artillerie":
+			return "canons"
+	return type
+
+
+## Où en est l'intervention, pour les rapports.
+func texte_intervention() -> String:
+	if intervention_arrivee:
+		return "La %s s'est engagée à nos côtés." % Regles.nation(puissance_alliee())["nom"]
+	return "Intervention de la %s : %d / %d cloches." % [Regles.nation(puissance_alliee())["nom"],
+			cloches_guerre, SEUIL_INTERVENTION]
+
+
 # ================================================================== la déclaration
 
 ## Proclame l'indépendance. Renvoie le texte de la proclamation.
@@ -101,6 +187,9 @@ func declarer() -> String:
 		texte += "\n%d navire%s en Europe ou en mer %s confisqué%s." % [perdus, "s" if perdus > 1 else "",
 				"sont" if perdus > 1 else "est", "s" if perdus > 1 else ""]
 	texte += "\n\nDéfendez vos colonies : palissades, soldats fortifiés. Les troupes royales débarqueront par vagues."
+	texte += ("\nLes colonies acquises à la cause (soutien ≥ %d %%) se défendront mieux. Continuez de sonner " +
+			"les cloches : à %d, la %s interviendra à nos côtés.") % [SOUTIEN_REQUIS, SEUIL_INTERVENTION,
+			Regles.nation(puissance_alliee())["nom"]]
 	return texte
 
 

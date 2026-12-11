@@ -588,6 +588,18 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 			return false                 # un trajet automatique n'attaque jamais
 		if u.est_navire():
 			var proie := unite_rivale_en(cible)
+			# Le port d'une colonie rivale, en paix : on y commerce (avec Jan de Witt).
+			var port_rival := colonie_quelconque_en(cible)
+			if (proie == null or not proie.est_navire()) and port_rival != null and camp != "roi" \
+					and rivaux.etat[camp]["posture"] != "guerre":
+				if not Congres.a("dewitt"):
+					afficher_message("Les %s refusent de commercer avec nous (il faudrait Jan de Witt au Congrès)."
+							% rivaux.nom_peuple(camp))
+				elif u.marchandises.is_empty():
+					afficher_message("%s n'a rien à vendre à %s." % [u.nom(), port_rival.nom])
+				else:
+					commercer_rival(u, port_rival)
+				return false
 			if proie == null or not proie.est_navire():
 				afficher_message("Un navire ne peut pas attaquer à terre.")
 				return false
@@ -1024,6 +1036,34 @@ func _action_commerce(quoi: String, navire: Unite, v: Village, i: int) -> void:
 	afficher_message(texte)
 	mettre_a_jour_infos()
 	commercer(navire, v)
+
+
+## Jan de Witt : un navire vend ses marchandises dans le port d'une colonie rivale, au prix
+## européen, sans impôt du roi ni boycott (et sans faire baisser les prix en Europe).
+func commercer_rival(navire: Unite, c: Colonie) -> void:
+	var texte := ("Les marchands de %s achètent au prix d'Europe, sans l'impôt du roi.\n" +
+			"(Même les marchandises boycottées trouvent preneur ici.)") % c.nom
+	var actions := []
+	for i in navire.marchandises.size():
+		var cale: Dictionary = navire.marchandises[i]
+		var bien: String = cale["bien"]
+		actions.append(["Vendre %d %s (%d or)" % [cale["quantite"], bien.to_lower(), cale["quantite"] * europe.prix_vente(bien)],
+				_vente_rivale.bind(navire, c, i)])
+	_choisir("Commerce : port de %s" % c.nom, texte, actions)
+
+
+func _vente_rivale(navire: Unite, c: Colonie, i: int) -> void:
+	var cale: Dictionary = navire.marchandises[i]
+	var gain: int = cale["quantite"] * europe.prix_vente(cale["bien"])
+	navire.marchandises.remove_at(i)
+	navire.queue_redraw()
+	europe.tresor += gain
+	Sons.jouer("or")
+	afficher_message("Vente à %s : %d %s pour %d pièces d'or." % [c.nom, cale["quantite"],
+			String(cale["bien"]).to_lower(), gain])
+	mettre_a_jour_infos()
+	if not navire.marchandises.is_empty():
+		commercer_rival(navire, c)
 
 
 ## Une case appartient à un village : on propose de l'acheter ou de la prendre.
@@ -1531,6 +1571,30 @@ func retirer_unite(u: Unite) -> void:
 
 
 ## Petite fenêtre d'annonce avec un bouton OK (AcceptDialog est fourni par Godot).
+## Un chef amérindien réclame un tribut à une colonie : on accepte ou on refuse.
+func _demander_exigence() -> void:
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = "Exigence des %s" % (amerindiens.exigence["village"] as Village).nom_tribu()
+	fenetre.dialog_text = amerindiens.texte_exigence()
+	fenetre.ok_button_text = "Accepter"
+	fenetre.cancel_button_text = "Refuser"
+	# « fait » évite de répondre deux fois (confirmed puis la fermeture de la fenêtre).
+	var fait := [false]
+	var repondre := func(accepte: bool) -> void:
+		if fait[0]:
+			return
+		fait[0] = true
+		var texte := amerindiens.repondre_exigence(accepte)
+		if texte != "":
+			afficher_message(texte)
+		mettre_a_jour_infos()
+		fenetre.queue_free()
+	fenetre.confirmed.connect(repondre.bind(true))
+	fenetre.canceled.connect(repondre.bind(false))
+	add_child(fenetre)
+	fenetre.popup_centered()
+
+
 func _annoncer(titre: String, texte: String, bouton := "Vive la colonie !") -> void:
 	var fenetre := AcceptDialog.new()
 	fenetre.title = titre
@@ -1686,6 +1750,12 @@ func fin_du_tour() -> void:
 		croix_du_tour += bilan["croix"]
 		cloches_du_tour += bilan["cloches"]
 	# Les cloches de toutes les colonies convainquent les pères fondateurs.
+	# Pendant la guerre, elles appellent aussi une puissance étrangère à l'aide.
+	var intervention := independance.ajouter_cloches(cloches_du_tour)
+	if intervention != "":
+		nouvelles.append(intervention)
+		_annoncer("Intervention étrangère", intervention, "Vive la liberté !")
+		Sons.jouer("fanfare")
 	var arrivee_congres := congres.tour(cloches_du_tour)
 	if arrivee_congres != "":
 		nouvelles.append(arrivee_congres)
@@ -1750,6 +1820,8 @@ func fin_du_tour() -> void:
 	if not alertes_guerre.is_empty():
 		Sons.jouer("tambour")
 		_annoncer("Guerre d'indépendance", "\n\n".join(alertes_guerre), "Aux armes !")
+	if not amerindiens.exigence.is_empty():
+		_demander_exigence()
 	_verifier_fin_de_guerre()
 	_verifier_annee_butoir()
 	if arrivee_congres != "":
@@ -1815,7 +1887,8 @@ func ouvrir_diplomatie() -> void:
 				independance.soutien_global(), Independance.SOUTIEN_REQUIS, independance.texte_armee()]
 		fenetre.add_button("Proclamer l'indépendance", false, "independance:")
 	elif independance.en_guerre():
-		fenetre.dialog_text += "\n\nGUERRE D'INDÉPENDANCE. Armée royale encore en Europe : %s." % independance.texte_armee()
+		fenetre.dialog_text += "\n\nGUERRE D'INDÉPENDANCE. Armée royale encore en Europe : %s.\n%s" % [
+				independance.texte_armee(), independance.texte_intervention()]
 	fenetre.custom_action.connect(_sur_action_diplomatie.bind(fenetre))
 	fenetre.confirmed.connect(fenetre.queue_free)
 	fenetre.canceled.connect(fenetre.queue_free)

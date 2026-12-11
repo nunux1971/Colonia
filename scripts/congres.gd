@@ -15,6 +15,8 @@ const PERES := {
 	"smith": {"nom": "Adam Smith", "domaine": "Commerce", "effet": "Permet de construire les usines (+50 % de production)."},
 	"stuyvesant": {"nom": "Peter Stuyvesant", "domaine": "Commerce", "effet": "Permet de construire des douanes."},
 	"minuit": {"nom": "Peter Minuit", "domaine": "Commerce", "effet": "Les Amérindiens cèdent leurs terres sans paiement."},
+	"dewitt": {"nom": "Jan de Witt", "domaine": "Commerce",
+			"effet": "Nos navires peuvent vendre leurs marchandises dans les ports des colonies rivales en paix (prix européen, sans impôt ni boycott)."},
 	"fugger": {"nom": "Jakob Fugger", "domaine": "Commerce", "effet": "Les prix européens retrouvent leur niveau d'origine."},
 	"jefferson": {"nom": "Thomas Jefferson", "domaine": "Politique", "effet": "+20 % de cloches."},
 	"paine": {"nom": "Thomas Paine", "domaine": "Politique", "effet": "Les cloches augmentent du taux d'impôt royal."},
@@ -30,6 +32,12 @@ const PERES := {
 	"penn": {"nom": "William Penn", "domaine": "Religion", "effet": "+50 % de croix."},
 	"brewster": {"nom": "William Brewster", "domaine": "Religion",
 			"effet": "Plus de criminels ni de serviteurs parmi les immigrants."},
+	"brebeuf": {"nom": "Jean de Brébeuf", "domaine": "Religion",
+			"effet": "Les missions apaisent mieux les tribus et convertissent deux fois plus."},
+	"sepulveda": {"nom": "Juan Ginés de Sepúlveda", "domaine": "Religion",
+			"effet": "Une victoire contre un village amérindien amène souvent un converti."},
+	"lascasas": {"nom": "Bartolomé de las Casas", "domaine": "Religion",
+			"effet": "Tous les convertis deviennent des colons libres."},
 	"pocahontas": {"nom": "Pocahontas", "domaine": "Religion", "effet": "Toutes les tribus oublient leur colère."},
 	"desoto": {"nom": "Hernando de Soto", "domaine": "Exploration",
 			"effet": "Les ruines rapportent toujours quelque chose ; nos unités à terre voient plus loin."},
@@ -114,6 +122,17 @@ func _appliquer(cle: String) -> void:
 		"bolivar":
 			for c in jeu.colonies:
 				c.cloches += c.population() * Colonie.CLOCHES_PAR_COLON / 5
+		"lascasas":
+			# Les convertis deviennent des colons libres : sur la carte et dans les colonies.
+			for u in jeu.unites:
+				if u.specialite == "converti":
+					u.specialite = ""
+					u.queue_redraw()
+			for c in jeu.colonies:
+				for h in c.habitants:
+					if h.specialite == "converti":
+						h.specialite = ""
+				c.queue_redraw()
 		"pocahontas":
 			for v in jeu.amerindiens.villages:
 				v.alarme = 0.0

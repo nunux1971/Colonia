@@ -33,6 +33,8 @@ static func puissance(jeu: Jeu, u: Unite, attaque: bool, case: Vector2i) -> floa
 	if colonie:
 		if u.est_militaire():
 			p *= colonie.defense()         # palissade ×2, fort ×2,5, forteresse ×3
+		# Pendant la guerre d'indépendance, une colonie acquise à la cause se bat mieux.
+		p *= jeu.independance.bonus_defense(colonie)
 	elif jeu.carte.relief_en(case.x, case.y) == 2:
 		p *= 2.0
 	elif jeu.carte.relief_en(case.x, case.y) == 1 or jeu.carte.foret_en(case.x, case.y):
