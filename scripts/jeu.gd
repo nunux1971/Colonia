@@ -101,6 +101,8 @@ var rumeurs: Rumeurs
 var sons: Sons
 var ecran_colonie: EcranColonie
 var ecran_europe: EcranEurope
+## Le Congrès continental : ses activités (K) et la salle des pères fondateurs.
+var ecran_congres: EcranCongres
 ## L'Europe : trésor, marché, quais, navires en mer (voir europe.gd).
 var europe := Europe.new()
 var unite_active: Unite = null
@@ -200,6 +202,10 @@ func _ready() -> void:
 	couche.add_child(ecran_europe)
 	ecran_europe.ferme.connect(_sur_ecran_ferme)
 	ecran_europe.infos_jeu = date_texte
+	ecran_congres = EcranCongres.new()
+	ecran_congres.jeu = self
+	couche.add_child(ecran_congres)
+	ecran_congres.ferme.connect(_sur_congres_ferme)
 
 	# Les Amérindiens d'abord : les rivaux évitent leurs villages en s'installant.
 	amerindiens = Amerindiens.new(self)
@@ -1849,9 +1855,11 @@ func fin_du_tour() -> void:
 	_verifier_fin_de_guerre()
 	_verifier_annee_butoir()
 	if arrivee_congres != "":
-		_annoncer("Congrès continental", arrivee_congres, "Bienvenue !")
+		# Le nouveau père fondateur entre dans la salle du Congrès. Le choix du candidat
+		# suivant viendra quand on refermera la salle (voir _sur_congres_ferme).
+		ecran_congres.ouvrir_salle(congres.membres.back())
 	# Pas encore de candidat, et nous avons au moins une colonie : le Congrès en cherche un.
-	if congres.candidat == "" and not colonies.is_empty() and not congres.candidats_possibles().is_empty():
+	elif congres.candidat == "" and not colonies.is_empty() and not congres.candidats_possibles().is_empty():
 		ouvrir_congres()
 	# Un navire vient d'arriver à La Rochelle : on ouvre directement l'écran du port.
 	if arrivee_en_europe:
@@ -1960,6 +1968,19 @@ func ouvrir_congres() -> void:
 			texte += "\n· %s (%s) : %s" % [p["nom"], String(p["domaine"]).to_lower(), p["effet"]]
 			actions.append([p["nom"], _choisir_pere.bind(cle)])
 	_choisir("Congrès continental", texte, actions)
+
+
+## La salle ou les activités du Congrès se ferment : s'il faut un nouveau candidat, on
+## propose le choix tout de suite.
+func _sur_congres_ferme() -> void:
+	_sur_ecran_ferme()
+	if congres.candidat == "" and not colonies.is_empty() and not congres.candidats_possibles().is_empty():
+		ouvrir_congres()
+
+
+## Touche K : les activités du Congrès (cloches, sentiment, armée du roi, pères fondateurs).
+func ouvrir_activites_congres() -> void:
+	ecran_congres.ouvrir_activites()
 
 
 func _choisir_pere(cle: String) -> void:
@@ -2146,7 +2167,8 @@ func _repondre_exigence(nation: String, somme: int, payer: bool) -> void:
 ## Clavier et souris. _unhandled_input ne reçoit que ce que l'interface n'a pas utilisé.
 func _unhandled_input(event: InputEvent) -> void:
 	# Pendant que l'écran de colonie est ouvert, la carte ne réagit pas.
-	if (ecran_colonie and ecran_colonie.visible) or (ecran_europe and ecran_europe.visible):
+	if (ecran_colonie and ecran_colonie.visible) or (ecran_europe and ecran_europe.visible) \
+			or (ecran_congres and ecran_congres.visible):
 		return
 	# --- la souris bouge : le panneau décrit la case survolée
 	if event is InputEventMouseMotion and panneau:
@@ -2182,7 +2204,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_H:
 			afficher_aide()
 		elif event.keycode == KEY_K:
-			ouvrir_congres()
+			ouvrir_activites_congres()
 		elif event.keycode == KEY_M:
 			afficher_message("Musique : %s." % ("oui" if sons.basculer_musique() else "non"))
 		elif event.keycode == KEY_N:
