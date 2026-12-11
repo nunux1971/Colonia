@@ -12,7 +12,7 @@ Regles.ORDRE_SPECIALITES), une COLONNE par équipement :
   0 = sans équipement (avec l'outil de son métier) · 1 = outils (pionnier)
   2 = mousquets (soldat) · 3 = mousquets + chevaux (dragon) · 4 = chevaux (éclaireur)
 unites.png : 6 par rangée : caravelle, (5 colons, gardés pour compatibilité), canon,
-navire marchand, galion, corsaire, frégate, chariot, convoi de trésor.
+navire marchand, galion, corsaire, frégate, chariot, convoi de trésor, vaisseau de ligne.
 """
 import os, math
 import numpy as np
@@ -426,6 +426,25 @@ def fregate():
     return t.finir(ombre=None, sillage=sillage(27, 0, 31))
 
 
+def vaisseau():
+    """Le VAISSEAU DE LIGNE du roi (guerre d'indépendance) : trois mâts, voiles hautes,
+    coque noire à deux bandes jaunes percées de sabords, et une longue flamme rouge."""
+    t = Toile()
+    mat(t, 7, 3, 16); mat(t, 16, 0, 16); mat(t, 25, 2, 16)
+    for x0, x1, haut in ((3, 11, 3), (12, 21, 1), (21, 29, 2)):
+        voile(t, x0 + 1, haut + 1, x1 - 1, haut + 4)
+        voile(t, x0, haut + 6, x1, 14)
+    t.ligne(16, 0, 21, 0, (200, 30, 30)); t.ligne(16, 1, 19, 1, (200, 30, 30))   # flamme
+    noir = [(40, 36, 34), (26, 22, 20), (70, 64, 58), (12, 8, 6)]
+    coque(t, 0, 31, 16, 26, chateau_arriere=4, chateau_avant=2, couleurs=noir)
+    for y in (18, 22):                                    # deux batteries de canons
+        t.ligne(1, y, 29, y, (214, 176, 60))
+        t.ligne(1, y + 1, 29, y + 1, (214, 176, 60))
+        for x in range(4, 28, 3):
+            t.rect(x, y, x + 1, y + 1, (20, 12, 6))
+    return t.finir(ombre=None, sillage=sillage(28, 0, 31))
+
+
 def chariot():
     """Un chariot bâché tiré par un cheval."""
     t = Toile()
@@ -499,7 +518,7 @@ def unites():
     (les personnages sont dans personnages.png) : on y met les colons de base."""
     perso = personnages()
     return [caravelle()] + perso[:5] + [canon(), marchand(), galion(), corsaire(), fregate(), chariot(),
-                                         convoi_tresor()]
+                                         convoi_tresor(), vaisseau()]
 
 
 # ====================================================================== guerrier amérindien

@@ -335,9 +335,32 @@ func soutien() -> int:
 
 ## Les « Fils de la Liberté » travaillent avec ardeur : +1 par travailleur à 50 % de
 ## soutien, +2 à 100 % (comme dans l'original).
+## À l'inverse, trop de TORIES (les colons fidèles au roi) freinent le travail : au-delà
+## d'un seuil qui dépend de la difficulté (6 en Conquistador), −1 par travailleur, et −2
+## au-delà du double. Une grande colonie a donc besoin de cloches !
 func bonus_liberte() -> int:
 	var s := soutien()
-	return 2 if s >= 100 else (1 if s >= 50 else 0)
+	if s >= 100:
+		return 2
+	if s >= 50:
+		return 1
+	return -penalite_tories()
+
+
+## Le nombre de tories : les colons qui ne soutiennent pas l'indépendance.
+func tories() -> int:
+	return population() - population() * soutien() / 100
+
+
+## 0, 1 ou 2 (voir bonus_liberte).
+func penalite_tories() -> int:
+	var seuil: int = Regles.reglage("tories")
+	var t := tories()
+	if t > 2 * seuil:
+		return 2
+	if t > seuil:
+		return 1
+	return 0
 
 ## Ce qu'un ouvrier produit dans un bâtiment, comme dans l'original : un colon libre
 ## produit le taux normal (3), un expert le double (6), un serviteur 2, un criminel 1.
@@ -391,7 +414,7 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 			if n > 0 and h.specialite == Regles.metier(h, carte, case):
 				n = n + 2 if h.specialite in ["fermier", "pecheur"] else n * 2
 			if n > 0:
-				n += bonus
+				n = maxi(1, n + bonus)       # les tories ralentissent, sans tout arrêter
 			if h.bien == "Fourrures" and Congres.a("hudson"):
 				n *= 2                       # Henry Hudson : fourrures doublées
 			prod[h.bien] += n
@@ -412,7 +435,7 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 		var double := 2 if niveau >= 2 else 1
 		var possible: int = b.get("base", 0) * double
 		for h in dans_batiment(cle):
-			possible += _taux_ouvrier(h, cle, b["taux"]) * double + bonus
+			possible += maxi(1, _taux_ouvrier(h, cle, b["taux"]) * double + bonus)
 		if cle == "hotel":
 			# Presse +50 %, journal +50 %, Jefferson +20 %, Paine + le taux d'impôt.
 			var multiplicateur := 1.0 + (0.5 if "imprimerie" in construits else 0.0) \

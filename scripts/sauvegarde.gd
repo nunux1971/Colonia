@@ -76,7 +76,8 @@ static func vers_dictionnaire(jeu: Jeu) -> Dictionary:
 				"cloches": jeu.congres.cloches},
 		"independance": {"etat": jeu.independance.etat, "armee": jeu.independance.armee,
 				"minuteur": jeu.independance.minuteur, "cloches_guerre": jeu.independance.cloches_guerre,
-				"intervention_arrivee": jeu.independance.intervention_arrivee},
+				"intervention_arrivee": jeu.independance.intervention_arrivee,
+				"vaisseaux": jeu.independance.vaisseaux},
 		"camera": [jeu.camera.position.x, jeu.camera.position.y],
 	}
 
@@ -342,6 +343,7 @@ static func independance_depuis(d: Dictionary, i: Independance) -> void:
 	i.minuteur = int(d["minuteur"])
 	i.cloches_guerre = int(d.get("cloches_guerre", 0))
 	i.intervention_arrivee = d.get("intervention_arrivee", false)
+	i.vaisseaux = int(d.get("vaisseaux", Independance.VAISSEAUX_DEPART))
 	for role in d["armee"]:
 		i.armee[role] = int(d["armee"][role])
 

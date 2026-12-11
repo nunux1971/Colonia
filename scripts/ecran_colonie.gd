@@ -336,6 +336,10 @@ func rafraichir() -> void:
 	if colonie.bonus_liberte() > 0:
 		pile.add_child(_label("Les Fils de la Liberté travaillent avec ardeur : +%d par travailleur." % colonie.bonus_liberte(),
 				13, DORE))
+	elif colonie.bonus_liberte() < 0:
+		pile.add_child(_label(("Trop de tories (%d fidèles au roi) : ils traînent les pieds, %d par travailleur. " +
+				"Il faut des cloches (hôtel de ville) !") % [colonie.tories(), colonie.bonus_liberte()],
+				13, Color(0.85, 0.35, 0.25)))
 
 	# La disposition, comme dans l'original :
 	#   ┌ terres ───┐ ┌ bâtiments (5 colonnes) ─────────────────┐

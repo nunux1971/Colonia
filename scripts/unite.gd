@@ -26,6 +26,8 @@ const TYPES := {
 	"artillerie": {"nom": "Artillerie", "mouvements": 1, "domaine": "terre", "vue": 1},
 	# Le convoi de TRÉSOR (l'or d'une cité oubliée, d'une cité pillée) : il faut l'amener
 	# dans une colonie côtière, puis le faire passer en Europe (le roi, ou un galion).
+	# Le VAISSEAU DE LIGNE : la marine du roi pendant la guerre d'indépendance.
+	"vaisseau": {"nom": "Vaisseau de ligne", "mouvements": 6, "domaine": "mer", "vue": 2, "capacite": 6},
 	"tresor": {"nom": "Convoi de trésor", "mouvements": 1, "domaine": "terre", "vue": 1},
 }
 
@@ -53,7 +55,7 @@ const OUTILS_PAR_TRAVAIL := 20
 static var _cache_sprites := {}
 ## La place des navires et du canon dans unites.png (voir outils/generer_tuiles.py, unites()).
 const INDEX_UNITES := {"caravelle": 0, "artillerie": 6, "marchand": 7, "galion": 8, "corsaire": 9, "fregate": 10,
-		"chariot": 11, "tresor": 12}
+		"chariot": 11, "tresor": 12, "vaisseau": 13}
 static var _planche_unites: Texture2D
 static var _planche_personnages: Texture2D
 
@@ -67,7 +69,7 @@ static func sprite(type_unite: String, specialite_unite: String) -> AtlasTexture
 		_planche_personnages = load("res://assets/tuiles/personnages.png")
 	var morceau := AtlasTexture.new()
 	match type_unite:
-		"caravelle", "artillerie", "marchand", "galion", "corsaire", "fregate", "chariot", "tresor":
+		"caravelle", "artillerie", "marchand", "galion", "corsaire", "fregate", "chariot", "tresor", "vaisseau":
 			# Ces unités sont dans unites.png (6 dessins par rangée) : n° → colonne et rangée.
 			var n: int = INDEX_UNITES[type_unite]
 			morceau.atlas = _planche_unites

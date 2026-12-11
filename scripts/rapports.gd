@@ -183,7 +183,8 @@ func colonies() -> void:
 			if u.est_militaire():
 				defenseurs += 1
 		var fort := Habitats.fort_de(col.construits)
-		lignes.append([col.nom, col.population(), "%d %%" % col.soutien(), "%+d" % nourriture, projet,
+		lignes.append([col.nom, col.population(), "%d %%%s" % [col.soutien(), "  (tories %+d)" % col.bonus_liberte() if col.bonus_liberte() < 0 else ""],
+				"%+d" % nourriture, projet,
 				fort.capitalize() if fort != "" else "—", defenseurs])
 	fenetre("Conseiller des colonies", "", ["Colonie", "Habitants", "Liberté", "Nourriture", "Construction",
 			"Défense", "Soldats"], lignes)

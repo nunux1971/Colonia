@@ -7,7 +7,8 @@
 ##   3. quand la moitié des colons soutiennent la cause, on peut PROCLAMER l'indépendance
 ##      (touche D) : l'Europe ferme ses ports, nos navires là-bas sont confisqués, et les
 ##      vétérans fortifiés dans nos colonies deviennent l'ARMÉE CONTINENTALE ;
-##   4. l'armée royale DÉBARQUE par vagues près de nos colonies et attaque ;
+##   4. l'armée royale DÉBARQUE par vagues près de nos colonies et attaque ; ses VAISSEAUX
+##      DE LIGNE escortent les débarquements, puis chassent nos navires en mer ;
 ##   5. pendant la guerre, nos colonies acquises à la cause (soutien ≥ 50 %) se défendent
 ##      mieux (+50 %), et les cloches continuent de sonner : quand il y en a assez, une
 ##      puissance étrangère INTERVIENT et nous envoie des troupes et une frégate ;
@@ -28,6 +29,9 @@ var jeu: Jeu
 ## "" avant la déclaration, puis "guerre", et enfin "gagnee" ou "perdue".
 var etat := ""
 var armee := DEPART.duplicate()
+## Les vaisseaux de ligne que le roi peut encore envoyer (au plus 2 à la fois sur la carte).
+const VAISSEAUX_DEPART := 2
+var vaisseaux := VAISSEAUX_DEPART
 ## Tours depuis le dernier débarquement.
 var minuteur := 0
 ## Les cloches sonnées depuis la déclaration : à SEUIL_INTERVENTION, une puissance
@@ -63,7 +67,8 @@ func taille_armee() -> int:
 
 
 func texte_armee() -> String:
-	return "%d réguliers, %d cavaliers, %d canons" % [armee["soldat"], armee["dragon"], armee["artillerie"]]
+	return "%d réguliers, %d cavaliers, %d canons, %d vaisseau%s de ligne" % [armee["soldat"], armee["dragon"],
+			armee["artillerie"], vaisseaux, "x" if vaisseaux > 1 else ""]
 
 
 func en_guerre() -> bool:
@@ -218,6 +223,10 @@ func tour(alertes: Array[String]) -> Array[String]:
 			nouvelles.append(texte)
 			alertes.append(texte)
 
+	# Les vaisseaux de ligne chassent nos navires.
+	for texte in _tour_vaisseaux():
+		nouvelles.append(texte)
+
 	# Les troupes royales marchent sur nos colonies et attaquent.
 	for u in _troupes():
 		if not u in jeu.unites_rivales:       # tuée pendant ce tour
@@ -230,6 +239,9 @@ func tour(alertes: Array[String]) -> Array[String]:
 	# Fin de la guerre ?
 	if taille_armee() == 0 and _troupes().is_empty():
 		etat = "gagnee"
+		# La flotte du roi rentre en Europe.
+		for s in _vaisseaux():
+			jeu.retirer_unite_rivale(s)
 		_liberer_colonies()
 	elif jeu.colonies.is_empty():
 		etat = "perdue"
@@ -272,7 +284,51 @@ func _debarquer() -> String:
 		u.queue_redraw()
 		debarques.append(u.nom().to_lower())
 	jeu.brouillard.reveler(cible.case, 2)
+	# Un vaisseau de ligne escorte le débarquement (s'il en reste, et pas plus de deux en mer).
+	if vaisseaux > 0 and _vaisseaux().size() < 2:
+		for d in Colonie.VOISINES:
+			var w: Vector2i = cible.case + d * 2
+			if jeu.carte.dans_la_carte(w.x, w.y) and jeu.carte.est_eau(w.x, w.y) \
+					and jeu.unite_rivale_en(w) == null and jeu.unites_en(w).is_empty():
+				var s := jeu.creer_unite_rivale("vaisseau", w, "roi")
+				s.mouvements_restants = 0
+				vaisseaux -= 1
+				debarques.append("un vaisseau de ligne")
+				break
 	return "L'armée royale débarque près de %s : %s !" % [cible.nom, ", ".join(debarques)]
+
+
+func _vaisseaux() -> Array[Unite]:
+	var liste: Array[Unite] = []
+	for u in jeu.unites_rivales:
+		if u.proprietaire == "roi" and u.type == "vaisseau":
+			liste.append(u)
+	return liste
+
+
+## Chaque vaisseau de ligne fond sur notre navire le plus proche (à 12 cases au plus, hors
+## de nos ports) et l'attaque ; sans proie, il croise au large (il bloque nos côtes).
+func _tour_vaisseaux() -> Array[String]:
+	var recits: Array[String] = []
+	for s in _vaisseaux():
+		s.nouveau_tour()
+		var proie: Unite = null
+		for p in jeu.unites:
+			if p.est_navire() and p.reparation == 0 and not p.est_a_bord() and jeu.colonie_en(p.case) == null \
+					and _distance(p.case, s.case) <= 12 \
+					and (proie == null or _distance(p.case, s.case) < _distance(proie.case, s.case)):
+				proie = p
+		if proie == null:
+			continue
+		var pas := 0
+		while s.mouvements_restants > 0 and pas < 10:
+			pas += 1
+			if _distance(proie.case, s.case) <= 1:
+				recits.append("Marine royale : " + Combat.combat_naval(jeu, s, proie))
+				break
+			if not jeu.rivaux._naviguer_vers(s, proie.case):
+				break
+	return recits
 
 
 func _est_cotiere(case: Vector2i) -> bool:
@@ -308,7 +364,7 @@ func _liberer_colonies() -> void:
 		if c.proprietaire == "roi":
 			jeu.capturer_colonie(c, "", null)
 	for u in jeu.unites_rivales.duplicate():
-		if u.proprietaire == "roi":
+		if u.proprietaire == "roi" and not u.est_navire():
 			jeu.transferer_unite(u, "")
 
 

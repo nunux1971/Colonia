@@ -208,7 +208,7 @@ const COMBAT := {
 ## Combat NAVAL : (attaque, défense). Seuls le corsaire et la frégate sont armés ;
 ## les navires de commerce ne font que se défendre.
 const COMBAT_NAVAL := {"caravelle": [0, 2], "marchand": [0, 5], "galion": [0, 8],
-		"corsaire": [8, 8], "fregate": [16, 16]}
+		"corsaire": [8, 8], "fregate": [16, 16], "vaisseau": [24, 24]}
 ## Bonus de force selon la spécialité d'une unité militaire.
 const BONUS_COMBAT := {"veteran": 1.5, "royal": 1.5, "continental": 2.0}
 ## Règles militaires (voir combat.gd et Unite.retrograder) :
@@ -238,15 +238,15 @@ const NATIONS := {
 ## Les NIVEAUX DE DIFFICULTÉ de l'original. « or » : trésor de départ ; les autres sont
 ## des multiplicateurs : armée du roi, colère des Amérindiens, tension avec les rivaux.
 const DIFFICULTES := [
-	{"nom": "Découvreur", "or": 1000, "armee": 0.6, "colere": 0.6, "tension": 0.6,
+	{"nom": "Découvreur", "or": 1000, "armee": 0.6, "colere": 0.6, "tension": 0.6, "tories": 10,
 			"desc": "Pour découvrir le jeu : tout est plus facile."},
-	{"nom": "Explorateur", "or": 800, "armee": 0.8, "colere": 0.8, "tension": 0.8,
+	{"nom": "Explorateur", "or": 800, "armee": 0.8, "colere": 0.8, "tension": 0.8, "tories": 8,
 			"desc": "Un peu d'aide pour vos débuts."},
-	{"nom": "Conquistador", "or": 600, "armee": 1.0, "colere": 1.0, "tension": 1.0,
+	{"nom": "Conquistador", "or": 600, "armee": 1.0, "colere": 1.0, "tension": 1.0, "tories": 6,
 			"desc": "L'équilibre voulu : le défi normal."},
-	{"nom": "Gouverneur", "or": 400, "armee": 1.3, "colere": 1.2, "tension": 1.2,
+	{"nom": "Gouverneur", "or": 400, "armee": 1.3, "colere": 1.2, "tension": 1.2, "tories": 5,
 			"desc": "Les rivaux, les tribus et le roi sont plus exigeants."},
-	{"nom": "Vice-roi", "or": 200, "armee": 1.6, "colere": 1.5, "tension": 1.5,
+	{"nom": "Vice-roi", "or": 200, "armee": 1.6, "colere": 1.5, "tension": 1.5, "tories": 4,
 			"desc": "Pour les vétérans du Nouveau Monde."},
 ]
 
