@@ -6,7 +6,7 @@ Les musiques sont des compositions originales.
 
 Lancer :  python3 outils/generer_sons.py   (nécessite numpy ; ffmpeg pour les .ogg)
 """
-import os
+import math, os
 import subprocess
 import wave
 
@@ -329,6 +329,125 @@ def theme_guerre():
     return normaliser(mixer(mel, basse, perc * 1.6), 0.7)
 
 
+# ------------------------------------------------------------------ hymnes des nations
+# Les premières phrases des hymnes (des airs anciens, tombés dans le domaine public),
+# joués comme le reste de la musique : en « 8 bits ». La basse est calculée toute seule :
+# à chaque temps, l'accord (I, IV ou V de la tonalité) qui contient la note chantée.
+
+NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+
+
+def _demi_ton(note):
+    nom = note[:-1].replace("Bb", "A#").replace("Eb", "D#").replace("Ab", "G#")
+    return NOTES.index(nom)
+
+
+def basse_auto(chant, tonique, noire):
+    """Une basse (et des accords) qui suivent la mélodie, temps par temps."""
+    t0 = NOTES.index(tonique)
+    accords = {"I": [0, 4, 7], "IV": [5, 9, 0], "V": [7, 11, 2]}
+    racine = {"I": 0, "IV": 5, "V": 7}
+    # La note chantée au début de chaque temps.
+    temps_notes = []
+    position = 0.0
+    for n, d in chant:
+        debut = position
+        position += d
+        k = math.ceil(debut - 1e-6)
+        while k < position - 1e-6:
+            temps_notes.append((k, n))
+            k += 1
+    basse, nappe = [], []
+    for k, n in temps_notes:
+        choix = "I"
+        if n is not None:
+            degre = (_demi_ton(n) - t0) % 12
+            for nom in ("I", "V", "IV"):
+                if degre in accords[nom]:
+                    choix = nom
+                    break
+        r = (t0 + racine[choix]) % 12
+        basse.append((NOTES[r].replace("#", "#") + "2", 1))
+        nappe.append((NOTES[(r + accords[choix][1] - racine[choix]) % 12] + "4", 1))
+    return jouer_melodie(basse, noire, voix_basse), jouer_melodie(nappe, noire, voix_accord)
+
+
+def hymne(chant, tonique, noire, tambour=True):
+    mel = jouer_melodie(chant, noire, voix_chant)
+    basse, nappe = basse_auto(chant, tonique, noire)
+    pistes = [mel, basse, nappe]
+    if tambour:
+        mesures = int(math.ceil(sum(d for _, d in chant) / 4))
+        pistes.append(percussions(mesures, noire, [(0, 0.7), (1, 0.35), (2, 0.55), (3, 0.35), (3.5, 0.25)]))
+    return normaliser(mixer(*pistes), 0.7)
+
+
+def hymne_france():
+    """La Marseillaise (Rouget de Lisle, 1792) : « Allons enfants de la Patrie… »"""
+    chant = [
+        ("G4", 0.25), ("G4", 0.5), ("G4", 0.25),
+        ("C5", 1), ("C5", 1), ("D5", 1), ("D5", 1),
+        ("G5", 1.5), ("E5", 0.5), ("C5", 0.75), ("C5", 0.25), ("E5", 0.75), ("C5", 0.25),
+        ("A4", 1), ("F5", 2), ("D5", 0.75), ("B4", 0.25),
+        ("C5", 2), (None, 1), ("C5", 0.75), ("D5", 0.25),
+        ("E5", 1), ("E5", 1), ("E5", 1), ("F5", 0.75), ("E5", 0.25),
+        ("E5", 1), ("D5", 2), (None, 0.75), ("D5", 0.25),
+        ("F5", 1), ("F5", 1), ("F5", 1), ("G5", 0.75), ("F5", 0.25),
+        ("E5", 3), (None, 1),
+    ]
+    return hymne(chant, "C", 0.42)
+
+
+def hymne_angleterre():
+    """God Save the King (XVIIIᵉ siècle), à trois temps."""
+    chant = [
+        ("G4", 1), ("G4", 1), ("A4", 1), ("F#4", 1.5), ("G4", 0.5), ("A4", 1),
+        ("B4", 1), ("B4", 1), ("C5", 1), ("B4", 1.5), ("A4", 0.5), ("G4", 1),
+        ("A4", 1), ("G4", 1), ("F#4", 1), ("G4", 3),
+        ("D5", 1), ("D5", 1), ("D5", 1), ("D5", 1.5), ("C5", 0.5), ("B4", 1),
+        ("C5", 1), ("C5", 1), ("C5", 1), ("C5", 1.5), ("B4", 0.5), ("A4", 1),
+        ("B4", 1), ("C5", 0.5), ("B4", 0.5), ("A4", 0.5), ("G4", 0.5),
+        ("B4", 1.5), ("C5", 0.5), ("D5", 1),
+        ("E5", 0.5), ("C5", 0.5), ("B4", 1), ("A4", 1), ("G4", 3),
+    ]
+    return hymne(chant, "G", 0.55, tambour=False)
+
+
+def hymne_hollande():
+    """Het Wilhelmus (XVIᵉ siècle) : « Wilhelmus van Nassouwe… »"""
+    chant = [
+        ("D4", 1),
+        ("G4", 1), ("G4", 1), ("A4", 1), ("A4", 1),
+        ("B4", 0.5), ("A4", 0.5), ("B4", 1), ("C5", 1), ("B4", 1),
+        ("A4", 1), ("B4", 1), ("A4", 0.5), ("G4", 0.5), ("A4", 1),
+        ("G4", 2), (None, 1), ("D4", 1),
+        ("G4", 1), ("G4", 1), ("A4", 1), ("A4", 1),
+        ("B4", 0.5), ("A4", 0.5), ("B4", 1), ("C5", 1), ("B4", 1),
+        ("A4", 1), ("B4", 1), ("A4", 0.5), ("G4", 0.5), ("A4", 1),
+        ("G4", 3), (None, 1),
+    ]
+    return hymne(chant, "G", 0.5, tambour=False)
+
+
+def hymne_espagne():
+    """La Marcha Real (1761), marche de grenadiers, sans paroles."""
+    chant = [
+        ("C5", 2), ("G4", 1.5), ("E4", 0.5),
+        ("C4", 1), ("E4", 1), ("G4", 1), ("C5", 1),
+        ("E5", 2), ("D5", 1.5), ("C5", 0.5),
+        ("B4", 2), ("G4", 2),
+        ("A4", 1.5), ("B4", 0.5), ("C5", 1), ("A4", 1),
+        ("G4", 1.5), ("F4", 0.5), ("E4", 1), ("C4", 1),
+        ("D4", 1), ("E4", 0.5), ("F4", 0.5), ("G4", 1), ("B4", 1),
+        ("C5", 3), (None, 1),
+    ]
+    return hymne(chant, "C", 0.45)
+
+
+HYMNES = {"france": hymne_france, "angleterre": hymne_angleterre,
+          "hollande": hymne_hollande, "espagne": hymne_espagne}
+
+
 def ecrire_ogg(chemin, son):
     temporaire = chemin.replace(".ogg", ".wav")
     ecrire_wav(temporaire, son)
@@ -344,4 +463,6 @@ if __name__ == "__main__":
         ecrire_wav(os.path.join(SONS, nom + ".wav"), normaliser(fabrique(), 0.8))
     ecrire_ogg(os.path.join(MUSIQUE, "carte.ogg"), theme_carte())
     ecrire_ogg(os.path.join(MUSIQUE, "guerre.ogg"), theme_guerre())
+    for nation, fabrique in HYMNES.items():
+        ecrire_ogg(os.path.join(MUSIQUE, "hymne_%s.ogg" % nation), fabrique())
     print("Sons écrits dans", os.path.abspath(SONS), "et", os.path.abspath(MUSIQUE))

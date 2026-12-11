@@ -880,5 +880,5 @@ if __name__ == "__main__":
     # Les unités (colons, soldats, navires…) sont dessinées par generer_unites.py.
     import generer_unites
     generer_unites.generer()
-    villages().save(f"{OUT}/villages.png")
+    # (villages.png ne sert plus : le guerrier est dans guerrier.png, les villages dans habitats.png.)
     print("ok")

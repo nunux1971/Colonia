@@ -333,6 +333,11 @@ class Glissable extends VBoxContainer:
 		apercu.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		apercu.size = Vector2(32, 32)
 		set_drag_preview(apercu)
+		# MAJ (Shift) enfoncée au départ du glisser : on demandera la quantité au dépôt.
+		if Input.is_key_pressed(KEY_SHIFT):
+			var copie := donnees.duplicate()
+			copie["choisir"] = true
+			return copie
 		return donnees
 
 	# Une marchandise « attrape » la souris (pour pouvoir la faire glisser) : sans ces
@@ -354,6 +359,42 @@ class Glissable extends VBoxContainer:
 		var zone := EcranBase.zone_parente(self)
 		if zone != null:
 			zone._drop_data(ou, data)
+
+
+## Faut-il demander la quantité ? Oui si MAJ (Shift) était enfoncée au début du glisser,
+## ou l'est au moment où on lâche.
+static func choisir_quantite(data: Dictionary) -> bool:
+	return data.get("choisir", false) or Input.is_key_pressed(KEY_SHIFT)
+
+
+## Une petite fenêtre « Combien ? » avec un compteur (SpinBox) de 1 à « maximum ».
+## « action » est appelée avec la quantité choisie si on valide.
+func demander_quantite(titre: String, maximum: int, action: Callable) -> void:
+	if maximum <= 0:
+		action.call(0)
+		return
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = titre
+	var pile := VBoxContainer.new()
+	pile.add_child(_label("Quantité (de 1 à %d) :" % maximum, 15))
+	var compteur := SpinBox.new()
+	compteur.min_value = 1
+	compteur.max_value = maximum
+	compteur.value = maximum
+	compteur.step = 1
+	compteur.custom_minimum_size = Vector2(200, 0)
+	pile.add_child(compteur)
+	fenetre.add_child(pile)
+	fenetre.ok_button_text = "Valider"
+	fenetre.cancel_button_text = "Annuler"
+	fenetre.confirmed.connect(func() -> void: action.call(int(compteur.value)))
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
+	# Le texte du compteur est sélectionné : on tape directement le nombre voulu.
+	compteur.get_line_edit().call_deferred("grab_focus")
+	compteur.get_line_edit().call_deferred("select_all")
 
 
 ## La première zone de dépôt (ZonePanneau ou ZoneLibre) qui contient ce nœud.

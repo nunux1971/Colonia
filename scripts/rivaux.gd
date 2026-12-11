@@ -39,6 +39,8 @@ func _init(le_jeu: Jeu) -> void:
 			"noms": 0,               # nombre de colonies déjà nommées
 			"immigration": 0,        # tours depuis le dernier immigrant
 			"elimine": false,
+			"or": 400,               # leur trésor
+			"stock": 0,              # la valeur des marchandises qui attendent un navire
 		}
 
 
@@ -114,6 +116,7 @@ func tour() -> Array[String]:
 			continue
 		if e["posture"] == "guerre":
 			e["tours_guerre"] += 1
+		_economie(nation, cols, unites)
 		_croissance(nation, cols)
 		_recrutement(nation, cols, unites)
 		if e["posture"] == "guerre" and _hasard.randf() < 0.08:
@@ -224,12 +227,26 @@ func _tour_marchand(nation: String, cols: Array[Colonie]) -> void:
 			break
 	if _distance(marchand.case, cible) <= 1:
 		if marchand.objectif["action"] == "port":
-			# Arrivé au port : il décharge, puis repart vers l'Europe.
+			# Arrivé au port : il décharge les produits d'Europe, charge les denrées de la
+			# colonie (que nos corsaires peuvent intercepter !), puis repart vers l'Europe.
 			marchand.marchandises.clear()
+			var e: Dictionary = etat[nation]
+			var quantite := mini(e.get("stock", 0) / PRIX_DENREE, marchand.capacite() * Europe.CALE)
+			var denrees := ["Sucre", "Tabac", "Fourrures", "Coton"]
+			while quantite > 0 and marchand.places_libres() > 0:
+				var n := mini(quantite, Europe.CALE)
+				marchand.charger(denrees[_hasard.randi_range(0, denrees.size() - 1)], n)
+				quantite -= n
+			e["stock"] = 0
 			var retour := Itineraire.haute_mer_la_plus_proche(jeu.carte, marchand.case)
 			marchand.objectif = {"action": "europe", "case": retour}
 		else:
-			jeu.retirer_unite_rivale(marchand)       # il disparaît vers l'Europe
+			# Il disparaît vers l'Europe, où il vend sa cargaison.
+			var vente := 0
+			for cale in marchand.marchandises:
+				vente += cale["quantite"] * PRIX_DENREE
+			etat[nation]["or"] = etat[nation].get("or", 0) + vente
+			jeu.retirer_unite_rivale(marchand)
 
 
 ## Un pas d'un navire vers une case, sur l'eau libre. Faux s'il est bloqué.
@@ -260,21 +277,65 @@ func _croissance(nation: String, cols: Array[Colonie]) -> void:
 		if c.minuteur >= 14 + 3 * c.population() and c.population() < 9:
 			c.minuteur = 0
 			ajouter_habitant(c)
-		# Ils fortifient leurs colonies à mesure qu'elles grandissent : palissade, fort, forteresse.
+		# Ils fortifient leurs colonies à mesure qu'elles grandissent : palissade, fort,
+		# forteresse… s'ils en ont les moyens.
 		if c.population() >= 3 and not "palissade" in c.construits and _hasard.randf() < 0.04:
-			c.construits.append("palissade")
+			_construire(nation, c, "palissade", COUT_PALISSADE)
 		elif c.population() >= 5 and "palissade" in c.construits and not "fort" in c.construits \
 				and _hasard.randf() < 0.02:
-			c.construits.append("fort")
+			_construire(nation, c, "fort", COUT_FORT)
 		elif c.population() >= 8 and "fort" in c.construits and not "forteresse" in c.construits \
 				and _hasard.randf() < 0.01:
-			c.construits.append("forteresse")
+			_construire(nation, c, "forteresse", COUT_FORTERESSE)
 		c.queue_redraw()          # la population ou l'enceinte a pu changer : on redessine
-	# Un immigrant arrive d'Europe tous les 12 tours environ.
+	# Un immigrant arrive d'Europe tous les 12 tours environ ; une nation riche en fait
+	# venir d'autres en les payant.
 	e["immigration"] += 1
 	if not cols.is_empty() and e["immigration"] >= 12:
 		e["immigration"] = 0
 		jeu.creer_unite_rivale("colon", cols[0].case, nation)
+	elif not cols.is_empty() and e.get("or", 0) >= 1200 and _hasard.randf() < 0.05:
+		e["or"] -= COUT_COLON
+		jeu.creer_unite_rivale("colon", cols[0].case, nation)
+
+
+## Les prix pour les rivaux (comme pour le joueur, à peu près).
+const COUT_PALISSADE := 150
+const COUT_FORT := 500
+const COUT_FORTERESSE := 1200
+const COUT_COLON := 600
+const COUT_SOLDAT := 400
+const COUT_DRAGON := 700
+## Combien rapporte une unité de marchandise coloniale vendue en Europe.
+const PRIX_DENREE := 2
+
+
+func _construire(nation: String, c: Colonie, ouvrage: String, cout: int) -> void:
+	var e: Dictionary = etat[nation]
+	if e.get("or", 0) < cout:
+		return
+	e["or"] -= cout
+	c.construits.append(ouvrage)
+
+
+## L'ÉCONOMIE d'une nation rivale, chaque tour :
+##   - ses colonies produisent des denrées (sucre, tabac, fourrures…), qui s'entassent
+##     jusqu'au passage de son navire marchand, qui les emporte vendre en Europe ;
+##   - elle commerce avec les villages amérindiens voisins (de l'or tout de suite) ;
+##   - elle entretient ses soldats (une petite solde).
+## Les Hollandais, nation marchande, gagnent moitié plus.
+func _economie(nation: String, cols: Array[Colonie], unites: Array[Unite]) -> void:
+	var e: Dictionary = etat[nation]
+	var bonus := 1.5 if nation == "hollande" else 1.0
+	for c in cols:
+		e["stock"] = e.get("stock", 0) + int(c.population() * 4 * bonus)
+		if _hasard.randf() < 0.05 and jeu.amerindiens.village_proche(c.case, 6) != null:
+			e["or"] = e.get("or", 0) + int(_hasard.randi_range(30, 100) * bonus)
+	var solde := 0
+	for u in unites:
+		if u.est_militaire():
+			solde += 2
+	e["or"] = maxi(0, e.get("or", 0) - solde)
 
 
 ## Quelques soldats pour garder les colonies (davantage en temps de guerre).
@@ -292,6 +353,12 @@ func _recrutement(nation: String, cols: Array[Colonie], unites: Array[Unite]) ->
 		var type := "soldat"
 		if guerre and _hasard.randf() < 0.3:
 			type = "dragon"
+		# Les soldats viennent d'Europe : il faut les payer.
+		var cout := COUT_DRAGON if type == "dragon" else COUT_SOLDAT
+		var e: Dictionary = etat[nation]
+		if e.get("or", 0) < cout:
+			return
+		e["or"] -= cout
 		jeu.creer_unite_rivale(type, c.case, nation)
 
 
@@ -677,7 +744,16 @@ func rapport() -> String:
 		else:
 			var tension: float = e["tension"]
 			var humeur := "cordiale" if tension < 30 else ("tendue" if tension < 55 else "hostile")
-			lignes.append("%s : %s, relations %s (tension %d %%), %d colonie(s)." % [peuple,
-					"EN GUERRE" if e["posture"] == "guerre" else "en paix", humeur, int(tension),
-					colonies_de(nation).size()])
+			var population := 0
+			for c in colonies_de(nation):
+				population += c.population()
+			var soldats := 0
+			for u in unites_de(nation):
+				if u.est_militaire():
+					soldats += 1
+			var richesse: int = e.get("or", 0)
+			var fortune := "pauvres" if richesse < 300 else ("aisés" if richesse < 1000 else ("riches" if richesse < 3000 else "très riches"))
+			lignes.append("%s : %s, relations %s (tension %d %%).\n    %d colonie(s), %d colons, %d soldats ; on les dit %s." % [
+					peuple, "EN GUERRE" if e["posture"] == "guerre" else "en paix", humeur, int(tension),
+					colonies_de(nation).size(), population, soldats, fortune])
 	return "\n".join(lignes)

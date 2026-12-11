@@ -220,8 +220,8 @@ func embarquer_au_port(navire: Unite, u: Unite) -> void:
 	_apres("%s monte à bord de %s." % [u.nom(), navire.nom().to_lower()])
 
 
-func charger_navire(navire: Unite, bien: String) -> void:
-	var n := mini(Europe.CALE, colonie.entrepot[bien])
+func charger_navire(navire: Unite, bien: String, quantite := -1) -> void:
+	var n := mini(Europe.CALE, colonie.entrepot[bien]) if quantite < 0 else mini(quantite, colonie.entrepot[bien])
 	if n <= 0:
 		_apres("Il n'y a pas de %s à charger." % bien.to_lower())
 		return
@@ -233,12 +233,15 @@ func charger_navire(navire: Unite, bien: String) -> void:
 	_apres("%d %s chargés à bord." % [charge, bien.to_lower()])
 
 
-func decharger(navire: Unite, i: int) -> void:
+func decharger(navire: Unite, i: int, quantite := -1) -> void:
 	var cale: Dictionary = navire.marchandises[i]
-	navire.marchandises.remove_at(i)
-	colonie.entrepot[cale["bien"]] += cale["quantite"]
+	var n: int = cale["quantite"] if quantite < 0 else mini(quantite, cale["quantite"])
+	cale["quantite"] -= n
+	if cale["quantite"] <= 0:
+		navire.marchandises.remove_at(i)
+	colonie.entrepot[cale["bien"]] += n
 	navire.queue_redraw()
-	_apres("%d %s déchargés à l'entrepôt." % [cale["quantite"], String(cale["bien"]).to_lower()])
+	_apres("%d %s déchargés à l'entrepôt." % [n, String(cale["bien"]).to_lower()])
 
 
 ## Après chaque action, la colonie se redessine aussi sur la carte (population…).
@@ -292,13 +295,26 @@ func _accepte_navire(data: Dictionary) -> bool:
 
 func _depot_navire(data: Dictionary, navire: Unite) -> void:
 	if data.has("bien"):
-		charger_navire(navire, data["bien"])
+		var bien: String = data["bien"]
+		if choisir_quantite(data):
+			# Avec MAJ : on choisit combien charger (au plus ce qui tient à bord).
+			var maxi_charge := mini(colonie.entrepot[bien], navire.place_pour(bien))
+			demander_quantite("Charger : %s" % bien, maxi_charge, func(n: int) -> void: charger_navire(navire, bien, n))
+		else:
+			charger_navire(navire, bien)
 	else:
 		embarquer_au_port(navire, data["unite"])
 
 
 func _depot_entrepot(data: Dictionary) -> void:
-	decharger(data["navire"], data["cale"])
+	var navire: Unite = data["navire"]
+	var i: int = data["cale"]
+	if choisir_quantite(data):
+		var cale: Dictionary = navire.marchandises[i]
+		demander_quantite("Décharger : %s" % cale["bien"], cale["quantite"],
+				func(n: int) -> void: decharger(navire, i, n))
+	else:
+		decharger(navire, i)
 
 
 # ================================================================== construction de l'interface
@@ -553,12 +569,33 @@ func _batiments(r: Dictionary) -> Control:
 	return pile.get_parent()
 
 
+static var _planche_batiments: Texture2D
+
+
+func _dessins_batiments() -> Texture2D:
+	if _planche_batiments == null:
+		_planche_batiments = load(ThemeJeu.DOSSIER + "batiments.png")
+	return _planche_batiments
+
+
 func _batiment(cle: String, r: Dictionary) -> Control:
 	var b: Dictionary = Regles.BATIMENTS[cle]
 	var zone := _zone_panneau(PARCHEMIN_FONCE, _accepte_colon, deposer_dans_batiment.bind(cle))
 	zone.custom_minimum_size = Vector2(3 * TAILLE_JETON + 30, 0)
 	# Les 5 colonnes se partagent la largeur de l'écran.
 	zone.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# En fond, l'illustration du bâtiment (outils/generer_batiments.py), à son niveau :
+	# comme dans l'original, les ouvriers se tiennent devant. Un PanelContainer superpose
+	# ses enfants : l'image d'abord (derrière), la pile de contenu ensuite (devant).
+	var image := TextureRect.new()
+	var dessin := AtlasTexture.new()
+	dessin.atlas = _dessins_batiments()
+	var colonne := clampi(colonie.niveau_batiment(cle), 1, 3) - 1
+	dessin.region = Rect2(colonne * 192, Regles.ORDRE_BATIMENTS.find(cle) * 96, 192, 96)
+	image.texture = dessin
+	image.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	zone.add_child(image)
 	var pile := VBoxContainer.new()
 	pile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zone.add_child(pile)

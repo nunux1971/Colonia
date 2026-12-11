@@ -30,6 +30,7 @@ var marge_droite := 0.0:
 
 var _niveau := 1          # indice dans NIVEAUX_ZOOM (on démarre en ×2)
 var _glisse := false      # vrai pendant qu'on fait glisser la carte à la souris
+var _glissement: Tween    # le glissement en douceur vers une unité (voir suivre)
 
 
 func _ready() -> void:
@@ -58,6 +59,9 @@ func _centre_vue() -> Vector2:
 ## utilisés par l'interface (boutons, panneaux…). Ainsi, la molette sur un panneau
 ## ne zoomera pas la carte.
 func _unhandled_input(event: InputEvent) -> void:
+	# Le joueur reprend la main (glisser, molette) : on arrête un glissement en cours.
+	if event is InputEventMouseButton and _glissement:
+		_glissement.kill()
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			changer_zoom(+1, event.position)
@@ -77,8 +81,17 @@ func suivre(point: Vector2) -> void:
 	var vue := taille_vue()
 	var zone := Rect2(position - vue / 2.0, vue).grow(-minf(vue.x, vue.y) * marge_suivi)
 	if not zone.has_point(point):
+		# On calcule où la caméra doit finir (limitée aux bords de la carte), puis on y
+		# GLISSE en un quart de seconde au lieu d'y sauter.
+		var depart := position
 		position = point
 		limiter()
+		var arrivee := position
+		position = depart
+		if _glissement:
+			_glissement.kill()
+		_glissement = create_tween()
+		_glissement.tween_property(self, "position", arrivee, 0.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 ## Change de niveau de zoom en gardant fixe le point de la carte situé sous la souris.

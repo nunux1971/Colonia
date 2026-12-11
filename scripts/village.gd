@@ -13,7 +13,7 @@ const TAILLE := 32
 ##   « or » : trésor du village au départ (au hasard entre les deux bornes) ;
 ##   « braves » : combien de victoires il faut pour le détruire ;
 ##   « butin » : or trouvé dans les ruines ;  « defense » : force en combat ;
-##   « colonne » : colonne du dessin dans villages.png ;
+##   « colonne » : rang du dessin parmi les habitats amérindiens (voir habitats.gd) ;
 ##   « terres » : rayon des terres qui lui appartiennent ; « prix » : prix de base d'une case.
 const GENRES := {
 	"camp": {"nom": "campement", "or": [80, 300], "braves": 2, "butin": [50, 250], "defense": 1.0, "colonne": 0,

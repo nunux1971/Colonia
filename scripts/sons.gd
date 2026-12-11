@@ -37,6 +37,8 @@ func _ready() -> void:
 	_musique = AudioStreamPlayer.new()
 	_musique.volume_db = -9.0          # la musique reste discrète, sous les bruitages
 	add_child(_musique)
+	# Quand un morceau joué UNE fois (un hymne) se termine, la musique reprend.
+	_musique.finished.connect(_sur_fin_morceau)
 	# Un clic pour chaque bouton de l'interface : on surveille tous les nœuds qui
 	# apparaissent dans la scène, et on branche le son sur ceux qui sont des boutons.
 	get_tree().node_added.connect(_sur_noeud_ajoute)
@@ -73,6 +75,30 @@ func jouer_musique(nom: String) -> void:
 	_musique.stream = flux
 	if musique_active:
 		_musique.play()
+
+
+## L'hymne d'une nation (assets/musique/hymne_<nation>.ogg), joué une fois, un peu plus
+## fort que la musique de fond ; à la fin, le morceau d'avant reprend.
+func jouer_hymne(nation: String) -> void:
+	if not musique_active:
+		return
+	var chemin := "res://assets/musique/hymne_%s.ogg" % nation
+	if not ResourceLoader.exists(chemin):
+		return
+	var flux: AudioStreamOggVorbis = load(chemin)
+	flux.loop = false
+	_musique.stream = flux
+	_musique.volume_db = -4.0
+	_musique.play()
+
+
+func _sur_fin_morceau() -> void:
+	# Seuls les morceaux joués une fois s'arrêtent : l'hymne est fini, on reprend.
+	_musique.volume_db = -9.0
+	var morceau := _morceau
+	_morceau = ""
+	if morceau != "":
+		jouer_musique(morceau)
 
 
 func basculer_musique() -> bool:

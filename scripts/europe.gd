@@ -112,13 +112,16 @@ func _mouvement_marche(bien: String, quantite: int) -> String:
 
 
 ## Vend la cale n° « i » d'un navire. Renvoie un message.
-func vendre(navire: Unite, i: int) -> String:
+## « quantite » : -1 pour toute la cale, sinon une partie seulement.
+func vendre(navire: Unite, i: int, quantite := -1) -> String:
 	var cale: Dictionary = navire.marchandises[i]
 	if cale["bien"] in boycotts:
 		return "%s est boycotté : les marchands de %s refusent d'en acheter." % [cale["bien"], port()]
-	navire.marchandises.remove_at(i)
 	var bien: String = cale["bien"]
-	var n: int = cale["quantite"]
+	var n: int = cale["quantite"] if quantite < 0 else mini(quantite, cale["quantite"])
+	cale["quantite"] -= n
+	if cale["quantite"] <= 0:
+		navire.marchandises.remove_at(i)
 	var brut := n * prix_vente(bien)
 	var net := brut - brut * impot / 100
 	tresor += net
@@ -135,12 +138,13 @@ func vendre(navire: Unite, i: int) -> String:
 
 
 ## Achète une cale (100) d'un bien pour un navire au port. Renvoie un message.
-func acheter(navire: Unite, bien: String) -> String:
+## « quantite » : -1 pour une cale pleine (100), sinon la quantité voulue.
+func acheter(navire: Unite, bien: String, quantite := -1) -> String:
 	if bien in boycotts:
 		return "%s est boycotté : impossible d'en acheter." % bien
 	var prix := prix_achat(bien)
 	var place := navire.place_pour(bien)
-	var n := mini(CALE, mini(place, tresor / prix))
+	var n := mini(CALE if quantite < 0 else quantite, mini(place, tresor / prix))
 	if place <= 0:
 		return "Plus de place dans les cales de ce navire."
 	if n <= 0:

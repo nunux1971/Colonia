@@ -33,7 +33,9 @@ var couleur_joueur := Color8(40, 78, 190)
 const AIDE := """Flèches / pavé numérique : déplacer l'unité active
 Espace : passer   ·   Entrée : fin du tour   ·   C : centrer
 B : fonder une colonie (ou y entrer)
-F : fortifier   ·   P : labourer / défricher   ·   R : route
+F : fortifier (un navire : au port)   ·   S : sentinelle
+T : route commerciale (chariot ou navire)
+P : labourer / défricher   ·   R : route
 G : aller à (aussi : glisser l'unité active avec la souris)
 V : vers l'Europe   ·   E : écran de l'Europe
 D : diplomatie   ·   I : affaires indiennes   ·   K : Congrès
@@ -91,6 +93,7 @@ var amerindiens: Amerindiens
 var independance: Independance
 ## Le Congrès continental et ses pères fondateurs.
 var congres: Congres
+var routes_commerciales: RoutesCommerciales
 ## Les ruines à explorer (rumeurs de trésors).
 var rumeurs: Rumeurs
 ## Les bruitages et la musique.
@@ -151,6 +154,15 @@ func _ready() -> void:
 	# --- le brouillard
 	brouillard.initialiser(carte.largeur, carte.hauteur, RenduCarte.TAILLE)
 
+	# --- les reflets sur la mer : juste au-dessus de la carte (move_child : 2e enfant),
+	# donc sous les colonies, les unités et le brouillard.
+	var reflets := Scintillements.new()
+	reflets.carte = carte
+	reflets.brouillard = brouillard
+	reflets.camera = camera
+	add_child(reflets)
+	move_child(reflets, carte_sprite.get_index() + 1)
+
 	# --- la caméra
 	camera.taille_carte = Vector2(image_carte.get_size())
 	camera.marge_droite = PanneauLateral.LARGEUR
@@ -189,6 +201,7 @@ func _ready() -> void:
 	rivaux = Rivaux.new(self)
 	independance = Independance.new(self)
 	congres = Congres.new(self)
+	routes_commerciales = RoutesCommerciales.new(self)
 	rumeurs = Rumeurs.new(self)
 	if sauvegarde.is_empty():
 		nouvelle_partie()
@@ -409,9 +422,45 @@ func actualiser_visibilite() -> void:
 func unite_suivante() -> Unite:
 	for u in unites:
 		if u.mouvements_restants > 0 and not u.est_a_bord() and u.travail == "" and u.chemin.is_empty() \
-				and not u.fortifie:
+				and not u.fortifie and not u.sentinelle and u.route.is_empty():
 			return u
 	return null
+
+
+## Une unité qui nous menace : soldats et navires d'une nation en guerre avec nous, troupes
+## du roi, corsaires (qui attaquent même en paix), guerriers amérindiens sur le sentier
+## de la guerre.
+func est_menace(u: Unite) -> bool:
+	if u.proprietaire == "roi" or u.type == "corsaire":
+		return true
+	return rivaux.etat.has(u.proprietaire) and rivaux.etat[u.proprietaire]["posture"] == "guerre"
+
+
+## Les sentinelles se réveillent si une menace est à côté (à 2 cases pour un navire, qui
+## voit plus loin en mer). Renvoie les messages.
+func _reveiller_sentinelles() -> Array[String]:
+	var messages: Array[String] = []
+	for u in unites:
+		if not u.sentinelle or u.est_a_bord():
+			continue
+		var portee := 2 if u.est_navire() else 1
+		var alerte := ""
+		for r in unites_rivales:
+			if est_menace(r) and maxi(absi(r.case.x - u.case.x), absi(r.case.y - u.case.y)) <= portee:
+				alerte = r.nom().to_lower()
+				break
+		if alerte == "":
+			for b in amerindiens.braves:
+				if b.hostile and maxi(absi(b.case.x - u.case.x), absi(b.case.y - u.case.y)) <= portee:
+					alerte = "un guerrier %s" % b.village.nom_tribu()
+					break
+		if alerte != "":
+			u.sentinelle = false
+			u.queue_redraw()
+			messages.append("Sentinelle ! %s aperçoit %s." % [u.nom(), alerte])
+	if not messages.is_empty():
+		Sons.jouer("alerte")
+	return messages
 
 
 ## Un navire du joueur sur cette case, avec de la place à bord (ou null).
@@ -1016,6 +1065,13 @@ func calculer_chemin(u: Unite, cible: Vector2i) -> Array[Vector2i]:
 ## Donne à une unité l'ordre d'aller sur une case ; « europe » : en arrivant (en haute mer),
 ## le navire fera voile vers l'Europe.
 func donner_destination(u: Unite, cible: Vector2i, europe_ensuite := false) -> void:
+	u.debarquer_en = Vector2i(-1, -1)
+	# Un navire chargé de passagers, glissé sur la terre (hors de nos colonies) : on propose
+	# de débarquer à cet endroit.
+	if u.est_navire() and not u.cargaison.is_empty() and carte.dans_la_carte(cible.x, cible.y) \
+			and not carte.est_eau(cible.x, cible.y) and colonie_en(cible) == null:
+		_proposer_debarquement(u, cible)
+		return
 	var parcours := calculer_chemin(u, cible)
 	if parcours.is_empty():
 		afficher_message("%s ne trouve aucun chemin jusque-là." % u.nom())
@@ -1026,6 +1082,60 @@ func donner_destination(u: Unite, cible: Vector2i, europe_ensuite := false) -> v
 	avancer_sur_chemin(u)
 	if u == unite_active and (u.mouvements_restants <= 0 or not u.chemin.is_empty()):
 		selectionner(unite_suivante())
+
+
+## Le navire va sur la case d'eau la plus proche de « cible » (en nombre de cases à
+## parcourir), puis ses passagers débarquent sur « cible ». On demande d'abord.
+func _proposer_debarquement(navire: Unite, cible: Vector2i) -> void:
+	var meilleur: Array[Vector2i] = []
+	var trouve := false
+	for d in Colonie.VOISINES:
+		var v: Vector2i = cible + d
+		if not carte.dans_la_carte(v.x, v.y) or not carte.est_eau(v.x, v.y):
+			continue
+		var parcours: Array[Vector2i] = []
+		if v != navire.case:
+			parcours = calculer_chemin(navire, v)
+			if parcours.is_empty():
+				continue
+		if not trouve or parcours.size() < meilleur.size():
+			meilleur = parcours
+			trouve = true
+	if not trouve:
+		afficher_message("%s ne peut pas approcher de ce rivage." % navire.nom())
+		return
+	var passagers := PackedStringArray()
+	for p in navire.cargaison:
+		passagers.append(p.nom().to_lower())
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = "Débarquer ?"
+	fenetre.dialog_text = "Faire débarquer à cet endroit : %s ?\n(%s)" % [", ".join(passagers),
+			"tout de suite" if meilleur.is_empty() else "le navire y sera dans %d case%s" % [meilleur.size(),
+			"s" if meilleur.size() > 1 else ""]]
+	fenetre.ok_button_text = "Débarquer ici"
+	fenetre.cancel_button_text = "Annuler"
+	fenetre.confirmed.connect(func() -> void:
+		navire.chemin = meilleur
+		navire.debarquer_en = cible
+		avancer_sur_chemin(navire)
+		if navire == unite_active and (navire.mouvements_restants <= 0 or not navire.chemin.is_empty()):
+			selectionner(unite_suivante()))
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
+
+
+## Arrivé près du rivage choisi : les passagers descendent (si la case est libre).
+func _debarquement_prevu(navire: Unite) -> void:
+	var cible := navire.debarquer_en
+	navire.debarquer_en = Vector2i(-1, -1)
+	if navire.cargaison.is_empty() or maxi(absi(cible.x - navire.case.x), absi(cible.y - navire.case.y)) != 1:
+		return
+	if unite_rivale_en(cible) != null or amerindiens.village_en(cible) != null or amerindiens.brave_en(cible) != null:
+		afficher_message("Le rivage choisi est occupé : vos hommes restent à bord.")
+		return
+	debarquer_tout(navire, cible)
 
 
 ## Fait avancer une unité sur son chemin tant qu'elle a des mouvements.
@@ -1042,6 +1152,8 @@ func avancer_sur_chemin(u: Unite) -> void:
 	if u.chemin.is_empty() and u.vers_europe:
 		u.vers_europe = false
 		partir_vers_europe(u)
+	if u.chemin.is_empty() and u.debarquer_en != Vector2i(-1, -1):
+		_debarquement_prevu(u)
 
 
 ## Touche G : menu des destinations (colonies ; et l'Europe pour un navire).
@@ -1159,6 +1271,7 @@ func partir_vers_europe(navire: Unite = null) -> void:
 	# Le navire et ses passagers quittent la carte : on les retire de la scène et de la
 	# liste des unités, sans les détruire (ils reviendront).
 	for u in [navire] + navire.cargaison:
+		u.arreter_animation()
 		unites.erase(u)
 		conteneur_unites.remove_child(u)
 	navire.selectionnee = false
@@ -1176,8 +1289,12 @@ func remettre_sur_carte(navire: Unite) -> void:
 	var case := navire.case_depart_europe
 	if not carte.dans_la_carte(case.x, case.y) or not carte.est_eau(case.x, case.y):
 		case = _case_haute_mer_a_l_est()
-	navire.case = case
-	navire.position = Vector2(case * RenduCarte.TAILLE)
+	# La case peut être occupée par un navire étranger (un marchand espagnol, un corsaire…) :
+	# notre navire serait caché dessous. On prend alors la case d'eau libre la plus proche.
+	case = _eau_libre_pres_de(case)
+	# « placer » : sans animation, et en oubliant les pas d'avant le départ (sinon le
+	# navire rejouerait la fin de son ancien trajet en réapparaissant).
+	navire.placer(case)
 	navire.nouveau_tour()
 	conteneur_unites.add_child(navire)
 	unites.append(navire)
@@ -1188,6 +1305,24 @@ func remettre_sur_carte(navire: Unite) -> void:
 		conteneur_unites.add_child(p)
 		unites.append(p)
 	brouillard.reveler(case, navire.portee_vue())
+
+
+## La case d'eau la plus proche de « depart » sans unité étrangère (recherche en largeur).
+func _eau_libre_pres_de(depart: Vector2i) -> Vector2i:
+	var vues := {depart: true}
+	var a_voir: Array[Vector2i] = [depart]
+	var i := 0
+	while i < a_voir.size():
+		var c := a_voir[i]
+		i += 1
+		if unite_rivale_en(c) == null:     # (les troupes du roi en font partie)
+			return c
+		for d in Colonie.VOISINES:
+			var v: Vector2i = c + d
+			if carte.dans_la_carte(v.x, v.y) and not vues.has(v) and carte.est_eau(v.x, v.y):
+				vues[v] = true
+				a_voir.append(v)
+	return depart
 
 
 func _case_haute_mer_a_l_est() -> Vector2i:
@@ -1361,6 +1496,18 @@ func commencer_travail(route: bool) -> void:
 	# Le pionnier expert travaille deux fois plus vite (arrondi au-dessus).
 	if u.est_expert_pionnier():
 		tours = ceili(tours / 2.0)
+	# Défricher ou labourer, c'est s'approprier la terre : sur des terres indiennes, il faut
+	# d'abord les acheter ou les prendre, comme pour un colon de la colonie. (Une route,
+	# simple passage, ne la réclame pas.)
+	if travail != "route" and amerindiens.proprietaire_terre(u.case) != null:
+		_negocier_terre(u.case, _lancer_travail.bind(u, travail, tours))
+		return
+	_lancer_travail(u, travail, tours)
+
+
+func _lancer_travail(u: Unite, travail: String, tours: int) -> void:
+	if not u in unites:
+		return
 	u.travail = travail
 	u.tours_travail = tours
 	u.mouvements_restants = 0
@@ -1452,7 +1599,14 @@ func fin_du_tour() -> void:
 	var traversees := europe.avancer_voyages()
 	for navire in traversees["amerique"]:
 		remettre_sur_carte(navire)
-	var arrivee_en_europe: bool = not traversees["europe"].is_empty()
+	# Les navires en route commerciale font leur escale en Europe tout seuls ; les autres
+	# ouvrent l'écran du port.
+	var arrivee_en_europe := false
+	for navire in traversees["europe"]:
+		if navire.route.is_empty():
+			arrivee_en_europe = true
+		else:
+			nouvelles.append(routes_commerciales.escale_europe(navire))
 	for texte in traversees["messages"]:
 		nouvelles.append(texte)
 	# Les nations rivales jouent.
@@ -1473,6 +1627,12 @@ func fin_du_tour() -> void:
 			var fini := avancer_travail(u)
 			if fini != "":
 				nouvelles.append(fini)
+	# Les chariots et navires en route commerciale : escale et départ.
+	for texte in routes_commerciales.tour():
+		nouvelles.append(texte)
+	# Les sentinelles qui voient un ennemi approcher se réveillent.
+	for texte in _reveiller_sentinelles():
+		nouvelles.append(texte)
 	# Les unités qui ont un « aller à » poursuivent leur route.
 	# (duplicate : un navire qui part pour l'Europe quitte la liste pendant qu'on la parcourt.)
 	for u in unites.duplicate():
@@ -1711,6 +1871,7 @@ func _repondre_exigence(nation: String, somme: int, payer: bool) -> void:
 	var e: Dictionary = rivaux.etat[nation]
 	if payer:
 		europe.tresor -= somme
+		e["or"] = e.get("or", 0) + somme      # l'or passe dans leurs coffres
 		e["tension"] = maxf(0.0, e["tension"] - 20.0)
 		Sons.jouer("or")
 	else:
@@ -1766,13 +1927,30 @@ func _unhandled_input(event: InputEvent) -> void:
 			afficher_message(Sauvegarde.enregistrer(self))
 		elif event.keycode == KEY_F9:
 			charger_partie()
-		elif event.keycode == KEY_F and unite_active and not unite_active.est_navire() \
-				and not unite_active.est_a_bord():
+		elif event.keycode == KEY_F and unite_active and not unite_active.est_a_bord():
 			# F : l'unité se fortifie (meilleure défense) et n'est plus proposée à chaque tour.
+			# Un navire ne se fortifie qu'à quai, dans une de nos colonies.
+			if unite_active.est_navire() and colonie_en(unite_active.case) == null:
+				afficher_message("Un navire ne peut se fortifier qu'au port d'une de nos colonies (en mer : S, sentinelle).")
+				get_viewport().set_input_as_handled()
+				return
 			unite_active.fortifie = true
+			unite_active.sentinelle = false
 			unite_active.mouvements_restants = 0
 			unite_active.queue_redraw()
 			afficher_message("%s se fortifie." % unite_active.nom())
+			selectionner(unite_suivante())
+		elif event.keycode == KEY_T and unite_active and not unite_active.est_a_bord():
+			# T : route commerciale (chariots et navires).
+			routes_commerciales.ouvrir(unite_active)
+		elif event.keycode == KEY_S and unite_active and not unite_active.est_a_bord():
+			# S : sentinelle. L'unité attend sans être proposée à chaque tour, et se
+			# réveille quand un ennemi s'approche.
+			unite_active.sentinelle = true
+			unite_active.fortifie = false
+			unite_active.mouvements_restants = 0
+			unite_active.queue_redraw()
+			afficher_message("%s monte la garde (sentinelle)." % unite_active.nom())
 			selectionner(unite_suivante())
 		elif event.keycode in [KEY_P, KEY_L]:
 			commencer_travail(false)

@@ -38,9 +38,9 @@ func ouvrir(europe_: Europe, fabrique: Callable, fete: Callable) -> void:
 
 # ================================================================== actions du joueur
 
-func vendre(navire: Unite, i: int) -> void:
+func vendre(navire: Unite, i: int, quantite := -1) -> void:
 	Sons.jouer("or")
-	_apres(europe.vendre(navire, i))
+	_apres(europe.vendre(navire, i, quantite))
 	if not europe.hausse_proposee.is_empty():
 		_demander_hausse()
 
@@ -89,8 +89,8 @@ func lever_boycott(bien: String) -> void:
 	_apres(europe.lever_boycott(bien))
 
 
-func acheter(navire: Unite, bien: String) -> void:
-	_apres(europe.acheter(navire, bien))
+func acheter(navire: Unite, bien: String, quantite := -1) -> void:
+	_apres(europe.acheter(navire, bien, quantite))
 
 
 func embarquer(navire: Unite, u: Unite) -> void:
@@ -199,7 +199,14 @@ func _accepte_navire(data: Dictionary) -> bool:
 
 func _depot_navire(data: Dictionary, navire: Unite) -> void:
 	if data.has("achat"):
-		acheter(navire, data["achat"])
+		var bien: String = data["achat"]
+		if choisir_quantite(data):
+			# Avec MAJ : combien acheter (au plus ce qui tient à bord et ce qu'on peut payer).
+			var maxi_achat := mini(navire.place_pour(bien), europe.tresor / europe.prix_achat(bien))
+			demander_quantite("Acheter : %s (%d l'unité)" % [bien, europe.prix_achat(bien)], maxi_achat,
+					func(n: int) -> void: acheter(navire, bien, n))
+		else:
+			acheter(navire, bien)
 	else:
 		embarquer(navire, data["unite"])
 
@@ -219,7 +226,14 @@ func _accepte_marche(data: Dictionary) -> bool:
 
 
 func _depot_marche(data: Dictionary) -> void:
-	vendre(data["navire"], data["cale"])
+	var navire: Unite = data["navire"]
+	var i: int = data["cale"]
+	if choisir_quantite(data):
+		var cale: Dictionary = navire.marchandises[i]
+		demander_quantite("Vendre : %s (%d l'unité)" % [cale["bien"], europe.prix_vente(cale["bien"])],
+				cale["quantite"], func(n: int) -> void: vendre(navire, i, n))
+	else:
+		vendre(navire, i)
 
 
 # ================================================================== construction de l'interface

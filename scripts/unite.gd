@@ -154,6 +154,11 @@ var tours_travail := 0
 ## Fortifiée (touche F) : meilleure défense (×1,5) ; l'unité reste en place et n'est
 ## plus proposée à chaque tour, jusqu'à ce qu'on la déplace.
 var fortifie := false
+## En SENTINELLE : l'unité attend, immobile, sans être proposée à chaque tour, jusqu'à ce
+## qu'un ennemi s'approche (elle se « réveille » alors : voir Jeu._reveiller_sentinelles).
+var sentinelle := false
+## Une ROUTE COMMERCIALE (chariots et navires) : voir routes_commerciales.gd. {} = aucune.
+var route := {}
 
 ## TRANSPORT : un navire a une « cargaison » (les unités à son bord) ;
 ## une unité embarquée connaît son « transporteur ». Les deux liens vont ensemble.
@@ -169,6 +174,9 @@ var case_depart_europe := Vector2i(-1, -1)
 ## l'unité doit faire voile vers l'Europe en arrivant (navire en route vers la haute mer).
 var chemin: Array[Vector2i] = []
 var vers_europe := false
+## Un navire dont on a « glissé » la destination sur la terre : arrivé à côté, ses passagers
+## débarquent sur cette case. (-1, -1) : pas de débarquement prévu.
+var debarquer_en := Vector2i(-1, -1)
 
 ## Une « propriété avec setter » : à chaque changement, on redessine l'unité.
 var selectionnee := false:
@@ -178,6 +186,11 @@ var selectionnee := false:
 
 var _visible_clignotement := true
 var _tween: Tween
+## Les cases encore à parcourir à l'écran : quand une unité fait plusieurs pas d'un coup
+## (un « aller à »), on les enchaîne au lieu de sauter directement à la dernière.
+var _pas_a_animer: Array[Vector2] = []
+## Le balancement des navires sur la houle (en pixels, -1, 0 ou 1).
+var _houle := 0
 
 
 ## _init reçoit les arguments de Unite.new(type, case, couleur).
@@ -307,6 +320,12 @@ func debarquer(passager: Unite, case_cible: Vector2i) -> void:
 
 ## Le clignotement : toutes les 0,3 s environ, l'unité sélectionnée apparaît / disparaît.
 func _process(_delta: float) -> void:
+	# Les navires se balancent doucement sur la houle (chacun à son rythme).
+	if est_navire():
+		var houle := roundi(sin(Time.get_ticks_msec() / 650.0 + get_instance_id() % 97))
+		if houle != _houle:
+			_houle = houle
+			queue_redraw()
 	var visible_maintenant := not selectionnee or (Time.get_ticks_msec() / 300) % 2 == 0
 	# Pendant un déplacement animé, on reste visible.
 	if _tween and _tween.is_running():
@@ -321,6 +340,9 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if not _visible_clignotement:
 		return
+	# draw_set_transform : tout ce qu'on dessine ensuite est décalé (ici, de la houle).
+	if _houle != 0:
+		draw_set_transform(Vector2(0, _houle))
 	var dessin := sprite(type, specialite)
 	draw_texture_rect_region(dessin.atlas, Rect2(0, 0, TAILLE, TAILLE), dessin.region)
 
@@ -332,7 +354,8 @@ func _draw() -> void:
 	draw_rect(fanion, couleur)
 	draw_rect(Rect2(1, 1, 7, 1), couleur.lightened(0.35))   # reflet sur le haut
 	# Une lettre blanche sur le fanion, comme dans l'original : T = au travail, F = fortifiée.
-	var lettre := "T" if travail != "" else ("F" if fortifie else ("R" if reparation > 0 else ""))
+	var lettre := "T" if travail != "" else ("F" if fortifie else ("S" if sentinelle else ("R" if reparation > 0 \
+			else ("C" if not route.is_empty() else ""))))
 	if lettre != "":
 		draw_string(ThemeJeu.charger_police(), Vector2(2, 9), lettre, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE, Color.WHITE)
 
@@ -351,17 +374,48 @@ func _draw() -> void:
 func deplacer_vers(nouvelle_case: Vector2i, cout := MP) -> void:
 	case = nouvelle_case
 	fortifie = false
+	sentinelle = false
 	mouvements_restants = maxi(0, mouvements_restants - cout)
-	if _tween:
-		_tween.kill()
-	# Un Tween fait varier une propriété au fil du temps : ici la position.
-	_tween = create_tween()
-	_tween.tween_property(self, "position", Vector2(case * TAILLE), 0.12)
+	# On ajoute ce pas à la file des animations ; s'il n'y en a pas en cours, on démarre.
+	_pas_a_animer.append(Vector2(case * TAILLE))
+	if not (_tween and _tween.is_running()):
+		_pas_suivant()
 	# Les passagers voyagent avec le navire (ils sont invisibles, on met juste à jour leur case).
 	for passager in cargaison:
 		passager.case = case
 		passager.position = Vector2(case * TAILLE)
 	queue_redraw()
+
+
+## Pose l'unité directement sur une case, SANS animation, et oublie les pas qui restaient
+## à animer (un navire qui part pour l'Europe ou en revient, une unité qu'on place…).
+func placer(nouvelle_case: Vector2i) -> void:
+	arreter_animation()
+	case = nouvelle_case
+	position = Vector2(case * TAILLE)
+
+
+func arreter_animation() -> void:
+	_pas_a_animer.clear()
+	if _tween:
+		_tween.kill()
+		_tween = null
+
+
+## Anime le pas suivant de la file. Un Tween fait varier une propriété au fil du temps
+## (ici la position) ; « set_trans » et « set_ease » choisissent la courbe : un départ et
+## une arrivée en douceur, plutôt qu'une vitesse constante. Quand le pas est fini, le
+## Tween appelle de nouveau cette fonction (tween_callback) pour le pas d'après.
+func _pas_suivant() -> void:
+	if _pas_a_animer.is_empty() or not is_inside_tree():
+		_pas_a_animer.clear()
+		return
+	var cible: Vector2 = _pas_a_animer.pop_front()
+	# Une longue file (un grand trajet) va plus vite, pour ne pas faire attendre.
+	var duree := 0.16 if _pas_a_animer.size() < 3 else 0.08
+	_tween = create_tween()
+	_tween.tween_property(self, "position", cible, duree).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_tween.tween_callback(_pas_suivant)
 
 
 ## Après une DÉFAITE, l'unité descend d'un cran : dragon → soldat → colon.

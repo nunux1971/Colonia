@@ -117,11 +117,14 @@ static func unite_vers(u: Unite) -> Dictionary:
 		"type": u.type, "proprietaire": u.proprietaire, "specialite": u.specialite,
 		"case": case_vers(u.case), "mouvements": u.mouvements_restants, "outils": u.outils,
 		"travail": u.travail, "tours_travail": u.tours_travail, "fortifie": u.fortifie,
+		"sentinelle": u.sentinelle,
+		"route": _route_vers(u.route),
 		"chemin": chemin, "vers_europe": u.vers_europe,
 		"case_depart_europe": case_vers(u.case_depart_europe),
 		"objectif": objectif, "marchandises": u.marchandises, "cargaison": passagers,
 		"reparation": u.reparation,
 		"attend": u.attend,
+		"debarquer_en": case_vers(u.debarquer_en),
 	}
 
 
@@ -178,6 +181,29 @@ static func amerindiens_vers(a: Amerindiens) -> Dictionary:
 
 
 ## JSON ne connaît pas Vector2i : on écrit une case comme une liste [x, y].
+## Une route commerciale : les étapes « colonie » (Vector2i) deviennent des listes [x, y].
+static func _route_vers(route: Dictionary) -> Dictionary:
+	if route.is_empty():
+		return {}
+	var etapes := []
+	for e in route["etapes"]:
+		var lieu = e["lieu"]
+		etapes.append({"lieu": lieu if lieu is String else case_vers(lieu),
+				"charger": e["charger"], "decharger": e["decharger"]})
+	return {"etapes": etapes, "suivante": route["suivante"]}
+
+
+static func _route_depuis(d: Dictionary) -> Dictionary:
+	if d.is_empty():
+		return {}
+	var etapes := []
+	for e in d["etapes"]:
+		var lieu = e["lieu"]
+		etapes.append({"lieu": lieu if lieu is String else case_depuis(lieu),
+				"charger": Array(e["charger"]), "decharger": Array(e["decharger"])})
+	return {"etapes": etapes, "suivante": int(d["suivante"])}
+
+
 static func case_vers(c: Vector2i) -> Array:
 	return [c.x, c.y]
 
@@ -225,8 +251,12 @@ static func unite_depuis(d: Dictionary, jeu: Jeu) -> Unite:
 	u.travail = d["travail"]
 	u.tours_travail = int(d["tours_travail"])
 	u.fortifie = d["fortifie"]
+	u.sentinelle = bool(d.get("sentinelle", false))
+	u.route = _route_depuis(d.get("route", {}))
 	u.reparation = int(d.get("reparation", 0))
 	u.attend = bool(d.get("attend", false))
+	if d.has("debarquer_en"):
+		u.debarquer_en = case_depuis(d["debarquer_en"])
 	for c in d["chemin"]:
 		u.chemin.append(case_depuis(c))
 	u.vers_europe = d["vers_europe"]

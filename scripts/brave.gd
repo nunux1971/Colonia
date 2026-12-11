@@ -25,7 +25,7 @@ func _init(village_brave: Village, case_depart: Vector2i) -> void:
 	village = village_brave
 	aller_en(case_depart)
 	if _planche == null:
-		_planche = load("res://assets/tuiles/villages.png")
+		_planche = load("res://assets/tuiles/guerrier.png")
 
 
 func aller_en(nouvelle_case: Vector2i) -> void:
@@ -34,10 +34,11 @@ func aller_en(nouvelle_case: Vector2i) -> void:
 
 
 func _draw() -> void:
-	# Colonne 3 de villages.png : le guerrier ; ligne 1 : plume, bandeau, pagne à teinter.
+	# guerrier.png (outils/generer_unites.py) : en haut le guerrier, en dessous les parties
+	# grises (plumes, bandeau, pagne, franges) qu'on teinte à la couleur de la tribu.
 	var ici := Rect2(0, 0, TAILLE, TAILLE)
-	draw_texture_rect_region(_planche, ici, Rect2(3 * TAILLE, 0, TAILLE, TAILLE))
-	draw_texture_rect_region(_planche, ici, Rect2(3 * TAILLE, TAILLE, TAILLE, TAILLE),
+	draw_texture_rect_region(_planche, ici, Rect2(0, 0, TAILLE, TAILLE))
+	draw_texture_rect_region(_planche, ici, Rect2(0, TAILLE, TAILLE, TAILLE),
 			Regles.TRIBUS[village.tribu]["couleur"])
 	if hostile:
 		# Un fanion rouge en haut à gauche : sur le sentier de la guerre.

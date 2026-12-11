@@ -61,26 +61,36 @@ func _ready() -> void:
 	add_child(sons)
 	sons.jouer_musique("carte")
 
-	# Le fond : les planches de bois.
+	# Le fond : l'illustration du galion au couchant (outils/generer_titre.py), agrandie
+	# pour COUVRIR toute la fenêtre (quitte à rogner un peu les bords), en gros pixels nets.
 	var fond := TextureRect.new()
-	fond.texture = load(ThemeJeu.DOSSIER + "bois.png")
-	fond.stretch_mode = TextureRect.STRETCH_TILE
+	fond.texture = load(ThemeJeu.DOSSIER + "titre.png")
+	fond.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fond.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	fond.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	fond.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(fond)
 
-	# Tout est centré à l'écran (CenterContainer).
-	var centre := CenterContainer.new()
-	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(centre)
+	# Le titre en haut ; le menu en bas à droite, sur la mer (le galion reste visible à
+	# gauche). L'écran de choix de la partie, plus large, prend toute la largeur.
+	var marges := MarginContainer.new()
+	marges.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for cote in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		marges.add_theme_constant_override(cote, 36)
+	add_child(marges)
 	var pile := VBoxContainer.new()
 	pile.add_theme_constant_override("separation", 16)
-	centre.add_child(pile)
-
+	marges.add_child(pile)
 	pile.add_child(_titre())
+	var espace := Control.new()
+	espace.size_flags_vertical = Control.SIZE_EXPAND_FILL     # pousse le menu vers le bas
+	pile.add_child(espace)
 	_menu = _construire_menu()
+	_menu.size_flags_horizontal = Control.SIZE_SHRINK_END
 	pile.add_child(_menu)
 	_choix = _construire_choix()
 	_choix.visible = false
+	_choix.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pile.add_child(_choix)
 
 
@@ -104,22 +114,10 @@ func _titre() -> Control:
 	sous_titre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sous_titre.add_theme_font_size_override("font_size", ThemeJeu.GRANDE)
 	sous_titre.add_theme_color_override("font_color", ThemeJeu.CREME)
+	sous_titre.add_theme_color_override("font_shadow_color", Color(0.1, 0.05, 0.02))
+	sous_titre.add_theme_constant_override("shadow_offset_x", 3)
+	sous_titre.add_theme_constant_override("shadow_offset_y", 3)
 	bloc.add_child(sous_titre)
-	# La caravelle, agrandie six fois, sur un bout de mer.
-	var mer := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.12, 0.27, 0.58)
-	style.border_color = Color(0.05, 0.1, 0.25)
-	style.set_border_width_all(4)
-	mer.add_theme_stylebox_override("panel", style)
-	mer.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var navire := TextureRect.new()
-	navire.texture = Unite.sprite("caravelle", "")
-	navire.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	navire.stretch_mode = TextureRect.STRETCH_SCALE
-	navire.custom_minimum_size = Vector2(192, 192)
-	mer.add_child(navire)
-	bloc.add_child(mer)
 	return bloc
 
 
@@ -294,6 +292,9 @@ func _choisir_nation(cle: String) -> void:
 	_nation = cle
 	_actualiser_textes()
 	_actualiser_arrivee()
+	# On entend l'hymne de la nation choisie (la musique du titre reprend après).
+	if Sons.actuel:
+		Sons.actuel.jouer_hymne(cle)
 
 
 func _choisir_lieu(i: int) -> void:

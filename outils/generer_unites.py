@@ -1,7 +1,7 @@
 """Les UNITÉS de Nouveau Monde : colons, soldats, cavaliers, navires, chariot, canon.
 
 Lancer :  python3 outils/generer_unites.py      (nécessite numpy et pillow)
-Sortie :  assets/tuiles/personnages.png et assets/tuiles/unites.png
+Sortie :  assets/tuiles/personnages.png, unites.png et guerrier.png
 
 Dessins de 32 × 32, éclairés d'en haut à gauche, avec un contour sombre et une petite
 ombre au sol. Le fanion de la nation est ajouté par le jeu en haut à gauche : on laisse
@@ -474,6 +474,78 @@ def unites():
     return [caravelle()] + perso[:5] + [canon(), marchand(), galion(), corsaire(), fregate(), chariot()]
 
 
+# ====================================================================== guerrier amérindien
+
+def guerrier():
+    """Le guerrier amérindien (le « brave »), en deux calques de 32 × 32 :
+    la base (peau cuivrée, cheveux, arc, mocassins) et la TEINTE, en gris, que le jeu
+    multiplie par la couleur de la tribu (plumes, bandeau, pagne, franges des jambières)."""
+    t, g = Toile(), Toile()                   # base, teinte
+    cx = 16
+    peau, peau_o, peau_c = (184, 112, 70), (140, 80, 48), (212, 144, 96)
+    cuir, cuir_o = (176, 136, 88), (130, 96, 58)
+    cheveux = (24, 20, 18)
+    blanc, gris, gris_c = (250, 250, 250), (170, 170, 170), (214, 214, 214)
+    # Jambes : jambières de cuir à franges (teintées) et mocassins.
+    t.rect(cx - 3, 20, cx - 2, 26, cuir); t.rect(cx + 1, 20, cx + 2, 26, cuir_o)
+    for y in (21, 23, 25):
+        g.px(cx - 4, y, gris_c); g.px(cx + 3, y, gris)
+    t.rect(cx - 4, 27, cx - 1, 28, (110, 76, 44)); t.rect(cx + 1, 27, cx + 3, 28, (90, 62, 36))
+    # Le pagne (teinté), qui tombe entre les jambes.
+    g.poly([(cx - 4, 17), (cx + 3, 17), (cx + 2, 23), (cx - 3, 23)], gris_c)
+    g.ligne(cx - 4, 17, cx + 3, 17, gris)
+    # Le torse nu, musclé : clair à gauche, ombré à droite ; un collier.
+    t.poly([(cx - 4, 10), (cx + 3, 10), (cx + 3, 17), (cx - 4, 17)], peau)
+    t.ligne(cx + 2, 11, cx + 3, 16, peau_o); t.ligne(cx - 4, 11, cx - 4, 15, peau_c)
+    t.ligne(cx - 1, 12, cx - 1, 15, peau_o)
+    for x in range(cx - 3, cx + 3):
+        t.px(x, 11, (232, 220, 190) if x % 2 else (190, 60, 40))
+    # Les bras : le gauche tient la lance, le droit pend le long du corps.
+    t.ligne(cx - 5, 11, cx - 6, 16, peau, 2)
+    t.ligne(cx + 4, 11, cx + 5, 17, peau_o, 2)
+    t.px(cx + 5, 18, peau_o)
+    # La lance : une hampe de bois, une pointe de silex, un fanion de plumes (teinté).
+    t.ligne(cx - 7, 4, cx - 7, 28, (120, 80, 40))
+    t.ligne(cx - 8, 9, cx - 8, 27, (150, 106, 60))
+    t.poly([(cx - 9, 4), (cx - 7, -1), (cx - 5, 4)], (150, 150, 160))
+    t.ligne(cx - 7, 0, cx - 7, 3, (210, 210, 220))
+    g.ligne(cx - 6, 6, cx - 4, 9, gris_c); g.ligne(cx - 6, 7, cx - 4, 10, gris)
+    # Le cou et la tête : longs cheveux noirs, une raie de peinture de guerre.
+    t.rect(cx - 1, 9, cx + 1, 10, peau_o)
+    t.rect(cx - 3, 3, cx + 2, 8, peau)
+    t.ligne(cx + 2, 4, cx + 2, 8, peau_o)
+    t.px(cx - 2, 5, (20, 14, 10)); t.px(cx + 1, 5, (20, 14, 10))
+    t.ligne(cx - 2, 7, cx + 1, 7, (200, 40, 30))           # peinture de guerre
+    t.rect(cx - 3, 2, cx + 2, 3, cheveux)
+    t.ligne(cx - 4, 3, cx - 4, 11, cheveux); t.ligne(cx + 3, 3, cx + 3, 10, cheveux)
+    # Le bandeau (teinté).
+    g.ligne(cx - 4, 2, cx + 3, 2, gris)
+    g.ligne(cx - 4, 1, cx + 3, 1, gris_c)
+    # On descend tout le dessin de 2 pixels, pour laisser la place aux plumes au-dessus.
+    for calque in (t, g):
+        calque.im = Image.fromarray(np.roll(np.array(calque.im), 2, axis=0), "RGBA")
+        calque.d = ImageDraw.Draw(calque.im)
+    # Deux plumes dressées derrière la tête, blanches à pointe sombre (teintées).
+    for x in (cx + 1, cx + 3):
+        for j in range(4):
+            g.px(x, 3 - j, blanc if j < 3 else gris_c)
+        t.px(x, 0, (30, 24, 20))
+        g.px(x, 0, (0, 0, 0, 0))
+    base = t.finir(ombre=(16, 30, 9, 2))
+    # Le contour de la teinte : on le dessine sur la base, autour de tout le dessin.
+    a, b = np.array(base), np.array(g.im)
+    plein = (a[:, :, 3] == 255) | (b[:, :, 3] == 255)
+    bord = np.zeros_like(plein)
+    bord[1:, :] |= plein[:-1, :]; bord[:-1, :] |= plein[1:, :]
+    bord[:, 1:] |= plein[:, :-1]; bord[:, :-1] |= plein[:, 1:]
+    a[bord & ~plein] = CONTOUR
+    a[b[:, :, 3] == 255] = 0                               # sous la teinte, la base est vide
+    out = Image.new("RGBA", (T, 2 * T), (0, 0, 0, 0))
+    out.paste(Image.fromarray(a, "RGBA"), (0, 0))
+    out.paste(g.im, (0, T))
+    return out
+
+
 def planche(images, colonnes):
     lignes = (len(images) + colonnes - 1) // colonnes
     out = Image.new("RGBA", (colonnes * T, lignes * T), (0, 0, 0, 0))
@@ -486,6 +558,7 @@ def generer():
     os.makedirs(OUT, exist_ok=True)
     planche(personnages(), 5).save(f"{OUT}/personnages.png")
     planche(unites(), 6).save(f"{OUT}/unites.png")
+    guerrier().save(f"{OUT}/guerrier.png")
 
 
 if __name__ == "__main__":

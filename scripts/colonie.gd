@@ -599,12 +599,36 @@ func est_cotiere(carte: DonneesCarte) -> bool:
 	return false
 
 
+## Les fumées des cheminées : on redessine la colonie 8 fois par seconde.
+var _fumee_depuis := 0.0
+
+
+func _process(delta: float) -> void:
+	_fumee_depuis += delta
+	if _fumee_depuis >= 0.125:
+		_fumee_depuis = 0.0
+		queue_redraw()
+
+
+## Trois volutes grises qui montent au-dessus des toits et s'effacent.
+func _dessiner_fumee() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	var depart := Vector2(22, -6)                # au-dessus des maisons (repère de la case)
+	for k in 3:
+		var phase := fmod(t * 0.45 + k / 3.0 + float(get_instance_id() % 7) / 7.0, 1.0)
+		var p := depart + Vector2(roundf(sin(phase * 6.0 + k) * 1.5 + phase * 4.0), roundf(-phase * 14.0))
+		var gris := Color(0.82, 0.82, 0.8, 0.75 * (1.0 - phase))
+		var taille := 1.0 + floorf(phase * 3.0)
+		draw_rect(Rect2(p, Vector2(taille, taille)), gris)
+
+
 func _draw() -> void:
 	# Hameau, bourg ou ville selon la population, avec son mur d'enceinte s'il y en a un.
 	# Les toits sont gris dans la planche : multipliés par la couleur de la nation, ils
 	# deviennent bleus pour la France, rouges pour l'Angleterre… (voir habitats.gd).
 	Habitats.dessiner(self, Habitats.colonne_colonie(population()), couleur_nation,
 			Habitats.fort_de(construits))
+	_dessiner_fumee()
 
 	# Population, en haut à droite, en cyan comme dans l'original.
 	# (Aligné à droite : on mesure la largeur du nombre avec get_string_size.)

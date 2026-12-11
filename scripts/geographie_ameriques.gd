@@ -77,6 +77,13 @@ const ILES := {
 	],
 	"jamaique": [Vector2(-78.4, 18.5), Vector2(-76.2, 18.4), Vector2(-76.3, 17.8), Vector2(-78.3, 17.9)],
 	"porto_rico": [Vector2(-67.3, 18.6), Vector2(-65.6, 18.6), Vector2(-65.6, 17.9), Vector2(-67.3, 17.9)],
+	# La Basse-Californie : une presqu'île longue et fine, qu'une case de plus de 100 km
+	# couvre mal ; rangée ici avec les îles pour qu'elle soit toujours gardée.
+	"basse_californie": [
+		Vector2(-117.4, 33), Vector2(-116.6, 31.4), Vector2(-115.6, 29.8), Vector2(-114.2, 28), Vector2(-112.6, 26.2),
+		Vector2(-111.4, 24.4), Vector2(-109.6, 22.8), Vector2(-109.3, 23.8), Vector2(-110.4, 25.2), Vector2(-111.6, 27),
+		Vector2(-113, 28.9), Vector2(-114.2, 30.6), Vector2(-114.9, 32), Vector2(-115.5, 33),
+	],
 	"bahamas": [Vector2(-78.2, 26.8), Vector2(-77, 26.6), Vector2(-77.4, 24.2), Vector2(-78.3, 24.6)],
 	"trinite": [Vector2(-61.9, 10.9), Vector2(-60.9, 10.9), Vector2(-61, 10), Vector2(-61.9, 10.1)],
 	"malouines": [Vector2(-61.4, -51.2), Vector2(-58, -51.3), Vector2(-58.2, -52.2), Vector2(-61.2, -52.1)],
@@ -104,6 +111,13 @@ const LACS := {
 		Vector2(-85.5, 44.5), Vector2(-86.3, 42.2)],
 	"huron": [Vector2(-84.5, 45.9), Vector2(-81.5, 46.2), Vector2(-80.0, 45.0), Vector2(-81.7, 43.3),
 		Vector2(-82.5, 43.0), Vector2(-83.5, 44.0), Vector2(-84.0, 45.5)],
+	# Le golfe de Californie : une mer étroite, tracée comme un « lac » pour qu'elle sépare
+	# toujours la Basse-Californie du continent.
+	"golfe_californie": [
+		Vector2(-114.6, 31.6), Vector2(-113.6, 30), Vector2(-112.2, 28.3), Vector2(-110.7, 26.4), Vector2(-109.3, 24.4),
+		Vector2(-108.2, 23.3), Vector2(-107.4, 23.6), Vector2(-108.4, 25.2), Vector2(-109.8, 27.2), Vector2(-111.3, 29),
+		Vector2(-112.8, 30.6), Vector2(-114, 31.9),
+	],
 	"erie": [Vector2(-83.4, 41.7), Vector2(-81.0, 42.6), Vector2(-79.0, 42.9), Vector2(-78.9, 42.5), Vector2(-81.5, 41.5)],
 	"ontario": [Vector2(-79.8, 43.3), Vector2(-77.0, 44.0), Vector2(-76.2, 43.6), Vector2(-77.5, 43.2)],
 }

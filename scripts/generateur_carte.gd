@@ -119,9 +119,11 @@ func _fabriquer() -> DonneesCarte:
 			# Les rangées du haut et du bas sont la banquise.
 			terre[i] = 1 if v > seuil or couverture_iles[i] > 0.235 or y == 0 or y == hauteur - 1 else 0
 	_combler_mers_fermees(terre)
-	# Les Grands Lacs, après le comblement des mers fermées (sinon ils seraient comblés).
+	# Les Grands Lacs (et le golfe de Californie), après le comblement des mers fermées
+	# (sinon ils seraient comblés). Seuil bas (un quart de case) : les lacs Érié et Ontario,
+	# longs et étroits, couvrent rarement plus d'un tiers d'une case.
 	for i in terre.size():
-		if couverture_lacs[i] > 0.4:
+		if couverture_lacs[i] > 0.25:
 			terre[i] = 0
 
 	# --- 3 et 4. climat, terrain, relief, forêts
