@@ -238,8 +238,8 @@ const NATIONS := {
 ## Les NIVEAUX DE DIFFICULTÉ de l'original. « or » : trésor de départ ; les autres sont
 ## des multiplicateurs : armée du roi, colère des Amérindiens, tension avec les rivaux.
 const DIFFICULTES := [
-	{"nom": "Découvreur", "or": 1000, "armee": 0.6, "colere": 0.6, "tension": 0.6, "tories": 10,
-			"desc": "Pour découvrir le jeu : tout est plus facile."},
+	{"nom": "Découvreur", "eclaireur": true, "or": 1000, "armee": 0.6, "colere": 0.6, "tension": 0.6, "tories": 10,
+			"desc": "Pour découvrir le jeu : tout est plus facile, et un éclaireur vous attend sur les quais d'Europe."},
 	{"nom": "Explorateur", "or": 800, "armee": 0.8, "colere": 0.8, "tension": 0.8, "tories": 8,
 			"desc": "Un peu d'aide pour vos débuts."},
 	{"nom": "Conquistador", "or": 600, "armee": 1.0, "colere": 1.0, "tension": 1.0, "tories": 6,
@@ -268,6 +268,11 @@ static func nations_rivales() -> Array[String]:
 ## Un réglage du niveau de difficulté : Regles.reglage("or") …
 static func reglage(cle: String) -> Variant:
 	return DIFFICULTES[difficulte][cle]
+
+
+## Un réglage que seuls certains niveaux ont (sinon, la valeur « defaut »).
+static func reglage_ou(cle: String, defaut: Variant) -> Variant:
+	return DIFFICULTES[difficulte].get(cle, defaut)
 ## La COURONNE : notre roi, qui enverra son armée si l'on proclame l'indépendance.
 ## Elle n'est pas dans NATIONS (ce n'est pas une nation rivale qui colonise).
 const COURONNE := {"nom": "la Couronne", "peuple": "Troupes royales", "adjectif": "royale",

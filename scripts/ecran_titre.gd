@@ -134,7 +134,7 @@ func _titre() -> Control:
 	var sous_titre := Label.new()
 	sous_titre.text = "Le Nouveau Monde  ·  1492"
 	sous_titre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sous_titre.add_theme_font_size_override("font_size", ThemeJeu.GRANDE)
+	ThemeJeu.en_titre(sous_titre)
 	sous_titre.add_theme_color_override("font_color", ThemeJeu.CREME)
 	sous_titre.add_theme_color_override("font_shadow_color", Color(0.1, 0.05, 0.02))
 	sous_titre.add_theme_constant_override("shadow_offset_x", 3)
@@ -148,6 +148,7 @@ func _titre() -> Control:
 func _construire_menu() -> Control:
 	var cadre := PanelContainer.new()
 	cadre.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	cadre.add_theme_stylebox_override("panel", ThemeJeu.style_cadre_dore())   # le cadre doré
 	var pile := VBoxContainer.new()
 	pile.add_theme_constant_override("separation", 10)
 	pile.custom_minimum_size = Vector2(420, 0)
@@ -338,7 +339,7 @@ func _colonne(titre: String, parent: Control) -> VBoxContainer:
 	col.custom_minimum_size = Vector2(560, 0)
 	var t := Label.new()
 	t.text = titre
-	t.add_theme_font_size_override("font_size", ThemeJeu.GRANDE)
+	ThemeJeu.en_titre(t)
 	col.add_child(t)
 	parent.add_child(col)
 	return col

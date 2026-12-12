@@ -355,11 +355,18 @@ func nouvelle_partie() -> void:
 	caravelle.embarquer(creer_unite("soldat", carte.depart, "veteran"))
 	# Comme dans l'original : le pionnier du départ est un pionnier EXPERT.
 	caravelle.embarquer(creer_unite("pionnier", carte.depart, "pionnier"))
+	# Au niveau le plus facile (Découvreur), un ÉCLAIREUR expert est offert. La caravelle
+	# n'a que 2 places : il attend sur les quais d'Europe qu'elle revienne le chercher.
+	var eclaireur_offert := Regles.reglage_ou("eclaireur", false) as bool
+	if eclaireur_offert:
+		europe.quais.append(fabriquer_unite("eclaireur", "eclaireur"))
 	selectionner(caravelle)
 	camera.position = caravelle.position + Vector2(RenduCarte.TAILLE, RenduCarte.TAILLE) / 2.0
 	camera.limiter()
 	var texte := "%d : votre %s aperçoit les côtes du Nouveau Monde. Dirigez-le vers la terre pour débarquer." \
 			% [annee(), caravelle.nom().to_lower()]
+	if eclaireur_offert:
+		texte += "   Un éclaireur vous attend sur les quais d'Europe."
 	if graine_partie != 0:
 		# La graine permet de rejouer exactement la même carte (réglage « graine » de Jeu).
 		texte += "   (Carte n° %d)" % graine_partie
@@ -470,6 +477,7 @@ func creer_colonie_rivale(nom: String, case: Vector2i, nation: String) -> Coloni
 	var c := Colonie.new(nom, case, Regles.nation(nation)["couleur"], tour)
 	c.proprietaire = nation
 	conteneur_colonies.add_child(c)
+	c.montrer_nom(brouillard.est_explore(case))   # pas de nom lisible dans le brouillard
 	colonies_rivales.append(c)
 	carte.retirer_foret(case.x, case.y)
 	carte.poser_route(case.x, case.y)
@@ -514,6 +522,9 @@ func selectionner(u: Unite) -> void:
 ## dessine pas, sauf l'unité active (comme dans l'original). Celles à bord d'un navire
 ## restent toujours cachées.
 func actualiser_visibilite() -> void:
+	# Le nom d'une colonie rivale ne se lit que si sa case a été explorée.
+	for c in colonies_rivales:
+		c.montrer_nom(brouillard.est_explore(c.case))
 	for u in unites:
 		var voir := not u.est_a_bord() and (u == unite_active or colonie_en(u.case) == null)
 		# Une unité qui entre dans une colonie (ou monte à bord) finit d'abord son pas à
@@ -1768,6 +1779,25 @@ func _demander_exigence() -> void:
 	fenetre.popup_centered()
 
 
+## Les nouvelles des colonies qui attendent que l'écran soit libre (voir _process).
+var _nouvelles_en_attente: Array = []
+
+
+## Chaque image : s'il y a des nouvelles en attente et que plus rien n'est ouvert (écran
+## de colonie, d'Europe, du Congrès, ni aucune fenêtre d'annonce), on les montre.
+func _process(_delta: float) -> void:
+	if _nouvelles_en_attente.is_empty():
+		return
+	if ecran_colonie.visible or ecran_europe.visible or ecran_congres.visible:
+		return
+	for enfant in get_children():
+		if enfant is Window and enfant.visible:
+			return
+	var lignes := _nouvelles_en_attente
+	_nouvelles_en_attente = []
+	_rapport_colonies(lignes)
+
+
 ## La fenêtre « Nouvelles des colonies » de fin de tour : une ligne par événement, avec
 ## un bouton pour ouvrir la colonie concernée. (Se désactive : menu Jeu, ou la case à cocher.)
 func _rapport_colonies(lignes: Array) -> void:
@@ -1818,7 +1848,7 @@ func _rapport_colonies(lignes: Array) -> void:
 
 ## Menu Jeu : la fenêtre des nouvelles des colonies, oui ou non.
 func basculer_rapport_colonies() -> void:
-	var oui: bool = not ThemeJeu.reglage("rapport_colonies", true)
+	var oui: bool = not ThemeJeu.reglage("rapport_colonies", false)
 	ThemeJeu.enregistrer_reglage("rapport_colonies", oui)
 	afficher_message("Nouvelles des colonies en fin de tour : %s." % ("oui" if oui else "non"))
 
@@ -2005,9 +2035,11 @@ func fin_du_tour() -> void:
 		for texte in bilan["evenements"]:
 			if "a terminé" in texte or "a fabriqué" in texte:
 				Sons.jouer("marteau")
+		c.nouvelles = PackedStringArray()
 		for texte in bilan["evenements"]:
 			nouvelles.append(texte)
 			nouvelles_colonies.append([c, texte])
+			c.nouvelles.append(texte)
 		for i in bilan["naissances"]:
 			creer_unite("colon", c.case)
 		# Un chariot, un canon ou un navire sort de l'atelier de la colonie.
@@ -2086,8 +2118,10 @@ func fin_du_tour() -> void:
 	appliquer_saison()
 	nouvelles.insert(0, "Nous sommes en %d%s." % [annee(), "" if saison() == "" else " (%s)" % saison()])
 	afficher_message("   ·   ".join(nouvelles))
-	if not nouvelles_colonies.is_empty() and ThemeJeu.reglage("rapport_colonies", true):
-		_rapport_colonies(nouvelles_colonies)
+	# La fenêtre des nouvelles attend que la carte soit libre : pas par-dessus la salle du
+	# Congrès, un combat ou une autre annonce (voir _process).
+	if not nouvelles_colonies.is_empty() and ThemeJeu.reglage("rapport_colonies", false):
+		_nouvelles_en_attente = nouvelles_colonies
 	annoncer_rencontres()
 	annoncer_diplomatie()
 	# Les raids méritent une fenêtre : on pourrait ne pas voir la ligne de message.

@@ -2,6 +2,8 @@
 
   assets/interface/sol_ville.png  : le sol de sable clair où sont posés les bâtiments
                                     (motif de 128 × 128 qui se répète sans couture) ;
+  assets/interface/sol_ville_rues.png : le sol entier de la ville (1010 × 630), avec ses
+                                    rues de terre, ses arbres et ses buissons ;
   assets/interface/paysage.png    : un ciel bleu nuageux au-dessus d'une prairie
                                     (fond du cadre « aux portes » et du récapitulatif) ;
   assets/interface/paysage_mer.png: le même ciel au-dessus de la mer (fond du port).
@@ -114,11 +116,105 @@ def paysage(mer):
     Image.fromarray(doubler(a), "RGB").save(f"{OUT}/{nom}.png")
 
 
+# Les places de l'écran de colonie (en pixels de l'écran, repère du sol qui commence
+# 50 pixels sous le haut) : 4 bâtiments par rangée, cases de 250 × 206.
+RANGEES = 3
+LARGEUR_SOL, HAUTEUR_SOL = 1010, 630
+
+
+def sol_ville_rues():
+    """Le sol de la ville en entier (1010 × 630), et non plus un motif répété :
+    du sable, une RUE de terre battue sous chaque rangée de bâtiments (le nom du
+    bâtiment s'y inscrit, comme une enseigne), avec ses ornières et ses cailloux,
+    une ruelle à gauche qui les relie, et des ARBRES et buissons dans les espaces
+    libres à côté des bâtiments. Dessiné à l'échelle 1/2, puis doublé."""
+    w, h = LARGEUR_SOL // 2, HAUTEUR_SOL // 2
+    # Le sable : on répète le motif existant (64 × 64) sur toute la surface.
+    t = 64
+    b = bruit_periodique(t, 4, 7) * 0.8 + np.random.default_rng(3).random((t, t)) * 0.2
+    sable = tramer(b, [(214, 190, 140), (226, 204, 156), (236, 218, 174), (244, 230, 192)])
+    a = np.tile(sable, (h // t + 1, w // t + 1, 1))[:h, :w].copy()
+    r = np.random.default_rng(1608)
+    terre = [(150, 112, 70), (164, 124, 80), (178, 138, 92), (190, 152, 104)]
+    # Les rues : une bande horizontale sous chaque rangée (y = 164..200 dans la case).
+    yy, xx = np.mgrid[0:h, 0:w]
+    rue = np.zeros((h, w), bool)
+    for rang in range(RANGEES):
+        haut = (4 + rang * 206 + 166) // 2
+        bord = haut + 2 * np.sin(xx / 17.0 + rang) + np.sin(xx / 5.0)       # un bord irrégulier
+        bas = haut + 17 + 2 * np.sin(xx / 13.0 + 2 * rang)
+        rue |= (yy >= bord) & (yy <= bas)
+    # La ruelle à gauche, qui relie les rues (x = 0..6).
+    rue |= (xx <= 4 + np.sin(yy / 9.0)) & (yy >= 85)
+    valeur = bruit_periodique(max(w, h), 5, 11)[:h, :w] * 0.7 + r.random((h, w)) * 0.3
+    a[rue] = tramer(valeur, terre)[rue]
+    # Le bord de la rue, plus sombre (l'herbe piétinée et la terre qui déborde).
+    contour = rue & ~(np.roll(rue, 1, 0) & np.roll(rue, -1, 0))
+    a[contour] = (128, 96, 60)
+    # Les ornières des charrettes, et des cailloux.
+    for rang in range(RANGEES):
+        haut = (4 + rang * 206 + 166) // 2
+        for dy in (6, 11):
+            ligne = haut + dy
+            for x in range(w):
+                if r.random() < 0.8 and rue[ligne, x]:
+                    a[ligne, x] = (126, 92, 56)
+        for _ in range(40):
+            x, y = r.integers(0, w), r.integers(haut + 2, haut + 17)
+            if rue[y, x]:
+                a[y, x] = (210, 196, 170)
+                a[y, min(x + 1, w - 1)] = (110, 84, 52)
+    # Les arbres : à côté des bâtiments (bandes de 13 pixels de chaque côté de l'image).
+    def arbre(cx, cy, rayon):
+        # L'ombre au sol, le tronc, puis le feuillage en boules (clair en haut à gauche).
+        for y in range(cy + rayon - 1, cy + rayon + 3):
+            for x in range(cx - rayon, cx + rayon + 1):
+                if 0 <= x < w and 0 <= y < h and ((x - cx) / rayon) ** 2 + ((y - cy - rayon - 1) / 2.0) ** 2 <= 1:
+                    a[y, x] = (a[y, x] * 0.7).astype(np.uint8)
+        a[cy:cy + rayon + 2, cx - 1:cx + 1] = (92, 60, 32)
+        feuilles = [(40, 86, 40), (54, 108, 48), (74, 132, 58), (104, 160, 74)]
+        for y in range(cy - rayon * 2, cy + 1):
+            for x in range(cx - rayon, cx + rayon + 1):
+                d = ((x - cx) ** 2 + ((y - cy + rayon) * 1.1) ** 2) ** 0.5
+                if d <= rayon and 0 <= x < w and 0 <= y < h:
+                    lum = 0.55 - ((x - cx) + (y - cy + rayon)) / (3.0 * rayon) + r.random() * 0.25
+                    k = int(np.clip(lum * 4, 0, 3) + BAYER[y % 4, x % 4] * 0.9) % 4
+                    a[y, x] = feuilles[min(k, 3)]
+        a[max(cy - rayon * 2, 0), cx] = (40, 86, 40)
+
+    def buisson(cx, cy):
+        for y in range(cy - 5, cy + 2):
+            for x in range(cx - 5, cx + 6):
+                if ((x - cx) / 5.5) ** 2 + ((y - cy + 1) / 3.5) ** 2 <= 1 and 0 <= x < w and 0 <= y < h:
+                    haut_gauche = (x - cx) + (y - cy) < -2
+                    a[y, x] = (96, 148, 68) if haut_gauche and (x + y) % 2 else \
+                        ((62, 112, 50) if (x * 3 + y) % 4 else (44, 90, 40))
+        a[cy + 2, cx - 4:cx + 5] = (a[cy + 2, cx - 4:cx + 5] * 0.75).astype(np.uint8)   # l'ombre
+
+    # Les arbres vont ENTRE les bâtiments (l'espace de 58 pixels entre deux images, à la
+    # limite de deux cases), et aux deux bords ; des buissons sous les plus petits.
+    for rang in range(RANGEES):
+        haut = (4 + rang * 206) // 2
+        for limite in range(5):                # 5 limites : bord gauche, 3 entre, bord droit
+            if rang == 2 and limite >= 3:
+                continue                       # là, le cadre « Autres constructions »
+            x = (6 + limite * 250) // 2 - 1
+            x = min(max(x, 9), w - 10)
+            if (rang + limite) % 3 == 0:
+                buisson(x - 4, haut + 44)
+                buisson(x + 4, haut + 47)
+            else:
+                arbre(x, haut + 30 + (limite * 5 + rang * 3) % 8, 8 if (rang + limite) % 2 else 7)
+                buisson(x + 6, haut + 72)
+    Image.fromarray(doubler(a), "RGB").save(f"{OUT}/sol_ville_rues.png")
+
+
 def generer():
     os.makedirs(OUT, exist_ok=True)
     sol_ville()
     paysage(False)
     paysage(True)
+    sol_ville_rues()
 
 
 if __name__ == "__main__":

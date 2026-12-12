@@ -52,6 +52,33 @@ func _init() -> void:
 	fond.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(fond)
 	_icones = load("res://assets/tuiles/marchandises.png")
+	# Les fondus : visibility_changed est émis chaque fois que « visible » change.
+	visibility_changed.connect(_fondu)
+
+
+## Un fondu à l'ouverture comme à la fermeture, plutôt qu'un changement brutal.
+## - À l'ouverture : l'écran part transparent (modulate.a = 0) et apparaît en 0,25 s
+##   par-dessus la carte (un « fondu enchaîné »).
+## - À la fermeture : l'écran est caché tout de suite (le jeu peut reprendre sans
+##   attendre), et un voile sombre posé sur la carte s'efface en 0,3 s.
+func _fondu() -> void:
+	if not is_inside_tree():
+		return
+	if visible:
+		modulate.a = 0.0
+		create_tween().tween_property(self, "modulate:a", 1.0, 0.25)
+	elif get_parent() != null:
+		var voile := ColorRect.new()
+		voile.color = Color(0.03, 0.02, 0.01, 0.75)
+		voile.set_anchors_preset(Control.PRESET_FULL_RECT)
+		voile.mouse_filter = Control.MOUSE_FILTER_IGNORE   # il ne bloque pas les clics
+		get_parent().add_child(voile)
+		# Tout au fond de la couche : il assombrit la carte, mais pas un autre écran qui
+		# s'ouvrirait aussitôt (par exemple de la colonie vers l'Europe).
+		get_parent().move_child(voile, 0)
+		var t := voile.create_tween()
+		t.tween_property(voile, "color:a", 0.0, 0.3)
+		t.tween_callback(voile.queue_free)
 
 
 func fermer() -> void:
@@ -159,6 +186,9 @@ func _label(texte: String, taille: int, couleur := ENCRE, contour := false) -> L
 	l.text = texte
 	# La police pixel n'est nette qu'à 18 ou 27 : on ramène la taille demandée à l'une des deux.
 	l.add_theme_font_size_override("font_size", ThemeJeu.taille_pixel(taille))
+	# Les grands textes (les titres) prennent la police à empattements.
+	if taille >= 20:
+		ThemeJeu.en_titre(l)
 	l.add_theme_color_override("font_color", couleur)
 	if contour:
 		l.add_theme_color_override("font_outline_color", Color.BLACK)

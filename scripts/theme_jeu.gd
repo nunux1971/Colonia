@@ -16,7 +16,10 @@ extends RefCounted
 
 const PETITE := 9        # ×1 : sur la carte (que la caméra agrandit déjà)
 const TAILLE := 18       # ×2 : le texte courant de l'interface
-const GRANDE := 27       # ×3 : les titres
+const GRANDE := 27       # ×3 : les grands chiffres (la date…)
+## La police des TITRES (à empattements, assortie au logo) : sa ligne fait 19 pixels,
+## elle est nette à 19 (×1) ou 38 (×2). Voir outils/generer_police_titres.py.
+const TITRE := 38
 
 const ENCRE := Color(0.24, 0.14, 0.06)          # texte sur parchemin
 const CREME := Color(0.97, 0.90, 0.72)          # texte sur bois
@@ -43,6 +46,27 @@ static func charger_police() -> FontFile:
 
 
 ## Ramène une taille quelconque à une taille « nette » : 18 pour le texte, 27 pour les titres.
+static var _police_titres: FontFile
+
+
+## La police à empattements des titres, réglée comme la police de base (pixels nets).
+static func police_titres() -> FontFile:
+	if _police_titres == null:
+		_police_titres = load("res://assets/police/colonia_titres.ttf")
+		_police_titres.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		_police_titres.hinting = TextServer.HINTING_NONE
+		_police_titres.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		var secours: Array[Font] = [charger_police()]   # un caractère absent : la police de base
+		_police_titres.fallbacks = secours
+	return _police_titres
+
+
+## Donne à un Label la police des titres.
+static func en_titre(l: Label) -> void:
+	l.add_theme_font_override("font", police_titres())
+	l.add_theme_font_size_override("font_size", TITRE)
+
+
 static func taille_pixel(taille: int) -> int:
 	return TAILLE if taille < 20 else GRANDE
 
@@ -65,6 +89,12 @@ static func style_image(fichier: String, bord: int, marge_interieure: int) -> St
 ## s'il tombait dans le centre, il serait répété et dessinerait un quadrillage.
 static func style_cadre(marge_interieure := 14) -> StyleBoxTexture:
 	return style_image("cadre.png", 10, marge_interieure)
+
+
+## Le cadre doré ouvragé (coins ornés d'un rubis) des fenêtres et des grands tableaux.
+## Bord de 24 pixels (12 dessinés, agrandis ×2) ; voir cadre_dore() dans generer_interface.py.
+static func style_cadre_dore(marge_interieure := 30) -> StyleBoxTexture:
+	return style_image("cadre_dore.png", 24, marge_interieure)
 
 
 ## LES RÉGLAGES du joueur (plein écran…), gardés d'une partie à l'autre dans
@@ -161,7 +191,7 @@ static func creer() -> Theme:
 	t.set_stylebox("panel", "Panel", style_cadre())
 
 	# --- fenêtres de dialogue : contenu en parchemin, barre de titre en bois
-	t.set_stylebox("panel", "AcceptDialog", style_cadre(16))
+	t.set_stylebox("panel", "AcceptDialog", style_cadre_dore(30))
 	var bordure := StyleBoxFlat.new()
 	bordure.bg_color = Color(0.39, 0.25, 0.13)
 	bordure.border_color = Color(0.12, 0.06, 0.03)

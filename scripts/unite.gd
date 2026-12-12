@@ -207,6 +207,35 @@ var _pas_a_animer: Array[Vector2] = []
 var _apres_animation := Callable()
 ## Le balancement des navires sur la houle (en pixels, -1, 0 ou 1).
 var _houle := 0
+# La marche : 0 = au repos, 1 = le pas (corps soulevé, jambes allongées). On alterne
+# les deux images toutes les 0,11 s pendant un déplacement, au lieu de glisser.
+var _pas := 0
+# Le drapeau des navires flotte : on le redessine quand sa « phase » change.
+var _phase_drapeau := 0
+
+## Le haut du mât de chaque navire, dans son dessin de 32 × 32 (repéré sur unites.png).
+## Sur la caravelle, le corsaire et le vaisseau, le dessin a déjà un fanion : on pose le
+## drapeau dessus (hampe courte, z = 1) ; sur les autres, on allonge le mât (z = 4).
+const MATS := {"caravelle": Vector3(21, 1, 1), "marchand": Vector3(17, 2, 4), "galion": Vector3(16, 2, 4),
+		"corsaire": Vector3(23, 1, 1), "fregate": Vector3(16, 1, 4), "vaisseau": Vector3(16, 1, 1)}
+
+
+## Un drapeau qui flotte au vent, en haut d'une hampe dont le pied est en « pied ».
+## Chaque colonne de pixels du drapeau monte et descend selon une sinusoïde décalée :
+## cela fait une vague qui court de la hampe vers le bout. « t » = le temps en secondes.
+## C'est une fonction « static » : la colonie s'en sert aussi (Unite.dessiner_drapeau).
+static func dessiner_drapeau(ci: CanvasItem, pied: Vector2, couleur: Color, t: float, hauteur := 6.0) -> void:
+	var haut := pied - Vector2(0, hauteur)
+	ci.draw_rect(Rect2(haut.x, haut.y - 1, 1, hauteur + 1), Color(0.3, 0.19, 0.08))   # la hampe
+	# Cinq colonnes de 3 pixels : le haut éclairé, le bas assombri (un relief sans contour,
+	# qui alourdirait un si petit drapeau).
+	for i in 5:
+		# Plus on s'éloigne de la hampe, plus l'ondulation est forte.
+		var dy := roundf(sin(t * 7.0 - i * 0.9) * (0.2 + i * 0.22))
+		var x := haut.x + 1 + i
+		ci.draw_rect(Rect2(x, haut.y + dy, 1, 1), couleur.lightened(0.3))
+		ci.draw_rect(Rect2(x, haut.y + dy + 1, 1, 1), couleur)
+		ci.draw_rect(Rect2(x, haut.y + dy + 2, 1, 1), couleur.darkened(0.35))
 
 
 ## _init reçoit les arguments de Unite.new(type, case, couleur).
@@ -386,7 +415,19 @@ func debarquer(passager: Unite, case_cible: Vector2i) -> void:
 ## Le clignotement : toutes les 0,3 s environ, l'unité sélectionnée apparaît / disparaît.
 func _process(_delta: float) -> void:
 	# Les navires se balancent doucement sur la houle (chacun à son rythme).
+	# Pendant un déplacement à terre : on alterne les deux images de la marche.
+	var pas := 0
+	if not est_navire() and _tween and _tween.is_running():
+		pas = (Time.get_ticks_msec() / 110) % 2
+	if pas != _pas:
+		_pas = pas
+		queue_redraw()
 	if est_navire():
+		# Le drapeau change d'image 8 fois par seconde.
+		var phase := Time.get_ticks_msec() / 125
+		if phase != _phase_drapeau:
+			_phase_drapeau = phase
+			queue_redraw()
 		var houle := roundi(sin(Time.get_ticks_msec() / 650.0 + get_instance_id() % 97))
 		if houle != _houle:
 			_houle = houle
@@ -409,7 +450,28 @@ func _draw() -> void:
 	if _houle != 0:
 		draw_set_transform(Vector2(0, _houle))
 	var dessin := sprite(type, specialite)
-	draw_texture_rect_region(dessin.atlas, Rect2(0, 0, TAILLE, TAILLE), dessin.region)
+	if not est_navire():
+		# Une ombre douce au sol : un disque noir transparent, aplati en ellipse par
+		# l'échelle (1, 0.28) de draw_set_transform. Elle détache l'unité du terrain.
+		draw_set_transform(Vector2(16, 29), 0.0, Vector2(1.0, 0.28))
+		draw_circle(Vector2.ZERO, 12.0, Color(0, 0, 0, 0.25))
+		draw_set_transform(Vector2.ZERO)
+	if _pas == 0:
+		draw_texture_rect_region(dessin.atlas, Rect2(0, 0, TAILLE, TAILLE), dessin.region)
+	else:
+		# L'image du pas : le haut du corps (lignes 0 à 21) est soulevé d'un pixel, les
+		# jambes (ou les sabots, les roues) restent au sol : elles paraissent allongées.
+		var coupe := 22.0
+		var source := dessin.region
+		draw_texture_rect_region(dessin.atlas, Rect2(0, -1, TAILLE, coupe),
+				Rect2(source.position, Vector2(TAILLE, coupe)))
+		draw_texture_rect_region(dessin.atlas, Rect2(0, coupe - 1, TAILLE, TAILLE - coupe + 1),
+				Rect2(source.position + Vector2(0, coupe - 1), Vector2(TAILLE, TAILLE - coupe + 1)))
+	if MATS.has(type):
+		# Le pavillon de la nation flotte en haut du mât (noir pour le corsaire).
+		var pavillon := Color(0.08, 0.08, 0.08) if type == "corsaire" else couleur_nation
+		var mat: Vector3 = MATS[type]
+		dessiner_drapeau(self, Vector2(mat.x, mat.y), pavillon, Time.get_ticks_msec() / 1000.0 + get_instance_id() % 13, mat.z)
 	if endommagee:
 		# Une artillerie endommagée : une roue brisée et un panache de fumée grise.
 		for k in 3:

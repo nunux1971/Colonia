@@ -69,8 +69,23 @@ func ouvrir(c: Colonie, carte_: DonneesCarte, brouillard_: Brouillard, occupees_
 	_unites_dehors = unites_dehors
 	_navires_au_port = navires_au_port
 	_texte_message = "Glissez les colons vers une case ou un bâtiment. Cliquez sur une case exploitée pour changer de production."
+	# Les nouvelles de la colonie ce tour-ci, s'il y en a : on les voit en entrant.
+	var nouvelles := c.nouvelles.duplicate()
+	if not nouvelles.is_empty():
+		_texte_message = "Ce tour-ci : " + "   ·   ".join(nouvelles)
 	visible = true
 	rafraichir()
+	# Et une fenêtre, pour ne pas les manquer : une seule fois (on les oublie ensuite).
+	if not nouvelles.is_empty():
+		c.nouvelles.clear()
+		var fenetre := AcceptDialog.new()
+		fenetre.title = "Nouvelles de %s" % c.nom
+		fenetre.dialog_text = "\n".join(nouvelles)
+		fenetre.ok_button_text = "Bien"
+		fenetre.confirmed.connect(fenetre.queue_free)
+		fenetre.canceled.connect(fenetre.queue_free)
+		add_child(fenetre)
+		fenetre.popup_centered()
 
 
 # ================================================================== actions du joueur
@@ -528,12 +543,16 @@ func rafraichir() -> void:
 	_placer(tableau, _en_tete_colonie(), Rect2(0, 0, LARGEUR, 50))
 
 	# La VILLE : les bâtiments posés sur le sable, quatre par rangée, et le chantier.
+	# Le sol est dessiné en entier (rues de terre, arbres) : voir generer_colonie.py.
 	var sol := TextureRect.new()
-	sol.texture = load(ThemeJeu.DOSSIER + "sol_ville.png")
-	sol.stretch_mode = TextureRect.STRETCH_TILE
+	sol.texture = load(ThemeJeu.DOSSIER + "sol_ville_rues.png")
 	sol.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sol.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_placer(tableau, sol, Rect2(0, 50, 1010, 630))
+	# Des passants dans les rues, posés AVANT les bâtiments (donc dessous).
+	var passants := Passants.new()
+	passants.nombre = clampi(colonie.population(), 1, 8)
+	_placer(tableau, passants, Rect2(0, 50, 1010, 630))
 	for i in Regles.ORDRE_BATIMENTS.size():
 		var cle: String = Regles.ORDRE_BATIMENTS[i]
 		_placer(tableau, _batiment(cle, r), Rect2(6 + (i % 4) * 250, 54 + (i / 4) * 206, 244, 204))

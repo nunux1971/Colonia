@@ -12,6 +12,35 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.10.0 — 12 décembre 2026 — le jeu s'embellit
+
+Des ajouts visibles (donc un numéro MINEUR), sans changer les règles, sauf l'éclaireur
+offert au niveau Découvreur.
+
+### Nouveautés
+- **Les unités s'animent** : une marche à deux images à terre, le pavillon de la nation
+  qui flotte sur chaque navire (noir pour le corsaire) et sur chaque colonie, une ombre
+  douce sous les unités.
+- **L'interface habillée** : des fondus entre la carte et les écrans, une police à
+  empattements en pixels pour les titres (assortie au logo), un cadre doré aux coins
+  sertis de rubis autour des fenêtres, du Congrès et du menu de départ.
+- **La ville de la colonie** : des rues de terre sous chaque rangée de bâtiments, des
+  arbres, et des passants qui vont et viennent (plus nombreux si la colonie grandit).
+- **Les bâtiments** changent à chaque niveau : volets et billot (cabane), enseigne
+  pendue et jardinières (atelier), plaque peinte et lucarne à poulie (manufacture),
+  avec l'emblème de chaque métier.
+- **Le Congrès** : une gravure en hachures de la Cloche de la Liberté ; une salle neuve
+  (plafond à caissons, deux lustres, fenêtres cintrées à rideaux rouges, porte à
+  fronton, balustrades, dallage en damier).
+- **Les nouvelles d'une colonie** s'affichent quand on y entre (la fenêtre de fin de
+  tour reste disponible : Jeu → Nouvelles des colonies).
+- **Niveau Découvreur** : un éclaireur expert attend sur les quais d'Europe au départ.
+
+### Corrections
+- Le nom d'une colonie rivale ne se voyait plus à travers le brouillard.
+
+---
+
 ## 0.9.0 — 12 décembre 2026 — le jeu est complet, place à la stabilisation
 
 Toutes les règles de l'original sont en place. Il reste à jouer, corriger et équilibrer

@@ -1,11 +1,11 @@
 """Le CONGRÈS CONTINENTAL, dans l'esprit de l'original :
 
-  assets/interface/salle_congres.png : la salle du Congrès (boiseries, porte à fronton,
-                                       balustrade, dallage), 400 × 250, affichée ×3 ;
+  assets/interface/salle_congres.png : la salle du Congrès (caissons et lustres, fenêtres
+                                       cintrées, porte à fronton, balustrades, damier), 400 × 250, affichée ×3 ;
   assets/interface/peres.png         : les 25 pères fondateurs en pied, 40 × 64 chacun,
                                        5 par rangée, dans l'ordre de PERES ci-dessous ;
-  assets/interface/congres_fond.png  : une gravure sépia (un député écrit à sa table, près
-                                       d'une fenêtre), fond de l'écran « Activités du Congrès ».
+  assets/interface/congres_fond.png  : une gravure sépia en hachures (la Cloche de la Liberté,
+                                       une fenêtre, la table du député), fond de l'écran « Activités du Congrès ».
 
 Lancer :  python3 outils/generer_congres.py      (nécessite numpy et pillow)
 
@@ -267,88 +267,217 @@ def tramer(v, couleurs, x0=0, y0=0):
 
 
 def salle():
+    """La salle du Congrès (Independence Hall, en plus simple) : un plafond à caissons et
+    son lustre, des murs clairs rythmés de pilastres, deux hautes fenêtres cintrées à
+    rideaux rouges de chaque côté, une porte à fronton classique au fond, une balustrade
+    de part et d'autre, et un dallage en damier vu en perspective."""
     W, H = 400, 250
-    a = np.zeros((H, W, 3), np.uint8)
-    # Le plafond et la corniche.
-    a[0:30] = tramer(np.linspace(0.2, 1, 30)[:, None] * np.ones((1, W)), [(214, 206, 150), (232, 226, 176), (244, 240, 200)])
-    a[30:38] = (120, 84, 52); a[30] = (160, 120, 80); a[37] = (80, 54, 32)
-    # Les murs lambrissés.
-    mur = tramer(np.linspace(0.8, 0.3, 112)[:, None] * np.ones((1, W)), [(206, 200, 150), (222, 216, 168), (234, 228, 182)])
-    a[38:150] = mur
-    for x in range(10, W, 64):                         # panneaux moulurés
-        a[48:140, x:x + 1] = (190, 182, 132); a[48:140, x + 52:x + 53] = (246, 242, 206)
-        a[48, x:x + 53] = (190, 182, 132); a[139, x:x + 53] = (246, 242, 206)
-    # La porte à fronton, au fond.
-    px0, px1 = 165, 235
-    a[70:150, px0:px1] = (120, 82, 50)
-    a[70:150, px0 + 6:px1 - 6] = (140, 100, 64)
-    for (x0, y0) in ((px0 + 10, 76), (px0 + 38, 76), (px0 + 10, 112), (px0 + 38, 112)):
-        a[y0:y0 + 30, x0:x0 + 22] = (128, 90, 58); a[y0, x0:x0 + 22] = (100, 68, 40)
-    milieu = (px0 + px1) // 2
-    for k in range(18):                               # le fronton triangulaire
-        a[52 + k, milieu - 4 - k * 3: milieu + 4 + k * 3] = (120, 82, 50)
-        a[52 + k, milieu - 4 - k * 3] = (90, 60, 36); a[52 + k, milieu + 3 + k * 3] = (90, 60, 36)
-    a[69, px0 - 8:px1 + 8] = (90, 60, 36)
-    # L'estrade et sa balustrade.
-    a[150:168] = (150, 110, 50); a[150] = (180, 140, 70); a[167] = (110, 80, 36)
-    for x in range(30, 160, 6):
-        a[132:150, x:x + 3] = (236, 228, 196); a[132:150, x + 2] = (200, 190, 160)
-    a[130:133, 26:162] = (230, 222, 190)
-    # Le dallage, en perspective.
-    yy, xx = np.mgrid[168:H, 0:W]
-    prof = (yy - 160) / 90.0
-    case = ((xx - W / 2) / (30 * prof + 10)).astype(int) + ((yy - 168) / (8 + prof * 14)).astype(int)
-    sol = np.where(case % 2 == 0, 0.75, 0.45) + (yy - 168) / 400.0
-    a[168:H] = tramer(sol, [(150, 148, 132), (176, 174, 158), (196, 194, 178), (214, 212, 198)])
+    s = Toile(W, H)
+    CREME, CREME_C, CREME_O = (232, 226, 196), (246, 242, 218), (196, 188, 156)
+    BOIS, BOIS_O, BOIS_C = (122, 84, 52), (92, 62, 38), (156, 112, 72)
+    ROUGE, ROUGE_O = (150, 40, 34), (110, 26, 22)
+    LAITON = (214, 176, 80)
+    # Le mur et le plafond (les dégradés sont tramés après coup, plus bas).
+    s.rect(0, 0, W, 168, CREME)
+    # Les caissons du plafond.
+    s.rect(0, 0, W, 26, CREME_C)
+    for x in range(0, W, 40):
+        s.rect(x + 4, 4, x + 35, 20, CREME_O)
+        s.rect(x + 6, 6, x + 33, 18, CREME_C)
+    # La corniche à denticules.
+    s.rect(0, 26, W, 33, BOIS_C); s.rect(0, 33, W, 36, BOIS_O)
+    for x in range(0, W, 5):
+        s.rect(x, 30, x + 2, 32, BOIS_O)
+    # Les pilastres (colonnes plates) entre les travées.
+    for x in (6, 94, 300, 388):
+        s.rect(x - 5, 36, x + 5, 150, CREME_C)
+        s.rect(x + 3, 36, x + 5, 150, CREME_O)
+        s.rect(x - 7, 36, x + 7, 41, CREME_O)                  # chapiteau
+        s.rect(x - 7, 144, x + 7, 150, CREME_O)                # base
+    # Les fenêtres cintrées, avec leurs rideaux rouges noués.
+    for x0 in (26, 316):
+        s.ellipse(x0, 46, x0 + 50, 96, BOIS)                   # le cintre
+        s.rect(x0, 70, x0 + 50, 140, BOIS)
+        s.ellipse(x0 + 3, 49, x0 + 47, 93, (176, 204, 230))
+        s.rect(x0 + 3, 70, x0 + 47, 137, (176, 204, 230))
+        for k in range(1, 4):                                  # petits bois
+            s.ligne(x0 + 3, 70 + k * 17, x0 + 47, 70 + k * 17, CREME_C)
+        s.ligne(x0 + 25, 49, x0 + 25, 137, CREME_C)
+        s.rect(x0 + 6, 72, x0 + 10, 130, (214, 230, 244))     # reflet
+        for cote in (0, 1):                                    # rideaux
+            xa = x0 - 8 if cote == 0 else x0 + 42
+            s.poly([(xa, 40), (xa + 16, 40), (xa + 14 - cote * 4, 100), (xa + 8, 146), (xa, 146)] if cote == 0 else
+                   [(xa, 40), (xa + 16, 40), (xa + 16, 146), (xa + 8, 146), (xa + 2 + cote * 4, 100)], ROUGE)
+            s.ligne(xa + 5, 40, xa + 5, 146, ROUGE_O)
+            s.ligne(xa + 11, 40, xa + 11, 146, ROUGE_O)
+        s.rect(x0 - 10, 38, x0 + 60, 43, ROUGE_O)              # la cantonnière
+    # La porte au fond, encadrée de pilastres, sous un fronton triangulaire.
+    cx = 200
+    s.rect(cx - 44, 74, cx + 44, 150, CREME_C)                 # l'encadrement
+    for x in (cx - 42, cx + 32):
+        s.rect(x, 74, x + 10, 150, CREME_C); s.rect(x + 8, 74, x + 10, 150, CREME_O)
+    s.rect(cx - 48, 66, cx + 48, 74, CREME_O)                  # l'entablement
+    s.rect(cx - 48, 66, cx + 48, 67, CREME_C)
+    s.poly([(cx - 52, 66), (cx, 44), (cx + 52, 66)], CREME_C)  # le fronton…
+    s.poly([(cx - 42, 64), (cx, 50), (cx + 42, 64)], CREME)    # … et son tympan
+    s.ligne(cx - 52, 66, cx, 44, CREME_O); s.ligne(cx, 44, cx + 52, 66, CREME_O)
+    s.ellipse(cx - 6, 54, cx + 6, 63, LAITON)                  # un médaillon doré
+    s.rect(cx - 28, 82, cx + 28, 150, BOIS)                    # les deux battants
+    s.ligne(cx, 82, cx, 150, BOIS_O)
+    for x in (cx - 24, cx + 4):
+        for y in (88, 118):
+            s.rect(x, y, x + 20, y + 24, BOIS_O); s.rect(x + 1, y + 1, x + 19, y + 23, BOIS_C)
+            s.rect(x + 2, y + 2, x + 18, y + 22, BOIS)
+    s.rect(cx - 4, 116, cx - 2, 120, LAITON); s.rect(cx + 2, 116, cx + 4, 120, LAITON)
+    s.ellipse(cx - 24, 76, cx + 24, 90, BOIS_O)                # l'imposte en éventail
+    s.ellipse(cx - 21, 78, cx + 21, 92, (176, 204, 230))
+    s.rect(cx - 28, 85, cx + 28, 90, BOIS)
+    # Le lambris bas, puis l'estrade et ses balustrades.
+    s.rect(0, 150, W, 168, BOIS_C); s.rect(0, 150, W, 152, BOIS_O); s.rect(0, 166, W, 168, BOIS_O)
+    for x0, x1 in ((14, 146), (254, 386)):
+        s.rect(x0, 128, x1, 132, CREME_C); s.rect(x0, 132, x1, 133, CREME_O)
+        for x in range(x0 + 3, x1 - 2, 7):
+            s.rect(x, 133, x + 3, 150, CREME_C); s.rect(x + 3, 133, x + 3, 150, CREME_O)
+            s.rect(x - 1, 140, x + 4, 142, CREME_C)            # le renflement du balustre
+    # Deux lustres, de part et d'autre de la porte : chaîne, couronne de laiton, bougies.
+    for lx in (cx - 82, cx + 82):
+        s.ligne(lx, 26, lx, 40, (90, 80, 60))
+        s.ellipse(lx - 22, 40, lx + 22, 49, LAITON)
+        s.ellipse(lx - 18, 42, lx + 18, 47, (150, 116, 40))
+        s.rect(lx - 3, 46, lx + 3, 55, LAITON)
+        s.ellipse(lx - 4, 53, lx + 4, 59, LAITON)
+        for k in range(5):
+            x = lx - 18 + k * 9
+            s.rect(x, 35, x + 1, 41, (246, 240, 220))
+            s.px(x, 33, (255, 214, 120)); s.px(x, 34, (255, 236, 170)); s.px(x + 1, 34, (255, 214, 120))
+    a = np.array(s.im)[:, :, :3].astype(float)
+    # Une lumière chaude autour du lustre, plus d'ombre vers le haut des murs.
+    yy, xx = np.mgrid[0:H, 0:W]
+    halo = np.exp(-(((xx - cx + 82) / 60.0) ** 2 + ((yy - 40) / 40.0) ** 2)) \
+        + np.exp(-(((xx - cx - 82) / 60.0) ** 2 + ((yy - 40) / 40.0) ** 2))
+    a = a * (0.9 + 0.12 * halo[..., None]) + np.array([20, 12, 0]) * halo[..., None]
+    # Le dallage en perspective : la profondeur d'une ligne est inversement
+    # proportionnelle à sa distance à l'horizon (ici à y = 110).
+    y_sol = np.arange(168, H)
+    prof = 900.0 / (y_sol - 110.0)                         # de loin (15) à près (6)
+    for k, y in enumerate(y_sol):
+        u = (np.arange(W) - W / 2) / (W / 2) * prof[k] * 0.9
+        case = (np.floor(u) + np.floor(prof[k] * 0.6)).astype(int) % 2
+        clair = np.where(case == 0, 1.0, 0.0)
+        lum = 0.8 + (y - 168) / 400.0
+        couleur = np.where(clair[:, None] > 0, np.array([226, 222, 206]), np.array([150, 140, 126]))
+        a[y] = couleur * lum
+    a[168] = (70, 50, 32)
+    seuil = np.tile(BAYER, (H // 4 + 1, W // 4 + 1))[:H, :W][..., None]
+    a = np.clip(a + (seuil - 0.5) * 10, 0, 255).astype(np.uint8)
     Image.fromarray(a, "RGB").save(f"{OUT}/salle_congres.png")
 
 
 def gravure():
-    """Une gravure sépia : fenêtre à petits carreaux et rideau à gauche, horloge au mur,
-    un député penché sur sa table qui écrit à la plume, une chandelle."""
+    """Une GRAVURE sépia, comme les illustrations de l'original : la Cloche de la Liberté
+    suspendue à sa poutre, une fenêtre à petits carreaux d'où tombe la lumière, et la
+    table du député (la Déclaration, la plume dans l'encrier, une chandelle).
+
+    On procède comme un graveur :
+      1. on peint d'abord les VALEURS (du noir 0 au blanc 1), sans couleur ;
+      2. on les traduit en HACHURES : plus c'est sombre, plus il y a de traits
+         (diagonales, puis contre-diagonales, puis un trait sur deux) ;
+      3. on encre les CONTOURS (là où la valeur change brusquement) ;
+      4. on tire l'épreuve : encre brune sur papier crème, un peu jauni sur les bords."""
     W, H = 400, 250
-    s = Toile(W, H)
-    sep = [(120, 54, 30), (156, 78, 44), (190, 104, 62), (214, 134, 88), (232, 168, 124), (242, 196, 160)]
-    f = lambda i: sep[i]
-    s.rect(0, 0, W, H, f(3))
-    # La fenêtre et ses carreaux.
-    s.rect(30, 20, 170, 150, f(5))
-    for x in range(30, 171, 35):
-        s.ligne(x, 20, x, 150, f(1), 3)
-    for y in range(20, 151, 32):
-        s.ligne(30, y, 170, y, f(1), 3)
-    # Le rideau, à grands plis.
-    for k in range(6):
-        x = 150 + k * 14
-        s.poly([(x, 0), (x + 14, 0), (x + 18, 200), (x + 2, 200)], f(1 + (k % 2)))
-        s.ligne(x + 3, 0, x + 6, 200, f(3))
-    # L'horloge au mur.
-    s.ellipse(330, 20, 380, 70, f(2)); s.ellipse(335, 25, 375, 65, f(4))
-    s.ligne(355, 45, 355, 30, f(0), 2); s.ligne(355, 45, 366, 48, f(0), 2)
-    s.rect(345, 70, 365, 130, f(2)); s.ellipse(350, 105, 360, 115, f(4))
-    # La table, le papier, la chandelle.
-    s.rect(0, 175, W, 250, f(1)); s.ligne(0, 175, W, 175, f(3), 2)
-    s.poly([(40, 190), (180, 180), (200, 215), (60, 228)], f(5))
-    for k in range(6):
-        s.ligne(70, 196 + k * 5, 170, 190 + k * 5, f(3))
-    s.rect(340, 130, 348, 178, f(5)); s.ellipse(339, 118, 349, 132, (250, 220, 170))
-    s.ellipse(330, 172, 358, 182, f(2))
-    # Le député : perruque, habit, la main sur la plume.
-    s.ellipse(225, 60, 285, 125, f(4))                 # tête
-    s.ellipse(210, 55, 300, 100, f(5))                 # perruque
-    s.ellipse(205, 85, 228, 120, f(5)); s.ellipse(282, 85, 305, 120, f(5))
-    s.ellipse(225, 75, 285, 130, f(3))
-    s.ligne(240, 100, 250, 100, f(1), 2); s.ligne(262, 100, 272, 100, f(1), 2)
-    s.ligne(250, 118, 262, 118, f(1), 2)
-    s.poly([(190, 130), (320, 130), (350, 250), (160, 250)], f(2))   # habit
-    s.poly([(240, 128), (270, 128), (262, 160), (248, 160)], f(5))   # jabot
-    s.ligne(200, 150, 150, 200, f(1), 14)                             # bras
-    s.ellipse(135, 192, 160, 210, f(4))                               # main
-    s.ligne(150, 195, 128, 160, f(5), 2)                              # plume
-    im = np.array(s.im)[:, :, :3].astype(float)
-    # Grain de gravure : on trame légèrement.
-    seuil = np.tile(BAYER, (H // 4 + 1, W // 4 + 1))[:H, :W][..., None]
-    im = np.clip(im + (seuil - 0.5) * 18, 0, 255).astype(np.uint8)
+    v = np.full((H, W), 0.74)
+    yy, xx = np.mgrid[0:H, 0:W]
+    v -= (yy / H) * 0.12                                  # le mur s'assombrit vers le bas
+    # La lumière de la fenêtre, en biais sur le mur et le plancher.
+    rayon = (xx - 0.55 * yy > 60) & (xx - 0.55 * yy < 230) & (yy > 150)
+    v[rayon] += 0.08
+    # Le lambris, sous la cimaise.
+    v[160:200] = 0.48
+    v[160:162] = 0.25
+    for x in range(10, W, 46):
+        v[168:194, x:x + 38] = 0.55
+        v[168, x:x + 38] = 0.75; v[193, x:x + 38] = 0.3
+    # Le plancher, ses lames en perspective vers le centre.
+    for y in range(200, H):
+        v[y] = 0.42 + (y - 200) / 260.0
+    for k in range(-12, 13):
+        x0 = W / 2 + k * 12
+        for y in range(200, H):
+            x = int(x0 + (x0 - W / 2) * (y - 200) / 18.0)
+            if 0 <= x < W and (y % 3):
+                v[y, x] = 0.3
+    # La fenêtre : quatre colonnes de petits carreaux très clairs.
+    v[24:150, 24:126] = 0.22
+    for cx in range(28, 126, 24):
+        for cy in range(28, 148, 30):
+            v[cy:cy + 26, cx:cx + 20] = 0.97 - (cy - 28) / 900.0
+    v[150:156, 18:132] = 0.8                            # l'appui de fenêtre
+    v[156:158, 18:132] = 0.2
+    # La poutre et ses deux montants, en bois sombre (éclairés à gauche).
+    v[34:46, 168:300] = 0.34; v[34:36, 168:300] = 0.55
+    for x0 in (172, 286):
+        v[46:205, x0:x0 + 10] = 0.32
+        v[46:205, x0:x0 + 3] = 0.5
+        v[200:206, x0 - 6:x0 + 16] = 0.28
+    # La cloche : un profil qui s'évase, ombrée comme un cylindre (lumière à gauche).
+    cx = 234
+    for y in range(52, 150):
+        t_ = (y - 52) / 98.0
+        # Le profil d'une cloche : une couronne arrondie, une « taille » presque droite,
+        # puis la panse qui s'évase jusqu'à la lèvre.
+        if t_ < 0.12:
+            demi = 14 + 12 * (t_ / 0.12) ** 0.5
+        elif t_ < 0.6:
+            demi = 26 + 5 * (t_ - 0.12) / 0.48
+        else:
+            demi = 31 + 15 * ((t_ - 0.6) / 0.4) ** 1.8
+        if y > 142:
+            demi += 3                                             # la lèvre
+        for x in range(int(cx - demi), int(cx + demi) + 1):
+            u = (x - cx) / demi                               # -1 (gauche) … 1 (droite)
+            # Du bronze sombre, plus noir à droite, avec un reflet clair à gauche.
+            reflet = 0.6 if -0.58 < u < -0.46 else (0.16 if -0.7 < u < -0.34 else 0.0)
+            v[y, x] = np.clip(0.2 - 0.1 * u + reflet, 0.03, 0.95)
+    v[46:52, cx - 10:cx + 10] = 0.3                         # l'anse
+    # Les cordons en relief (ils accrochent la lumière) : sous la couronne, autour de
+    # l'inscription, et au-dessus de la lèvre.
+    for y0, demi_c in ((66, 27), (71, 27), (79, 28), (137, 42)):
+        v[y0, cx - demi_c:cx + demi_c] = 0.62
+    x, y = cx - 6, 150                                       # la fameuse fêlure
+    for etape in range(22):
+        v[y, x:x + 2] = 0.04
+        y -= 2; x += (1, 0, 1, -1)[etape % 4]
+    # La table du député, à droite : la Déclaration, la plume, la chandelle.
+    v[178:250, 304:400] = 0.3; v[178:181, 300:400] = 0.6
+    v[184:204, 316:372] = 0.93
+    for k in range(5):
+        v[188 + k * 3, 320:368] = 0.5
+    v[190:200, 378:388] = 0.12                               # l'encrier
+    for k in range(18):                                     # la plume
+        v[190 - k, 383 + k // 3] = 0.85
+    v[140:178, 352:358] = 0.9                                # la chandelle
+    v[132:140, 353:357] = 1.0
+    halo = ((xx - 355) ** 2 + (yy - 135) ** 2) < 26 ** 2
+    v[halo & (v < 0.8)] += 0.12
+    v = np.clip(v, 0, 1)
+
+    # 2. Les hachures, en deux encres : un brun moyen pour les traits des demi-teintes,
+    #    le brun foncé pour les ombres pleines et les contours (plus lisible à l'écran).
+    trait = np.zeros((H, W), bool)
+    trait |= ((xx + yy) % 4 == 0) & (v < 0.8)
+    trait |= ((xx - yy) % 4 == 0) & (v < 0.55)
+    encre = (v < 0.22) | (((xx + yy) % 2 == 0) & (v < 0.34))
+    # 3. Les contours : un pixel encré là où la valeur saute de plus de 0,18.
+    saut = np.zeros((H, W))
+    saut[:, 1:] = np.abs(np.diff(v, axis=1))
+    saut[1:, :] = np.maximum(saut[1:, :], np.abs(np.diff(v, axis=0)))
+    encre |= saut > 0.18
+    # 4. L'épreuve : encre brune, papier crème jauni vers les bords (vignette).
+    bord = np.minimum(np.minimum(xx, W - 1 - xx) / 60.0, np.minimum(yy, H - 1 - yy) / 40.0)
+    jauni = np.clip(bord, 0, 1)[..., None]
+    papier = np.array([226, 196, 148]) * (1 - jauni) + np.array([240, 220, 180]) * jauni
+    im = np.where(trait[..., None], np.array([168, 120, 80]), papier)
+    im = np.where(encre[..., None], np.array([84, 46, 26]), im).astype(np.uint8)
     Image.fromarray(im, "RGB").save(f"{OUT}/congres_fond.png")
 
 

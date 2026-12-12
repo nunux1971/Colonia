@@ -3,6 +3,7 @@
   bois.png        : planches de bois, à répéter (fond du panneau latéral, des écrans) ;
   parchemin.png   : papier, à répéter ;
   cadre.png       : un cadre de bois biseauté autour d'un parchemin (style « 9 morceaux ») ;
+  cadre_dore.png  : le cadre doré ouvragé des fenêtres (coins ornés d'un rubis) ;
   bouton.png, bouton_survol.png, bouton_appui.png : boutons en bois ;
   creux.png       : un cadre enfoncé (autour de la mini-carte).
 
@@ -163,11 +164,52 @@ def creux(taille=16):
     return biseau(a, 2, (40, 24, 12, 255), (150, 102, 60, 255))
 
 
+# ------------------------------------------------------------------ cadre doré
+OR = [(44, 24, 6), (255, 236, 150), (232, 186, 70), (204, 152, 44), (160, 108, 26), (92, 56, 14)]
+
+
+def cadre_dore(taille=32, bord=12):
+    """Le cadre doré ouvragé des fenêtres, dans l'esprit de la frise du titre de Colonization.
+    Les BORDS sont faits de bandes unies (contour, or clair, or, or sombre…), car Godot les
+    étire ; tout l'ornement est dans les quatre COINS, qui ne sont jamais déformés :
+    un bouton d'or carré, en relief, serti d'un losange rouge (un « rubis »).
+    De l'extérieur vers l'intérieur : contour, quatre rangs d'or (du clair au sombre),
+    un filet sombre, un filet rouge, un filet brun, puis le parchemin."""
+    a = np.zeros((taille, taille, 4), np.uint8)
+    a[:, :] = PARCHEMIN_UNI
+    bandes = OR + [(120, 30, 20), (60, 34, 12), (150, 112, 66), (196, 168, 118), None, None]
+    for i, couleur in enumerate(bandes[:bord]):
+        if couleur is None:
+            continue
+        a[i, i:taille - i] = a[taille - 1 - i, i:taille - i] = couleur + (255,)
+        a[i:taille - i, i] = a[i:taille - i, taille - 1 - i] = couleur + (255,)
+    # Les coins : un bouton d'or de 10 × 10, puis un rubis en losange au milieu.
+    bouton = np.zeros((10, 10, 4), np.uint8)
+    bouton[:, :] = OR[2] + (255,)
+    biseau(bouton, 3, OR[1] + (255,), OR[4] + (255,), OR[0] + (255,))
+    for y in range(10):
+        for x in range(10):
+            d = abs(x - 4.5) + abs(y - 4.5)
+            if d <= 2.0:
+                bouton[y, x] = (196, 32, 28, 255)
+            elif d <= 3.0:
+                bouton[y, x] = (90, 14, 10, 255)
+    bouton[3, 4] = bouton[4, 3] = (255, 150, 140, 255)          # reflet du rubis
+    for coin_y, coin_x in [(0, 0), (0, 1), (1, 0), (1, 1)]:
+        b = bouton[:, ::-1] if coin_x else bouton
+        b = b[::-1, :] if coin_y else b
+        y0 = taille - 10 if coin_y else 0
+        x0 = taille - 10 if coin_x else 0
+        a[y0:y0 + 10, x0:x0 + 10] = b
+    return a
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     sauver(bois(), "bois.png")
     sauver(parchemin(), "parchemin.png")
     sauver(cadre(), "cadre.png")
+    sauver(cadre_dore(), "cadre_dore.png")
     for etat in ("normal", "survol", "appui"):
         sauver(bouton(etat), "bouton.png" if etat == "normal" else "bouton_%s.png" % etat)
     sauver(creux(), "creux.png")

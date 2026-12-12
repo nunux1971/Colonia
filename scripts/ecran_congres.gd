@@ -64,6 +64,16 @@ func rafraichir() -> void:
 	var tableau := Control.new()
 	tableau.custom_minimum_size = Vector2(LARGEUR, HAUTEUR)
 	centre.add_child(tableau)
+	# Le cadre doré, posé AUTOUR du tableau (24 pixels de chaque côté), sans fond :
+	# draw_center = false ne dessine que le bord. Il ne capte pas la souris.
+	var dore := Panel.new()
+	var style := ThemeJeu.style_cadre_dore()
+	style.draw_center = false
+	dore.add_theme_stylebox_override("panel", style)
+	dore.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dore.position = Vector2(-24, -24)
+	dore.size = Vector2(LARGEUR + 48, HAUTEUR + 48)
+	tableau.add_child(dore)
 	if _vue == "salle":
 		_salle(tableau)
 	else:

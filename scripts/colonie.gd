@@ -28,6 +28,9 @@ var construits: Array[String] = []
 var projet := "docks"
 var marteaux := 0
 var cloches := 0
+## Les nouvelles de la colonie au dernier tour (naissance, chantier fini, élève formé…) :
+## l'écran de colonie les affiche à l'ouverture. (Pas sauvegardées : c'est passager.)
+var nouvelles := PackedStringArray()
 
 ## Équipement d'une unité : déposé au stock quand elle entre, repris quand on l'équipe aux portes.
 const EQUIPEMENT_SOLDAT := 50       # mousquets : colon → soldat
@@ -56,8 +59,19 @@ func _init(nom_colonie: String, case_colonie: Vector2i, couleur: Color, tour_act
 
 ## Le nom est un nœud enfant (Label) avec un z_index élevé : il passe ainsi
 ## AU-DESSUS des unités et des navires voisins, alors que les maisons restent dessous.
+var _etiquette: Label
+
+
+## Montre ou cache le nom. Comme il passe au-dessus de tout (z_index 10), il passerait
+## aussi au-dessus du brouillard : le jeu le cache tant que la case n'est pas explorée.
+func montrer_nom(oui: bool) -> void:
+	if _etiquette:
+		_etiquette.visible = oui
+
+
 func _creer_etiquette() -> void:
 	var etiquette := Label.new()
+	_etiquette = etiquette
 	etiquette.text = nom
 	etiquette.z_index = 10
 	etiquette.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -701,6 +715,10 @@ func _draw() -> void:
 	Habitats.dessiner(self, Habitats.colonne_colonie(population()), couleur_nation,
 			Habitats.fort_de(construits))
 	_dessiner_fumee()
+	# Le drapeau de la nation flotte sur la colonie (la colonie est déjà redessinée
+	# 8 fois par seconde pour les fumées : le drapeau en profite).
+	Unite.dessiner_drapeau(self, Vector2(4, 14), couleur_nation,
+			Time.get_ticks_msec() / 1000.0 + get_instance_id() % 11, 13.0)
 
 	# Population, en haut à droite, en cyan comme dans l'original.
 	# (Aligné à droite : on mesure la largeur du nombre avec get_string_size.)

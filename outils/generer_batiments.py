@@ -202,6 +202,79 @@ def peaux(d, x, y):
                (150, 104, 62) if k else (120, 84, 50))
 
 
+# ====================================================================== enseignes et détails
+# L'emblème de chaque métier, en 5 × 4 pixels (# = dessiné), pour les enseignes.
+EMBLEMES = {
+    "charp": ["#...#", ".#.#.", "..#..", ".#.#."],      # deux scies croisées
+    "forge": [".###.", "#...#", "#...#", "#...#"],      # un fer à cheval
+    "armu": ["#...#", ".#.#.", "..#..", ".#.#."],       # deux mousquets croisés
+    "distil": ["..#..", ".###.", ".###.", ".###."],     # une bouteille
+    "tabagie": ["..#..", ".###.", "#####", "..#.."],    # une feuille
+    "tisser": ["#####", ".###.", ".###.", "#####"],     # une bobine
+    "pellet": [".###.", ".###.", "#####", "....."],     # un tricorne
+}
+COULEUR_EMBLEME = {"charp": (200, 200, 210), "forge": (70, 70, 80), "armu": (90, 60, 40),
+                   "distil": (60, 120, 70), "tabagie": (120, 150, 60), "tisser": (170, 60, 60),
+                   "pellet": (60, 50, 40)}
+
+
+def emblème(d, x, y, cle):
+    for j, ligne in enumerate(EMBLEMES[cle]):
+        for i, ch in enumerate(ligne):
+            if ch == "#":
+                d.px(x + i, y + j, COULEUR_EMBLEME[cle])
+
+
+def enseigne_pendue(d, x_mur, y, cle):
+    """Niveau 2 : une enseigne de bois pendue à une potence, avec l'emblème du métier."""
+    d.ligne(x_mur, y, x_mur + 9, y, (70, 50, 30))                 # la potence
+    d.px(x_mur + 1, y + 1, (70, 50, 30))
+    d.px(x_mur + 3, y + 1, (60, 60, 60)); d.px(x_mur + 8, y + 1, (60, 60, 60))   # chaînettes
+    d.rect(x_mur + 2, y + 2, x_mur + 9, y + 8, (60, 40, 24))
+    d.rect(x_mur + 3, y + 3, x_mur + 8, y + 7, (232, 214, 170))
+    emblème(d, x_mur + 3, y + 3, cle)
+
+
+def plaque(d, cx, y, cle):
+    """Niveau 3 : une plaque peinte au-dessus de la porte de la manufacture."""
+    d.rect(cx - 6, y, cx + 6, y + 6, (60, 40, 24))
+    d.rect(cx - 5, y + 1, cx + 5, y + 5, (210, 180, 90))
+    emblème(d, cx - 2, y + 1, cle)
+
+
+def billot(d, x):
+    """Niveau 1 : un billot et une hache plantée devant la cabane."""
+    d.rect(x, SOL - 4, x + 4, SOL - 1, RONDIN_O)
+    d.ligne(x, SOL - 4, x + 4, SOL - 4, RONDIN_C)
+    d.ligne(x + 2, SOL - 4, x + 4, SOL - 8, (110, 80, 50))
+    d.px(x + 4, SOL - 9, (170, 170, 180)); d.px(x + 5, SOL - 9, (170, 170, 180))
+
+
+def volets(d, x, y):
+    """Des volets ouverts de part et d'autre d'une fenêtre de 5 × 5."""
+    d.rect(x - 2, y, x - 1, y + 4, (90, 110, 70))
+    d.rect(x + 6, y, x + 7, y + 4, (90, 110, 70))
+
+
+def jardiniere(d, x, y):
+    """Une jardinière fleurie sous une fenêtre (niveau 2)."""
+    d.rect(x - 1, y, x + 6, y + 1, (120, 80, 50))
+    for k in range(0, 7, 2):
+        d.px(x + k - 1, y - 1, (200, 60, 60) if k % 4 else (230, 200, 70))
+        d.px(x + k, y - 1, (70, 130, 60))
+
+
+def lucarne_poulie(d, cx, y_toit):
+    """Niveau 3 : une lucarne de chargement avec sa poulie, au milieu du toit."""
+    d.rect(cx - 4, y_toit - 9, cx + 4, y_toit - 1, BRIQUE)
+    d.poly([(cx - 5, y_toit - 9), (cx, y_toit - 13), (cx + 5, y_toit - 9)], ARDOISE_O)
+    d.rect(cx - 2, y_toit - 7, cx + 2, y_toit - 1, PORTE)
+    d.ligne(cx, y_toit - 12, cx, y_toit - 15, (70, 50, 30))      # la potence de la poulie
+    d.ligne(cx, y_toit - 15, cx + 6, y_toit - 15, (70, 50, 30))
+    d.ligne(cx + 6, y_toit - 15, cx + 6, y_toit - 6, (150, 140, 120))   # la corde
+    d.rect(cx + 5, y_toit - 6, cx + 7, y_toit - 4, (150, 104, 62))      # un ballot
+
+
 # ====================================================================== bâtiments particuliers
 
 def hotel_de_ville(d):
@@ -289,12 +362,21 @@ def generer():
                 ecole(d, niveau)
             else:
                 # Le bâtiment à gauche, l'accessoire du métier à droite, devant.
+                # Chaque niveau a ses détails : billot et volets (cabane) ; enseigne pendue
+                # et jardinières (atelier) ; plaque peinte et lucarne à poulie (manufacture).
                 if niveau == 1:
-                    cabane(d, 8, 50)
+                    y = cabane(d, 8, 50)
+                    volets(d, 12, y + 5)
+                    billot(d, 38)
                 elif niveau == 2:
-                    atelier(d, 6, 60)
+                    y = atelier(d, 6, 60)
+                    jardiniere(d, 10, y + 8)
+                    jardiniere(d, 50, y + 8)
+                    enseigne_pendue(d, 60, y + 8, cle)
                 else:
-                    manufacture(d, 4, 64, fumee=cle in ("forge", "armu", "distil", "pellet", "tisser", "tabagie"))
+                    y = manufacture(d, 4, 64, fumee=cle in ("forge", "armu", "distil", "pellet", "tisser", "tabagie"))
+                    plaque(d, 34, SOL - 18, cle)
+                    lucarne_poulie(d, 30, y)
                 accessoire[cle](d, 66, SOL)
                 if cle == "forge" and niveau >= 2:                         # la forge fume
                     for k in range(4):
