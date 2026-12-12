@@ -12,3 +12,13 @@ venv/
 # Éditeurs
 .vscode/
 .idea/
+
+# Les jeux exportés (trop gros pour GitHub : à publier plutôt dans une « Release »)
+*.exe
+*.pck
+*.x86_64
+Nouveau Monde.sh
+/export/
+
+# Cache de Proton / Wine (créé en lançant le .exe)
+vkd3d-proton.cache.write

@@ -307,6 +307,37 @@ def theme_carte():
     return normaliser(mixer(mel, basse, accords, perc), 0.7)
 
 
+def theme_titre():
+    """Le thème de l'écran de titre : une ouverture maritime, solennelle puis enlevée,
+    en si bémol majeur à 3 temps (un balancement de houle). Composition originale."""
+    noire = 0.42
+    chant = [
+        # appel de cor, large
+        ("F4", 1), ("A#4", 1), ("D5", 1), ("F5", 2), ("D5", 1),
+        ("D#5", 1), ("C5", 1), ("A4", 1), ("A#4", 3),
+        ("G4", 1), ("A#4", 1), ("D#5", 1), ("G5", 2), ("F5", 1),
+        ("D#5", 1), ("D5", 1), ("C5", 1), ("F5", 3),
+        # la houle
+        ("D5", 1), ("D#5", 0.5), ("D5", 0.5), ("C5", 1), ("A#4", 1), ("C5", 1), ("D5", 1),
+        ("D#5", 2), ("C5", 1), ("A4", 3),
+        ("A#4", 1), ("C5", 0.5), ("D5", 0.5), ("D#5", 1), ("F5", 1), ("G5", 1), ("A5", 1),
+        ("A#5", 2), ("F5", 1), ("A#4", 2), (None, 1),
+    ]
+    # Basse : une note par mesure de 3 temps (B♭, E♭, F…).
+    basses = ["A#2", "A#2", "D#3", "A#2", "D#3", "D#3", "F2", "F2",
+              "A#2", "F2", "D#3", "F2", "G2", "D#3", "F2", "A#2"]
+    basse = jouer_melodie([(b, 3) for b in basses], noire, voix_basse)
+    accords = jouer_melodie([(b.replace("2", "4").replace("3", "4"), 3) for b in basses], noire, voix_accord)
+    mel = jouer_melodie(chant, noire, voix_chant)
+    mesure = silence(3 * noire)
+    for temps_frappe, force in [(0, 0.7), (1, 0.3), (2, 0.3)]:
+        coup = decroissance(bruit(0.06), 70) * force
+        d = int(temps_frappe * noire * TAUX)
+        mesure[d:d + len(coup)] += coup
+    perc = np.tile(mesure, len(basses)) * 0.25
+    return normaliser(mixer(mel, basse, accords, perc), 0.7)
+
+
 def theme_guerre():
     """Pendant la guerre d'indépendance : marche en ré mineur, tambours."""
     noire = 0.42
@@ -383,9 +414,11 @@ def hymne(chant, tonique, noire, tambour=True):
 
 
 def hymne_france():
-    """La Marseillaise (Rouget de Lisle, 1792) : « Allons enfants de la Patrie… »"""
+    """La Marseillaise (Rouget de Lisle, 1792) : « Allons enfants de la Patrie… »
+    L'anacrouse « Al-lons » : DEUX notes (croche pointée + double croche) ; « en-fants de
+    la » tombe ensuite sur les quatre temps de la première mesure."""
     chant = [
-        ("G4", 0.25), ("G4", 0.5), ("G4", 0.25),
+        ("G4", 0.75), ("G4", 0.25),
         ("C5", 1), ("C5", 1), ("D5", 1), ("D5", 1),
         ("G5", 1.5), ("E5", 0.5), ("C5", 0.75), ("C5", 0.25), ("E5", 0.75), ("C5", 0.25),
         ("A4", 1), ("F5", 2), ("D5", 0.75), ("B4", 0.25),
@@ -395,7 +428,7 @@ def hymne_france():
         ("F5", 1), ("F5", 1), ("F5", 1), ("G5", 0.75), ("F5", 0.25),
         ("E5", 3), (None, 1),
     ]
-    return hymne(chant, "C", 0.42)
+    return hymne(chant, "C", 0.52)          # environ 115 noires à la minute : une marche
 
 
 def hymne_angleterre():
@@ -414,18 +447,15 @@ def hymne_angleterre():
 
 
 def hymne_hollande():
-    """Het Wilhelmus (XVIᵉ siècle) : « Wilhelmus van Nassouwe… »"""
-    chant = [
+    """Het Wilhelmus (XVIᵉ siècle) : « Wilhelmus van Nassouwe, ben ik van Duitsen bloed… »
+    Début vérifié sur l'incipit de hymnary.org (degrés 5 1 1 2 3 4 2 3 2 3 4 3 2), transposé
+    en sol majeur ; les deux premiers vers sont repris, comme dans l'hymne."""
+    vers = [
         ("D4", 1),
-        ("G4", 1), ("G4", 1), ("A4", 1), ("A4", 1),
-        ("B4", 0.5), ("A4", 0.5), ("B4", 1), ("C5", 1), ("B4", 1),
-        ("A4", 1), ("B4", 1), ("A4", 0.5), ("G4", 0.5), ("A4", 1),
-        ("G4", 2), (None, 1), ("D4", 1),
-        ("G4", 1), ("G4", 1), ("A4", 1), ("A4", 1),
-        ("B4", 0.5), ("A4", 0.5), ("B4", 1), ("C5", 1), ("B4", 1),
-        ("A4", 1), ("B4", 1), ("A4", 0.5), ("G4", 0.5), ("A4", 1),
-        ("G4", 3), (None, 1),
+        ("G4", 1), ("G4", 1), ("A4", 1), ("B4", 1), ("C5", 1), ("A4", 1), ("B4", 2),
+        ("A4", 1), ("B4", 1), ("C5", 1), ("B4", 1), ("A4", 1), ("G4", 1), ("A4", 1), ("G4", 2),
     ]
+    chant = vers + [(None, 1)] + vers[:-1] + [("G4", 3), (None, 1)]
     return hymne(chant, "G", 0.5, tambour=False)
 
 
@@ -461,6 +491,7 @@ if __name__ == "__main__":
     os.makedirs(MUSIQUE, exist_ok=True)
     for nom, fabrique in BRUITAGES.items():
         ecrire_wav(os.path.join(SONS, nom + ".wav"), normaliser(fabrique(), 0.8))
+    ecrire_ogg(os.path.join(MUSIQUE, "titre.ogg"), theme_titre())
     ecrire_ogg(os.path.join(MUSIQUE, "carte.ogg"), theme_carte())
     ecrire_ogg(os.path.join(MUSIQUE, "guerre.ogg"), theme_guerre())
     for nation, fabrique in HYMNES.items():

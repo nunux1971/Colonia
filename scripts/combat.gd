@@ -75,6 +75,7 @@ static func combattre(jeu: Jeu, attaquant: Unite, cible: Vector2i) -> String:
 	var camp = camp_sur(jeu, cible)
 	if camp == null:
 		return "Il n'y a rien à attaquer ici."
+	EffetCombat.jouer(jeu, cible, attaquant.type == "artillerie")
 	var colonie := jeu.colonie_quelconque_en(cible)
 	var defenseurs := unites_du_camp(jeu, camp, cible)
 
@@ -171,6 +172,7 @@ static func combat_naval(jeu: Jeu, attaquant: Unite, defenseur: Unite) -> String
 	var d := float(Regles.COMBAT_NAVAL.get(defenseur.type, [0, 1])[1])
 	if a <= 0.0:
 		return "%s n'est pas armé : il ne peut pas attaquer." % attaquant.nom()
+	EffetCombat.jouer(jeu, defenseur.case, true)
 	attaquant.mouvements_restants = 0
 	attaquant.queue_redraw()
 	var debut := "%s (%.0f) attaque %s (%.0f) : " % [_nom_navire(attaquant), a, _nom_navire(defenseur), d]

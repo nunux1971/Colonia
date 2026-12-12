@@ -317,10 +317,17 @@ class Jeton extends TextureRect:
 	## Facultatif : une fonction appelée par un simple clic (sans glisser) sur le jeton.
 	var clic := Callable()
 
+	## Facultatif : une fonction appelée par un clic DROIT sur le jeton (un menu, souvent).
+	var clic_droit := Callable()
+
 	func _gui_input(event: InputEvent) -> void:
 		if clic.is_valid() and event is InputEventMouseButton and not event.pressed \
 				and event.button_index == MOUSE_BUTTON_LEFT and not get_viewport().gui_is_dragging():
 			clic.call()
+		elif clic_droit.is_valid() and event is InputEventMouseButton and not event.pressed \
+				and event.button_index == MOUSE_BUTTON_RIGHT:
+			clic_droit.call()
+			accept_event()      # le clic droit ne va pas plus loin (pas à la zone)
 
 
 ## Une petite pile (icône + texte) qu'on peut faire glisser : une marchandise.

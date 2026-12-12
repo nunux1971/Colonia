@@ -99,10 +99,10 @@ const ORDRE_PRODUCTION := ["charp", "forge", "armu", "distil", "tabagie", "tisse
 
 ## Les savoirs qu'on peut ENSEIGNER, par niveau d'école (1 = école, 2 = collège,
 ## 3 = université). Un maître ne peut enseigner que dans une école de son niveau ou plus.
+## L'école enseigne les métiers de base : fermier, pêcheur, bûcheron, mineur, charpentier.
 const NIVEAU_SAVOIR := {
-	"fermier": 1, "pecheur": 1, "bucheron": 1, "trappeur": 1, "mineur": 1, "argentier": 1,
-	"sucrier": 1, "tabaculteur": 1, "cotonnier": 1,
-	"charpentier": 2, "forgeron": 2, "armurier": 2, "distillateur": 2, "tabagiste": 2,
+	"fermier": 1, "pecheur": 1, "bucheron": 1, "mineur": 1, "charpentier": 1,
+	"trappeur": 2, "argentier": 2, "sucrier": 2, "tabaculteur": 2, "cotonnier": 2, "forgeron": 2, "armurier": 2, "distillateur": 2, "tabagiste": 2,
 	"tisserand": 2, "pelletier": 2, "pionnier": 2, "eclaireur": 2, "veteran": 2,
 	"homme_etat": 3, "predicateur": 3, "continental": 3,
 }
@@ -138,10 +138,10 @@ const PROJETS := {
 	"eglise":     {"nom": "Église", "marteaux": 64, "outils": 0, "pop": 3,
 			"desc": "Remplace la chapelle : croix doublées."},
 	# --- enseignement
-	"ecole":      {"nom": "École", "marteaux": 64, "outils": 30, "pop": 4,
-			"desc": "1 maître ; enseigne les métiers simples (fermier, pêcheur, mineur…)."},
+	"ecole":      {"nom": "École", "marteaux": 64, "outils": 0, "pop": 4,
+			"desc": "1 maître ; enseigne les métiers de base : fermier, pêcheur, bûcheron, mineur, charpentier."},
 	"college":    {"nom": "Collège", "marteaux": 160, "outils": 50, "pop": 8, "requis": "ecole",
-			"desc": "2 maîtres ; enseigne aussi les métiers d'artisan, éclaireur, pionnier, vétéran."},
+			"desc": "2 maîtres ; enseigne aussi les planteurs, le trappeur, le mineur d'argent, les artisans, l'éclaireur, le pionnier et le vétéran."},
 	"universite": {"nom": "Université", "marteaux": 240, "outils": 100, "pop": 10, "requis": "college",
 			"desc": "3 maîtres ; enseigne tout, y compris homme d'État et prédicateur."},
 	# --- ateliers (niveau 2) et usines (niveau 3)

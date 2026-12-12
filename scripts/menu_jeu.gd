@@ -71,7 +71,8 @@ func _ready() -> void:
 	_menu(barre, "Colonizopédie", [
 		["Unités", "", rapports.encyclopedie_unites], ["Terrains", "", rapports.encyclopedie_terrains],
 		["Ressources", "", rapports.encyclopedie_ressources], ["Constructions", "", rapports.encyclopedie_batiments],
-		["Pères fondateurs", "", rapports.encyclopedie_peres],
+		["Pères fondateurs", "", rapports.encyclopedie_peres], [],
+		["Règles du jeu", "", rapports.encyclopedie_regles],
 	])
 
 

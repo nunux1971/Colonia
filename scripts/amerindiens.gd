@@ -394,6 +394,7 @@ func _colonie_la_plus_proche(case: Vector2i, distance_max: int) -> Colonie:
 ## comme contre les Européens) ; le guerrier a une force de 1, ×1,5 en attaque.
 ## Renvoie le récit. S'il perd, le guerrier est tué.
 func _assaut(b: Brave, c: Colonie) -> String:
+	EffetCombat.jouer(jeu, c.case)
 	var v := b.village
 	var defenseur: Unite = null
 	var d := 1.0 * c.defense()
@@ -497,6 +498,7 @@ func exiger_tribut(_u: Unite, v: Village) -> String:
 
 ## Attaque d'un village. Il faut plusieurs victoires (ses braves) pour le détruire.
 func attaquer(u: Unite, v: Village) -> String:
+	EffetCombat.jouer(jeu, v.case, u.type == "artillerie")
 	var a := Combat.puissance(jeu, u, true, u.case) * _bonus_conquete()
 	var d: float = Village.GENRES[v.genre]["defense"] * (1.25 if v.alarme >= 50 else 1.0)
 	# Des braves armés et montés défendent bien mieux leur village.
@@ -727,6 +729,7 @@ func _tour_guerrier(b: Brave) -> String:
 ## Une de nos unités attaque un guerrier. Renvoie le récit.
 ## Défense du guerrier : 1, ×1,5 en forêt ou sur une colline, ×2 en montagne.
 func combattre_brave(u: Unite, b: Brave) -> String:
+	EffetCombat.jouer(jeu, b.case, u.type == "artillerie")
 	var a := Combat.puissance(jeu, u, true, u.case) * _bonus_conquete()
 	var d := b.force()
 	var carte := jeu.carte

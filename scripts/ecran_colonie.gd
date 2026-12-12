@@ -49,6 +49,8 @@ var _navires_au_port: Callable    # navires sur la case de la colonie
 ## Fournies par le jeu : le prix pour ACHEVER le chantier en payant, et l'achat lui-même
 ## (prix_chantier.call(colonie) → or ; acheter_chantier.call(colonie) → message).
 var prix_chantier := Callable()
+## Fournie par le jeu : activer une unité (on ferme l'écran, elle devient l'unité active).
+var activer_unite := Callable()
 var acheter_chantier := Callable()
 ## L'onglet affiché dans le cadre du bas à droite, comme les trois boutons de l'original :
 ## "production" (la maison), "unites" (le mousquet), "construction" (le marteau).
@@ -129,6 +131,47 @@ func faire_sortir(h: Habitant) -> void:
 		fenetre.popup_centered()
 		return
 	_menu_sortie(h, false)
+
+
+## Clic droit sur un colon au travail (case ou bâtiment) : le faire sortir, ou lui faire
+## oublier sa spécialité sans avoir à le sortir de la colonie.
+func _menu_habitant(h: Habitant) -> void:
+	var menu := PopupMenu.new()
+	menu.add_separator(h.nom())
+	menu.add_item("Sortir aux portes…", 0)
+	var savoir: bool = h.specialite not in ["", "serviteur", "criminel", "converti"] \
+			and Regles.SPECIALITES.has(h.specialite)
+	if savoir:
+		menu.add_item("Oublier sa spécialité  →  colon libre", 1)
+	menu.id_pressed.connect(func(id: int) -> void:
+		if id == 0:
+			faire_sortir(h)
+		else:
+			_oublier_habitant(h))
+	menu.popup_hide.connect(menu.queue_free)
+	add_child(menu)
+	menu.popup(Rect2i(Vector2i(get_viewport().get_mouse_position()), Vector2i.ZERO))
+
+
+func _oublier_habitant(h: Habitant) -> void:
+	# Un maître d'école sans savoir n'enseigne plus rien : on le retire d'abord de l'école.
+	if h.poste == "batiment" and h.batiment == "ecole":
+		_apres("Retirez d'abord ce maître de l'école.")
+		return
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = "Oublier sa spécialité ?"
+	fenetre.dialog_text = "%s redeviendra un simple colon libre.\nSon savoir sera perdu : c'est définitif." % h.nom()
+	fenetre.ok_button_text = "Oui, colon libre"
+	fenetre.cancel_button_text = "Annuler"
+	fenetre.confirmed.connect(func() -> void:
+		var avant := h.nom()
+		h.specialite = ""
+		colonie.queue_redraw()
+		_apres("%s est maintenant un colon libre." % avant))
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
 
 
 ## Le menu « que devient-il en sortant ? ». abandon : c'est le dernier colon.
@@ -220,6 +263,8 @@ func _menu_equipement(u: Unite) -> void:
 		choix.append(["Rendre les chevaux", true, _desequiper.bind(u, "Chevaux"), ""])
 	if u.type == "pionnier":
 		choix.append(["Rendre les outils (%d)" % u.outils, true, _desequiper.bind(u, "Outils"), ""])
+	if u.peut_oublier_specialite():
+		choix.append(["Oublier sa spécialité  →  colon libre", true, _confirmer_retrograder.bind(u), ""])
 	if choix.is_empty():
 		return
 	menu.add_separator(u.nom())
@@ -235,6 +280,58 @@ func _menu_equipement(u: Unite) -> void:
 	menu.popup_hide.connect(menu.queue_free)
 	add_child(menu)
 	menu.popup(Rect2i(Vector2i(get_viewport().get_mouse_position()), Vector2i.ZERO))
+
+
+## Clic droit sur une unité (aux portes, dans l'onglet « unités », ou un navire au port) :
+## ses ORDRES. « Activer » ferme l'écran et en fait l'unité active sur la carte.
+func _menu_ordres(u: Unite) -> void:
+	var menu := PopupMenu.new()
+	var etat := u.texte_ordres()
+	menu.add_separator(u.nom() + ("  (%s)" % etat if etat != "" else ""))
+	var actions: Array[Callable] = []
+	var ajouter := func(texte: String, action: Callable) -> void:
+		menu.add_item(texte, actions.size())
+		actions.append(action)
+	if activer_unite.is_valid():
+		ajouter.call("Activer", func() -> void:
+			fermer()
+			activer_unite.call(u))
+	if not u.fortifie:
+		ajouter.call("Fortifier", func() -> void:
+			u.annuler_ordres()
+			u.fortifie = true
+			_apres("%s se fortifie." % u.nom()))
+	if not u.sentinelle:
+		ajouter.call("Sentinelle", func() -> void:
+			u.annuler_ordres()
+			u.sentinelle = true
+			_apres("%s monte la garde (sentinelle)." % u.nom()))
+	if u.fortifie or u.sentinelle or not u.chemin.is_empty() or u.travail != "" or u.vers_europe:
+		ajouter.call("Annuler les ordres", func() -> void:
+			u.annuler_ordres()
+			_apres("%s n'a plus d'ordres." % u.nom()))
+	menu.id_pressed.connect(func(id: int) -> void:
+		actions[id].call())
+	menu.popup_hide.connect(menu.queue_free)
+	add_child(menu)
+	menu.popup(Rect2i(Vector2i(get_viewport().get_mouse_position()), Vector2i.ZERO))
+
+
+## Rétrograder un spécialiste en colon libre : on demande confirmation (c'est définitif).
+func _confirmer_retrograder(u: Unite) -> void:
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = "Oublier sa spécialité ?"
+	fenetre.dialog_text = "%s redeviendra un simple colon libre.\nSon savoir sera perdu : c'est définitif." % u.nom()
+	fenetre.ok_button_text = "Oui, colon libre"
+	fenetre.cancel_button_text = "Annuler"
+	fenetre.confirmed.connect(func() -> void:
+		var avant := u.nom()
+		u.oublier_specialite()
+		_apres("%s est maintenant un %s." % [avant, u.nom().to_lower()]))
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
 
 
 func _desequiper(u: Unite, quoi: String) -> void:
@@ -316,6 +413,25 @@ func decharger(navire: Unite, i: int, quantite := -1) -> void:
 	_apres("%d %s déchargés à l'entrepôt." % [n, String(cale["bien"]).to_lower()])
 
 
+## Transborde une cale d'un transport à l'autre (chariot → navire, navire → chariot…),
+## sans passer par l'entrepôt. « quantite » < 0 : tout ce qui tient.
+func transborder(depuis: Unite, i: int, vers: Unite, quantite := -1) -> void:
+	var cale: Dictionary = depuis.marchandises[i]
+	var bien: String = cale["bien"]
+	var voulu: int = cale["quantite"] if quantite < 0 else mini(quantite, cale["quantite"])
+	var charge := vers.charger(bien, voulu)
+	if charge <= 0:
+		_apres("Plus de place à bord de %s." % vers.nom().to_lower())
+		return
+	cale["quantite"] -= charge
+	if cale["quantite"] <= 0:
+		depuis.marchandises.remove_at(i)
+	depuis.annuler_ordres()
+	vers.annuler_ordres()
+	depuis.queue_redraw()
+	_apres("%d %s passent de %s à %s." % [charge, bien.to_lower(), depuis.nom().to_lower(), vers.nom().to_lower()])
+
+
 ## Après chaque action, la colonie se redessine aussi sur la carte (population…).
 func _apres(message: String) -> void:
 	colonie.queue_redraw()
@@ -358,14 +474,28 @@ func _depot_equipement(data: Dictionary, u: Unite) -> void:
 	equiper(u, data["bien"])
 
 
-## Un navire accepte une marchandise du stock (chargement) ou une unité aux portes (embarquement).
+## Un navire accepte une marchandise du stock (chargement), une unité aux portes
+## (embarquement), ou une cale d'un AUTRE transport au port (transbordement direct,
+## chariot ↔ navire, sans passer par l'entrepôt).
 func _accepte_navire(data: Dictionary) -> bool:
-	if data.has("bien"):
+	if data.has("bien") or data.has("cale"):
 		return true
 	return data.has("unite") and not data["unite"].est_a_bord() and not data["unite"].est_navire()
 
 
 func _depot_navire(data: Dictionary, navire: Unite) -> void:
+	if data.has("cale"):
+		var depuis: Unite = data["navire"]
+		if depuis == navire:
+			return                     # lâchée sur son propre transport : rien à faire
+		var i: int = data["cale"]
+		var cale: Dictionary = depuis.marchandises[i]
+		if choisir_quantite(data):
+			demander_quantite("Transborder : %s" % cale["bien"], mini(cale["quantite"], navire.place_pour(cale["bien"])),
+					func(n: int) -> void: transborder(depuis, i, navire, n))
+		else:
+			transborder(depuis, i, navire)
+		return
 	if data.has("bien"):
 		var bien: String = data["bien"]
 		if choisir_quantite(data):
@@ -407,6 +537,9 @@ func rafraichir() -> void:
 	for i in Regles.ORDRE_BATIMENTS.size():
 		var cle: String = Regles.ORDRE_BATIMENTS[i]
 		_placer(tableau, _batiment(cle, r), Rect2(6 + (i % 4) * 250, 54 + (i / 4) * 206, 244, 204))
+	# La place libre de la dernière rangée : les AUTRES constructions (docks, entrepôt,
+	# palissade, imprimerie…), qui ne sont pas des ateliers et n'apparaissaient nulle part.
+	_placer(tableau, _autres_constructions(), Rect2(510, 470, 490, 200))
 
 	# Les TERRES : la grille des 9 cases sur le bois, et ce qu'il faut savoir dessous.
 	_placer(tableau, _terres(r), Rect2(1065, 62, 3 * TAILLE_CASE, 3 * TAILLE_CASE))
@@ -503,6 +636,40 @@ func _en_tete_colonie() -> Control:
 	ligne.add_child(bouton)
 	panneau.add_child(ligne)
 	return panneau
+
+
+## La liste des constructions qui ne sont pas des ateliers : en encre foncée celles qui
+## sont bâties, en pâle celles qui restent à faire (l'infobulle dit à quoi elles servent).
+func _autres_constructions() -> Control:
+	var cadre := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.95, 0.88, 0.7, 0.55)
+	st.border_color = Color(0.45, 0.32, 0.18, 0.8)
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(6)
+	st.set_content_margin_all(8)
+	cadre.add_theme_stylebox_override("panel", st)
+	var pile := VBoxContainer.new()
+	cadre.add_child(pile)
+	pile.add_child(_label("Autres constructions", 15))
+	var ateliers := {}
+	for niveaux in Regles.NIVEAUX.values():
+		for n in niveaux:
+			ateliers[n[0]] = true
+	var liste := HFlowContainer.new()
+	liste.add_theme_constant_override("h_separation", 14)
+	liste.add_theme_constant_override("v_separation", 2)
+	pile.add_child(liste)
+	for cle in Regles.ORDRE_PROJETS:
+		var p: Dictionary = Regles.PROJETS[cle]
+		if ateliers.has(cle) or p.has("unite"):
+			continue
+		var bati: bool = cle in colonie.construits
+		var nom := _label(p["nom"], 15, ENCRE if bati else Color(0.35, 0.28, 0.2, 0.45))
+		nom.mouse_filter = Control.MOUSE_FILTER_STOP
+		nom.tooltip_text = "%s%s\n%s" % [p["nom"], "" if bati else " (pas encore construit)", p.get("desc", "")]
+		liste.add_child(nom)
+	return cadre
 
 
 # ------------------------------------------------------------------ terres, construction, portes
@@ -603,6 +770,7 @@ func _case(d: Vector2i, r: Dictionary) -> Control:
 		var jeton := _jeton(Unite.sprite(h.type, h.specialite), {"habitant": h}, zone,
 				"%s : faites-le glisser vers un autre poste" % h.nom())
 		jeton.position = Vector2((TAILLE_CASE - TAILLE_JETON) / 2.0, 4)
+		jeton.clic_droit = _menu_habitant.bind(h)
 		zone.add_child(jeton)
 
 		# La production, sur un bandeau sombre en bas de la case.
@@ -673,6 +841,8 @@ func _portes() -> Control:
 		j.recoit = _depot_equipement.bind(u)
 		# Un clic : le menu d'équipement (armer, monter à cheval, prendre des outils…).
 		j.clic = _menu_equipement.bind(u)
+		# Un clic droit : ses ordres (activer, fortifier, sentinelle…).
+		j.clic_droit = _menu_ordres.bind(u)
 		rangee.add_child(j)
 	pile.add_child(rangee)
 	# Le mode d'emploi passe dans l'infobulle (souris immobile sur la zone) : ça fait gagner
@@ -737,6 +907,7 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 			var j := _jeton(Unite.sprite(h.type, h.specialite), {"habitant": h}, zone,
 					"%s : faites-le glisser vers un autre poste" % h.nom())
 			j.position = place
+			j.clic_droit = _menu_habitant.bind(h)
 			zone.add_child(j)
 		else:
 			# Un simple ColorRect, SANS ancres : _place_vide() en pose qui l'étirent sur
@@ -754,7 +925,7 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 			lignes.append("%s : %d / %d tours" % [maitre.nom(), maitre.enseignement, Regles.DUREE_ENSEIGNEMENT])
 		zone.tooltip_text = ("Glissez ici un expert : il formera les colons de la colonie\n" +
 				"(criminel → serviteur → colon libre → expert), un élève tous les %d tours.\n" +
-				"École : métiers simples. Collège : artisans, éclaireur, pionnier, vétéran.\n" +
+				"École : fermier, pêcheur, bûcheron, mineur, charpentier.\nCollège : planteurs, trappeur, mineur d'argent, artisans, éclaireur, pionnier, vétéran.\n" +
 				"Université : tous les savoirs, y compris homme d'État et prédicateur.\n\n%s") % [
 				Regles.DUREE_ENSEIGNEMENT, "\n".join(lignes) if not lignes.is_empty() else "Aucun maître."]
 		return zone
@@ -803,6 +974,8 @@ func _port() -> Control:
 
 func _carte_navire(navire: Unite) -> Control:
 	var zone := _zone_panneau(PARCHEMIN_FONCE, _accepte_navire, _depot_navire.bind(navire))
+	zone.clic_droit = _menu_ordres.bind(navire)       # clic droit sur la carte : ses ordres
+	zone.tooltip_text = "%s : clic droit pour ses ordres (activer, fortifier, sentinelle)." % navire.nom()
 	var pile := VBoxContainer.new()
 	pile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zone.add_child(pile)
@@ -986,6 +1159,7 @@ func _vue_unites() -> Control:
 			u.sentinelle = false
 			u.queue_redraw()
 			_apres("%s %s." % [u.nom(), "se fortifie" if u.fortifie else "quitte ses retranchements"])
+		j.clic_droit = _menu_ordres.bind(u)
 		if u.fortifie:
 			# Le « F » de l'original, dans un petit fanion bleu.
 			var f := _label("F", 18, Color.WHITE, true)

@@ -164,6 +164,9 @@ var fortifie := false
 var sentinelle := false
 ## Une ROUTE COMMERCIALE (chariots et navires) : voir routes_commerciales.gd. {} = aucune.
 var route := {}
+## Une case VISÉE au bout d'un trajet (un village à visiter, un ennemi à attaquer…) :
+## l'unité marche jusqu'à côté, puis y entre (voir Jeu.avancer_sur_chemin). (-1, -1) = rien.
+var viser := Vector2i(-1, -1)
 ## La valeur d'un convoi de trésor, en pièces d'or.
 var valeur := 0
 ## Une artillerie vaincue n'est pas détruite tout de suite : elle est ENDOMMAGÉE (plus
@@ -223,11 +226,27 @@ func annuler_ordres() -> bool:
 	fortifie = false
 	sentinelle = false
 	chemin.clear()
+	viser = Vector2i(-1, -1)
 	vers_europe = false
 	travail = ""
 	tours_travail = 0
 	queue_redraw()
 	return avait
+
+
+## Les spécialités qu'on peut OUBLIER pour redevenir colon libre (l'ordre « Effacer la
+## spécialité » de l'original). Pas les serviteurs, criminels ni convertis : ce sont des
+## conditions, pas des savoirs (et un colon libre vaut mieux).
+func peut_oublier_specialite() -> bool:
+	return proprietaire == "" and specialite not in ["", "serviteur", "criminel", "converti"] \
+			and Regles.SPECIALITES.has(specialite)
+
+
+## L'unité oublie sa spécialité : elle redevient colon libre (soldat, pionnier… sans grade).
+## (À ne pas confondre avec retrograder(), plus bas : le recul d'un cran après une défaite.)
+func oublier_specialite() -> void:
+	specialite = ""
+	queue_redraw()
 
 
 ## Son état, en quelques mots (« fortifié », « en sentinelle »…), ou "".

@@ -199,6 +199,10 @@ func _ready() -> void:
 	ecran_colonie.infos_jeu = func() -> String:
 		return "%s   ·   Or : %d" % [date_texte(), europe.tresor]
 	ecran_colonie.prix_chantier = prix_chantier
+	ecran_colonie.activer_unite = func(u: Unite) -> void:
+		u.annuler_ordres()
+		selectionner(u)
+		afficher_message("%s attend vos ordres." % u.nom())
 	ecran_colonie.acheter_chantier = acheter_chantier
 	ecran_europe = EcranEurope.new()
 	couche.add_child(ecran_europe)
@@ -562,6 +566,7 @@ func deplacer_unite_active(direction: Vector2i) -> void:
 	if unite_active == null:
 		return
 	unite_active.chemin.clear()
+	unite_active.viser = Vector2i(-1, -1)
 	unite_active.vers_europe = false
 	deplacer_unite(unite_active, direction, true)
 	annoncer_rencontres()
@@ -800,7 +805,8 @@ func transferer_unite(u: Unite, nouveau: String) -> void:
 	u.travail = ""
 	u.objectif = {}
 	u.fortifie = false
-	if u.est_militaire():
+	# Les soldats capturés sont désarmés ; un canon, lui, reste un canon (endommagé ou non).
+	if u.est_militaire() and u.type != "artillerie":
 		u.changer_type("colon")
 	if nouveau == "":
 		unites.append(u)
@@ -874,6 +880,12 @@ func _evacuer_navires(c: Colonie) -> void:
 			retirer_unite(navire)
 		else:
 			navire.deplacer_vers(refuge, 0)
+
+
+## Une colonie rivale disparaît (sa nation s'est retirée du Nouveau Monde).
+func retirer_colonie_rivale(c: Colonie) -> void:
+	colonies_rivales.erase(c)
+	c.queue_free()
 
 
 ## Le dernier colon est sorti : la colonie disparaît (sa route reste).
@@ -1239,6 +1251,43 @@ func donner_destination(u: Unite, cible: Vector2i, europe_ensuite := false) -> v
 			and not carte.est_eau(cible.x, cible.y) and colonie_en(cible) == null:
 		_proposer_debarquement(u, cible)
 		return
+	# Une case VOISINE (en diagonale aussi) : on y va comme au clavier. Le calcul de trajet
+	# évite les villages, les colonies et unités rivales… qui sont justement ce qu'on vise
+	# quand on glisse une unité dessus (visiter, commercer, attaquer).
+	var ecart := cible - u.case
+	if not europe_ensuite and maxi(absi(ecart.x), absi(ecart.y)) == 1:
+		if u == unite_active:
+			deplacer_unite_active(ecart)
+		else:
+			u.chemin.clear()
+			deplacer_unite(u, ecart, true)
+		if u == unite_active and u.mouvements_restants <= 0:
+			selectionner(unite_suivante())
+		mettre_a_jour_infos()
+		return
+	u.viser = Vector2i(-1, -1)
+	# Un village, une colonie rivale, un ennemi plus loin : on marche jusqu'à la case
+	# voisine la plus proche, et on y entrera en arrivant (visite, commerce, attaque).
+	if _est_cible(cible):
+		var meilleur: Array[Vector2i] = []
+		for d in Colonie.VOISINES:
+			var v: Vector2i = cible + d
+			if not carte.dans_la_carte(v.x, v.y) or _est_cible(v):
+				continue
+			var trajet := calculer_chemin(u, v)
+			if not trajet.is_empty() and (meilleur.is_empty() or trajet.size() < meilleur.size()):
+				meilleur = trajet
+		if meilleur.is_empty():
+			afficher_message("%s ne trouve aucun chemin jusque-là." % u.nom())
+			return
+		u.chemin = meilleur
+		u.viser = cible
+		u.vers_europe = false
+		afficher_message("%s se met en route (%d case%s)." % [u.nom(), meilleur.size() + 1, "s" if meilleur.size() > 0 else ""])
+		avancer_sur_chemin(u)
+		if u == unite_active and (u.mouvements_restants <= 0 or not u.chemin.is_empty()):
+			selectionner(unite_suivante())
+		return
 	var parcours := calculer_chemin(u, cible)
 	if parcours.is_empty():
 		afficher_message("%s ne trouve aucun chemin jusque-là." % u.nom())
@@ -1321,6 +1370,26 @@ func avancer_sur_chemin(u: Unite) -> void:
 		partir_vers_europe(u)
 	if u.chemin.is_empty() and u.debarquer_en != Vector2i(-1, -1):
 		_debarquement_prevu(u)
+	# Arrivé à côté de la case visée : on y entre (s'il reste du mouvement ; sinon, au
+	# prochain tour).
+	if u.chemin.is_empty() and u.viser != Vector2i(-1, -1):
+		var ecart := u.viser - u.case
+		if maxi(absi(ecart.x), absi(ecart.y)) != 1 or not _est_cible(u.viser):
+			u.viser = Vector2i(-1, -1)          # la cible a bougé ou disparu : on s'arrête
+		elif u.mouvements_restants > 0:
+			u.viser = Vector2i(-1, -1)
+			deplacer_unite(u, ecart, true)
+
+
+## Une case qui est une CIBLE (on y entre pour agir, pas pour s'y installer) : un village,
+## une colonie rivale, une unité rivale ou un guerrier amérindien.
+func _est_cible(case: Vector2i) -> bool:
+	if amerindiens.village_en(case) != null or amerindiens.brave_en(case) != null:
+		return true
+	var c := colonie_quelconque_en(case)
+	if c != null and c.proprietaire != "":
+		return true
+	return unite_rivale_en(case) != null
 
 
 ## Touche G : menu des destinations (colonies ; et l'Europe pour un navire).
@@ -1881,7 +1950,7 @@ func fin_du_tour() -> void:
 	# Les unités qui ont un « aller à » poursuivent leur route.
 	# (duplicate : un navire qui part pour l'Europe quitte la liste pendant qu'on la parcourt.)
 	for u in unites.duplicate():
-		if not u.chemin.is_empty():
+		if not u.chemin.is_empty() or u.viser != Vector2i(-1, -1):
 			avancer_sur_chemin(u)
 	selectionner(unite_suivante())
 	# La sauvegarde automatique, tous les 5 tours (emplacement « automatique »), une fois
@@ -2039,6 +2108,72 @@ func _choisir_pere(cle: String) -> void:
 	mettre_a_jour_infos()
 
 
+## La dernière colonie d'une nation qui se retire : on peut l'acheter (elle devient
+## nôtre, avec ses habitants et ses bâtiments) ; sinon elle est abandonnée.
+func _proposer_achat_colonie(c: Colonie) -> void:
+	var prix := 500 + 400 * c.population()
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = "Une colonie à vendre"
+	fenetre.dialog_text = ("Les %s quittent le Nouveau Monde. Leur couronne nous propose leur dernière colonie,\n" +
+			"%s (%d habitant%s), pour %d pièces d'or.\n\nSi nous refusons, elle sera abandonnée.") % [
+			rivaux.nom_peuple(c.proprietaire), c.nom, c.population(), "s" if c.population() > 1 else "", prix]
+	fenetre.ok_button_text = "Acheter (%d or)" % prix if europe.tresor >= prix else "Pas assez d'or"
+	fenetre.get_ok_button().disabled = europe.tresor < prix
+	fenetre.cancel_button_text = "Refuser"
+	fenetre.confirmed.connect(func() -> void:
+		europe.tresor -= prix
+		capturer_colonie(c, "", null)
+		Sons.jouer("fanfare")
+		afficher_message("%s est désormais une de nos colonies." % c.nom)
+		mettre_a_jour_infos())
+	fenetre.canceled.connect(func() -> void:
+		retirer_colonie_rivale(c)
+		afficher_message("%s est abandonnée par ses habitants." % c.nom))
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
+
+
+## Les MERCENAIRES : quand une guerre éclate, une compagnie de soldats aguerris propose
+## parfois ses services (une chance sur deux). Ils débarquent aussitôt dans notre colonie
+## côtière la plus peuplée. Le prix dépend de la difficulté.
+const MERCENAIRES := {"soldat": 2, "dragon": 1, "artillerie": 1}
+
+
+func _proposer_mercenaires(nation: String) -> void:
+	if randf() >= 0.5:
+		return
+	var accueil: Colonie = null
+	for c in colonies:
+		if c.est_cotiere(carte) and (accueil == null or c.population() > accueil.population()):
+			accueil = c
+	var prix := int(2000 * Regles.reglage("armee"))
+	if accueil == null or europe.tresor < prix:
+		return
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = "Des mercenaires"
+	fenetre.dialog_text = ("Apprenant la guerre contre les %s, une compagnie de mercenaires offre ses services :\n" +
+			"2 soldats vétérans, 1 dragon vétéran et 1 canon, pour %d pièces d'or.\n\n" +
+			"Ils débarqueraient aussitôt à %s.") % [rivaux.nom_peuple(nation), prix, accueil.nom]
+	fenetre.ok_button_text = "Engager (%d or)" % prix
+	fenetre.cancel_button_text = "Refuser"
+	fenetre.confirmed.connect(func() -> void:
+		if europe.tresor < prix or not accueil in colonies:
+			return
+		europe.tresor -= prix
+		for type in MERCENAIRES:
+			for i in MERCENAIRES[type]:
+				creer_unite(type, accueil.case, "veteran" if type != "artillerie" else "")
+		Sons.jouer("tambour")
+		afficher_message("Les mercenaires débarquent à %s." % accueil.nom)
+		mettre_a_jour_infos())
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
+
+
 ## « Proclamer l'indépendance » : refus s'il n'y a pas assez de soutien, sinon on
 ## demande confirmation (c'est la décision la plus grave de la partie).
 func _proposer_independance() -> void:
@@ -2159,6 +2294,17 @@ func _verifier_fin_de_guerre() -> void:
 
 ## Après le tour des rivaux : déclarations de guerre et propositions de paix.
 func annoncer_diplomatie() -> void:
+	# Une nation s'est retirée : sa dernière colonie est à vendre.
+	while not rivaux.colonies_a_vendre.is_empty():
+		_proposer_achat_colonie(rivaux.colonies_a_vendre.pop_front())
+	# Les guerres du roi : on n'a pas le choix… mais des mercenaires proposent parfois
+	# leurs services.
+	while not rivaux.guerres_du_roi.is_empty():
+		var nation: String = rivaux.guerres_du_roi.pop_front()
+		_annoncer("Le roi déclare la guerre", ("Sa Majesté a déclaré la guerre aux %s en Europe.\n" +
+				"Nos colonies sont désormais en guerre avec les leurs : fortifiez-vous !\n" +
+				"(La paix viendra quand les deux couronnes le voudront.)") % rivaux.nom_peuple(nation), "Aux armes !")
+		_proposer_mercenaires(nation)
 	while not rivaux.guerres_a_annoncer.is_empty():
 		var nation: String = rivaux.guerres_a_annoncer.pop_front()
 		_annoncer("Guerre !", "Les %s vous déclarent la guerre !\nFortifiez vos colonies (touche F) et armez vos colons."
@@ -2259,6 +2405,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			afficher_message("Musique : %s." % ("oui" if sons.basculer_musique() else "non"))
 		elif event.keycode == KEY_N:
 			afficher_message("Bruitages : %s." % ("oui" if sons.basculer_bruitages() else "non"))
+		elif event.keycode == KEY_F12:
+			# Le menu de test (seulement quand on lance le jeu depuis Godot) : voir triche.gd.
+			Triche.ouvrir(self)
 		elif event.keycode == KEY_F5:
 			enregistrer_partie()
 		elif event.keycode == KEY_F9:
@@ -2392,6 +2541,21 @@ func ouvrir_menu_ordres(case: Vector2i) -> void:
 			ajouter.call("Annuler les ordres", func() -> void:
 				u.annuler_ordres()
 				_apres_ordre(u, "%s n'a plus d'ordres." % u.nom()))
+		if u.peut_oublier_specialite():
+			ajouter.call("Oublier sa spécialité (→ colon libre)", func() -> void:
+				var fenetre := ConfirmationDialog.new()
+				fenetre.title = "Oublier sa spécialité ?"
+				fenetre.dialog_text = "%s redeviendra un simple colon libre.\nSon savoir sera perdu : c'est définitif." % u.nom()
+				fenetre.ok_button_text = "Oui, colon libre"
+				fenetre.cancel_button_text = "Annuler"
+				fenetre.confirmed.connect(func() -> void:
+					var avant := u.nom()
+					u.oublier_specialite()
+					_apres_ordre(u, "%s est maintenant un %s." % [avant, u.nom().to_lower()]))
+				fenetre.confirmed.connect(fenetre.queue_free)
+				fenetre.canceled.connect(fenetre.queue_free)
+				add_child(fenetre)
+				fenetre.popup_centered())
 		if u.est_navire() or u.type == "chariot":
 			if u.route.is_empty():
 				ajouter.call("Route commerciale…", func() -> void:

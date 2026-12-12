@@ -255,7 +255,12 @@ func encyclopedie_unites() -> void:
 		elif Regles.COMBAT_NAVAL.has(type):
 			force = "%d / %d" % [Regles.COMBAT_NAVAL[type][0], Regles.COMBAT_NAVAL[type][1]]
 		lignes.append([t["nom"], t["mouvements"], t.get("capacite", 0), force])
-	fenetre("Colonizopédie : unités", "Attaque / défense. Un vétéran se bat 50 % mieux, l'armée continentale deux fois mieux.",
+	# Les guerriers amérindiens (ils ne sont pas dans Unite.TYPES : voir brave.gd).
+	lignes.append(["Guerrier amérindien", 2, 0, "1 (+1 armé, +1 monté)"])
+	lignes.append(["Guerrier monté", 4, 0, "2 (3 s'il est aussi armé)"])
+	fenetre("Colonizopédie : unités", ("Attaque / défense. Un vétéran se bat 50 % mieux, l'armée continentale deux fois mieux.\n" +
+			"L'artillerie vaincue est d'abord endommagée (−40 %), puis détruite ; hors d'une colonie, elle se défend mal (−75 %).\n" +
+			"Le convoi de trésor ne se bat pas : attaqué, il est pillé. Seul un galion peut l'embarquer."),
 			["Unité", "Mouvements", "Cales", "Attaque / Défense"], lignes)
 
 
@@ -282,6 +287,53 @@ func encyclopedie_peres() -> void:
 		var p: Dictionary = Congres.PERES[cle]
 		lignes.append([p["nom"], p["domaine"], p["effet"], "au Congrès" if cle in jeu.congres.membres else ""])
 	fenetre("Colonizopédie : pères fondateurs", "", ["Père fondateur", "Domaine", "Effet", ""], lignes)
+
+
+## Les règles du jeu, en clair : une page pour tout ce qui ne tient pas dans un tableau.
+const REGLES_DU_JEU := [
+	["Le calendrier", "Un tour par an jusqu'en 1600, puis deux (printemps et automne). La partie s'arrête en 1850."],
+	["Fils de la Liberté", "Les cloches (hôtel de ville, imprimerie, journal, hommes d'État) font grandir le soutien à l'indépendance. À 50 % de soutien, chaque travailleur produit +1 ; à 100 %, +2."],
+	["Tories", "Les colons fidèles au roi. Au-delà d'un seuil (6 en Conquistador, de 10 à 4 selon la difficulté), chaque travailleur produit 1 de moins ; au-delà du double, 2 de moins. Il faut des cloches !"],
+	["Élevage", "À partir de 2 chevaux, le troupeau grandit quand la colonie a de la nourriture en trop : au plus 1 poulain par tranche de 10 chevaux (+1), chacun mange 1 de nourriture, jamais plus de la moitié du surplus."],
+	["Enseignement", "École : fermier, pêcheur, bûcheron, mineur, charpentier. Collège : planteurs, trappeur, mineur d'argent, artisans, éclaireur, pionnier, vétéran. Université : homme d'État, prédicateur, armée continentale. Un élève tous les 6 tours : criminel → serviteur → colon libre → expert."],
+	["Villages amérindiens", "Ils instruisent les colons libres et les serviteurs (pas les criminels). Une tribu inquiète vient parfois exiger un tribut : céder l'apaise, refuser l'irrite."],
+	["Guerriers armés et montés", "Une tribu qui possède 25 mousquets a des guerriers armés ; 25 chevaux, des guerriers montés (deux fois plus rapides). Ils les achètent, les pillent, ou les prennent à nos soldats vaincus."],
+	["Trésors", "Une cité oubliée ou une grande cité conquise donne un convoi de trésor. Dans une colonie côtière, le roi l'emporte en Europe contre la moitié (rien avec Cortés) ; un galion le vend en Europe, impôt déduit."],
+	["Équiper une unité", "Aux portes d'une colonie, cliquez sur une unité : 50 mousquets font un soldat, 50 chevaux un éclaireur (ou un dragon d'un soldat), des outils un pionnier. On peut aussi rendre l'équipement, ou oublier sa spécialité."],
+	["Ordres", "Clic droit sur une case : activer, fortifier, sentinelle, annuler les ordres, route commerciale. Charger un navire ou un chariot annule ses ordres."],
+	["Indépendance", "Il faut 50 % de soutien. Le roi ferme ses ports et envoie son armée par vagues, avec ses vaisseaux de ligne. Les colonies acquises à la cause se défendent 50 % mieux. À 1 500 cloches sonnées pendant la guerre, une puissance étrangère intervient à nos côtés."],
+	["Sauvegardes", "F5 : enregistrer dans un des 8 emplacements. F9 : charger. Une sauvegarde automatique est faite tous les 5 tours."],
+]
+
+
+func encyclopedie_regles() -> void:
+	var f := AcceptDialog.new()
+	f.title = "Colonizopédie : règles du jeu"
+	f.ok_button_text = "Fermer"
+	var defile := ScrollContainer.new()
+	var ecran := jeu.get_viewport_rect().size
+	defile.custom_minimum_size = Vector2(minf(ecran.x - 160, 980), minf(ecran.y - 220, 700))
+	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var pile := VBoxContainer.new()
+	pile.add_theme_constant_override("separation", 10)
+	pile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	defile.add_child(pile)
+	for r in REGLES_DU_JEU:
+		var titre := Label.new()
+		titre.text = r[0]
+		titre.add_theme_color_override("font_color", Color(1, 0.85, 0.45))
+		pile.add_child(titre)
+		var texte := Label.new()
+		texte.text = r[1]
+		# Retour à la ligne automatique : le texte suit la largeur de la fenêtre.
+		texte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		texte.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pile.add_child(texte)
+	f.add_child(defile)
+	f.confirmed.connect(f.queue_free)
+	f.canceled.connect(f.queue_free)
+	jeu.add_child(f)
+	f.popup_centered()
 
 
 func encyclopedie_ressources() -> void:

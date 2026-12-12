@@ -1,8 +1,9 @@
-## L'ÉCRAN DE TITRE, puis le choix de la partie (comme dans l'original) :
-##   - le menu : nouvelle partie, charger la partie, quitter ;
-##   - la nouvelle partie : la NATION (chacune a son atout), la DIFFICULTÉ (de Découvreur
-##     à Vice-roi), la taille du Nouveau Monde, une graine facultative et, en Amérique,
-##     le LIEU D'ARRIVÉE (une région de la liste, ou un point cliqué sur la carte).
+## L'ÉCRAN DE TITRE, puis le choix de la partie, ÉTAPE PAR ÉTAPE comme dans l'original :
+##   - le menu : commencer dans un Nouveau Monde inconnu, en Amérique, personnaliser le
+##     Nouveau Monde, charger une partie, quitter ;
+##   - puis une question à la fois : la DIFFICULTÉ, la NATION (on entend son hymne), le
+##     monde (seulement si on personnalise : sorte de carte, taille, numéro) et, en
+##     Amérique, le LIEU D'ARRIVÉE (une région de la liste, ou un point cliqué sur la carte).
 ## Les choix sont rangés dans Jeu.parametres, puis on change de scène vers le jeu.
 ## (C'est la scène principale du projet : scenes/titre.tscn.)
 extends Control
@@ -17,7 +18,8 @@ const TAILLES := [
 
 var _menu: Control
 var _choix: Control
-var _nation := "france"
+## Pas de nation par défaut : le joueur doit choisir (et entend alors son hymne).
+var _nation := ""
 var _difficulte := 2
 var _taille := 1
 ## La sorte de carte : voir GenerateurCarte (« reelle », « variee », « inconnue »).
@@ -59,7 +61,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var sons := Sons.new()
 	add_child(sons)
-	sons.jouer_musique("carte")
+	sons.jouer_musique("titre")          # le thème du titre, pas celui de la carte
 
 	# Le fond : l'illustration du galion au couchant (outils/generer_titre.py), agrandie
 	# pour COUVRIR toute la fenêtre (quitte à rogner un peu les bords), en gros pixels nets.
@@ -88,10 +90,11 @@ func _ready() -> void:
 	_menu = _construire_menu()
 	_menu.size_flags_horizontal = Control.SIZE_SHRINK_END
 	pile.add_child(_menu)
-	_choix = _construire_choix()
+	_choix = PanelContainer.new()
 	_choix.visible = false
 	_choix.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pile.add_child(_choix)
+	_construire_choix()
 
 
 # ================================================================== le titre
@@ -130,9 +133,10 @@ func _construire_menu() -> Control:
 	pile.add_theme_constant_override("separation", 10)
 	pile.custom_minimum_size = Vector2(420, 0)
 	cadre.add_child(pile)
-	# Comme dans l'original : deux façons de commencer (on peut encore changer ensuite).
-	pile.add_child(_bouton("Commencer une partie en Amérique", _montrer_choix.bind(0)))
-	pile.add_child(_bouton("Commencer dans un Nouveau Monde inconnu", _montrer_choix.bind(2)))
+	# Comme dans l'original : trois façons de commencer.
+	pile.add_child(_bouton("Commencer dans un Nouveau Monde inconnu", _commencer_parcours.bind(2, false)))
+	pile.add_child(_bouton("Commencer en Amérique", _commencer_parcours.bind(0, false)))
+	pile.add_child(_bouton("Personnaliser le Nouveau Monde", _commencer_parcours.bind(1, true)))
 	var charger := _bouton("Charger une partie", _charger)
 	charger.disabled = not Sauvegarde.existe_une()
 	pile.add_child(charger)
@@ -147,11 +151,65 @@ func _bouton(texte: String, action: Callable) -> Button:
 	return b
 
 
-func _montrer_choix(carte: int) -> void:
+# ------------------------------------------------------------------ les étapes
+
+## Les étapes du parcours choisi, dans l'ordre : "difficulte", "nation", "monde", "arrivee".
+var _etapes: Array[String] = []
+var _etape := 0
+## Les cadres de chaque étape (construits une fois, montrés un par un).
+var _cadres := {}
+var _bouton_suivant: Button
+
+
+## Un choix du menu : on prépare les étapes, et on montre la première.
+func _commencer_parcours(carte: int, personnaliser: bool) -> void:
 	_choisir_carte(carte)
 	_boutons_carte[carte].button_pressed = true
+	_etapes = ["difficulte", "nation"]
+	if personnaliser:
+		_etapes.append("monde")
+	_etape = 0
 	_menu.visible = false
 	_choix.visible = true
+	_montrer_etape()
+
+
+## L'étape « arrivée » n'existe que pour les Amériques (la carte peut changer à l'étape
+## « monde ») : on la calcule au moment de passer à la suite.
+func _etapes_effectives() -> Array[String]:
+	var liste: Array[String] = []
+	liste.assign(_etapes)
+	if CARTES[_carte]["cle"] != "inconnue":
+		liste.append("arrivee")
+	return liste
+
+
+func _montrer_etape() -> void:
+	var liste := _etapes_effectives()
+	for cle in _cadres:
+		_cadres[cle].visible = cle == liste[_etape]
+	var derniere := _etape == liste.size() - 1
+	_bouton_suivant.text = "Partir pour le Nouveau Monde !" if derniere else "Suivant"
+	# On ne passe pas l'étape « nation » sans avoir choisi.
+	_bouton_suivant.disabled = liste[_etape] == "nation" and _nation == ""
+	if liste[_etape] == "arrivee":
+		_actualiser_arrivee()
+
+
+func _suivant() -> void:
+	if _etape >= _etapes_effectives().size() - 1:
+		_commencer()
+		return
+	_etape += 1
+	_montrer_etape()
+
+
+func _precedent() -> void:
+	if _etape == 0:
+		_montrer_menu()
+		return
+	_etape -= 1
+	_montrer_etape()
 
 
 func _montrer_menu() -> void:
@@ -171,34 +229,38 @@ func _charger() -> void:
 
 # ================================================================== le choix de la partie
 
-func _construire_choix() -> Control:
-	var cadre := PanelContainer.new()
+## Les étapes, chacune dans son cadre (une seule visible à la fois), et les boutons
+## Retour / Suivant en bas.
+func _construire_choix() -> void:
 	var pile := VBoxContainer.new()
 	pile.add_theme_constant_override("separation", 12)
-	cadre.add_child(pile)
-	var colonnes := HBoxContainer.new()
-	colonnes.add_theme_constant_override("separation", 24)
+	pile.custom_minimum_size = Vector2(560, 0)
+	_choix.add_child(pile)
+	var colonnes := VBoxContainer.new()
 	pile.add_child(colonnes)
 
-	# --- la nation
-	var col_nation := _colonne("Votre nation", colonnes)
-	var groupe_nation := ButtonGroup.new()
-	for cle in Regles.NATIONS:
-		var b := _option(Regles.NATIONS[cle]["nom"], groupe_nation, cle == _nation, _choisir_nation.bind(cle))
-		b.icon = _carre_de_couleur(Regles.NATIONS[cle]["couleur"])
-		col_nation.add_child(b)
-	_atout = _texte_long(col_nation)
-
 	# --- la difficulté
-	var col_difficulte := _colonne("Difficulté", colonnes)
+	var col_difficulte := _colonne("Choisissez la difficulté", colonnes)
+	_cadres["difficulte"] = col_difficulte
 	var groupe_difficulte := ButtonGroup.new()
 	for i in Regles.DIFFICULTES.size():
 		col_difficulte.add_child(_option(Regles.DIFFICULTES[i]["nom"], groupe_difficulte, i == _difficulte,
 				_choisir_difficulte.bind(i)))
 	_desc_difficulte = _texte_long(col_difficulte)
 
+	# --- la nation (aucune choisie d'avance)
+	var col_nation := _colonne("Quelle nation représentez-vous ?", colonnes)
+	_cadres["nation"] = col_nation
+	var groupe_nation := ButtonGroup.new()
+	for cle in Regles.NATIONS:
+		var b := _option(Regles.NATIONS[cle]["nom"], groupe_nation, false, _choisir_nation.bind(cle))
+		b.icon = _carre_de_couleur(Regles.NATIONS[cle]["couleur"])
+		col_nation.add_child(b)
+	_atout = _texte_long(col_nation)
+
 	# --- le monde : la carte, puis sa taille
-	var col_monde := _colonne("Le Nouveau Monde", colonnes)
+	var col_monde := _colonne("Personnalisez le Nouveau Monde", colonnes)
+	_cadres["monde"] = col_monde
 	var groupe_carte := ButtonGroup.new()
 	for i in CARTES.size():
 		var b := _option(CARTES[i]["nom"], groupe_carte, i == _carte, _choisir_carte.bind(i))
@@ -219,7 +281,8 @@ func _construire_choix() -> Control:
 	col_monde.add_child(_graine)
 
 	# --- le lieu d'arrivée (seulement pour les Amériques)
-	_col_arrivee = _colonne("Lieu d'arrivée", colonnes)
+	_col_arrivee = _colonne("Où accoster ?", colonnes)
+	_cadres["arrivee"] = _col_arrivee
 	_liste_lieux = OptionButton.new()
 	for lieu in GeographieAmeriques.LIEUX_ARRIVEE:
 		_liste_lieux.add_item(lieu[1])
@@ -243,16 +306,16 @@ func _construire_choix() -> Control:
 	bas.add_theme_constant_override("separation", 16)
 	bas.alignment = BoxContainer.ALIGNMENT_END
 	pile.add_child(bas)
-	bas.add_child(_bouton("Retour", _montrer_menu))
-	bas.add_child(_bouton("Partir pour le Nouveau Monde !", _commencer))
+	bas.add_child(_bouton("Retour", _precedent))
+	_bouton_suivant = _bouton("Suivant", _suivant)
+	bas.add_child(_bouton_suivant)
 	_actualiser_textes()
-	return cadre
 
 
 func _colonne(titre: String, parent: Control) -> VBoxContainer:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
-	col.custom_minimum_size = Vector2(330, 0)
+	col.custom_minimum_size = Vector2(560, 0)
 	var t := Label.new()
 	t.text = titre
 	t.add_theme_font_size_override("font_size", ThemeJeu.GRANDE)
@@ -277,7 +340,7 @@ func _option(texte: String, groupe: ButtonGroup, enfonce: bool, action: Callable
 func _texte_long(parent: Control) -> Label:
 	var l := Label.new()
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(330, 80)
+	l.custom_minimum_size = Vector2(560, 80)
 	parent.add_child(l)
 	return l
 
@@ -294,6 +357,8 @@ func _choisir_nation(cle: String) -> void:
 	_nation = cle
 	_actualiser_textes()
 	_actualiser_arrivee()
+	if _bouton_suivant:
+		_bouton_suivant.disabled = false
 	# On entend l'hymne de la nation choisie (la musique du titre reprend après).
 	if Sons.actuel:
 		Sons.actuel.jouer_hymne(cle)
@@ -332,8 +397,7 @@ func _cible() -> Variant:
 func _actualiser_arrivee() -> void:
 	if _col_arrivee == null:
 		return
-	_col_arrivee.visible = CARTES[_carte]["cle"] != "inconnue"
-	if not _col_arrivee.visible:
+	if CARTES[_carte]["cle"] == "inconnue" or _nation == "":
 		return
 	if _image_apercu == null:
 		# La vraie carte, en tout petit (elle est toujours la même : on la garde).
@@ -385,8 +449,11 @@ func _choisir_carte(i: int) -> void:
 
 
 func _actualiser_textes() -> void:
-	var n: Dictionary = Regles.NATIONS[_nation]
-	_atout.text = "%s (port : %s)\n%s" % [n["nom"], n["port"], n["atout"]]
+	if _nation == "":
+		_atout.text = "Chaque nation a son atout. Cliquez sur l'une d'elles pour l'entendre et le découvrir."
+	else:
+		var n: Dictionary = Regles.NATIONS[_nation]
+		_atout.text = "%s (port : %s)\n%s" % [n["nom"], n["port"], n["atout"]]
 	var d: Dictionary = Regles.DIFFICULTES[_difficulte]
 	_desc_difficulte.text = "%s\nTrésor de départ : %d or." % [d["desc"], d["or"]]
 	if _desc_carte:

@@ -19,6 +19,11 @@ var etat := {}
 var rencontres_a_annoncer: Array[String] = []
 ## Les nations qui viennent de déclarer la guerre, ou qui proposent la paix (fenêtres).
 var guerres_a_annoncer: Array[String] = []
+## Les guerres que le ROI déclare en Europe et qui nous entraînent (comme dans l'original) :
+## le jeu les annonce, et propose parfois des mercenaires.
+var guerres_du_roi: Array[String] = []
+## Les colonies laissées par une nation qui se retire : le jeu nous les propose à l'achat.
+var colonies_a_vendre: Array[Colonie] = []
 var paix_proposees: Array[String] = []
 ## Les exigences des rivaux qui attendent la réponse du joueur : [{ "nation", "or" }].
 var exigences: Array[Dictionary] = []
@@ -106,6 +111,11 @@ func tour() -> Array[String]:
 	for nation in Regles.nations_rivales():
 		var e: Dictionary = etat[nation]
 		if e["elimine"]:
+			# Une colonie restée sans maître (nation retirée, offre d'achat refusée ou perdue
+			# au chargement d'une partie) disparaît.
+			for c in colonies_de(nation):
+				if not c in colonies_a_vendre:
+					jeu.retirer_colonie_rivale(c)
 			continue
 		var cols := colonies_de(nation)
 		var unites := unites_de(nation)
@@ -142,7 +152,58 @@ func tour() -> Array[String]:
 		if message != "":
 			messages.append(message)
 		_verifier_contact(nation)
+	for nation in Regles.nations_rivales():
+		var retrait := _retrait(nation)
+		if retrait != "":
+			messages.append(retrait)
+	var guerre_royale := _guerre_du_roi()
+	if guerre_royale != "":
+		messages.append(guerre_royale)
 	return messages
+
+
+## LE RETRAIT d'une nation affaiblie : après 1650, une nation réduite à une seule petite
+## colonie (3 habitants au plus) finit parfois par abandonner le Nouveau Monde. Sa colonie
+## reste sur place, désormais indépendante… et à vendre : la couronne la cède à qui veut
+## l'acheter. Comme nous sommes là, c'est à nous qu'on la propose (voir Jeu).
+func _retrait(nation: String) -> String:
+	var e: Dictionary = etat[nation]
+	if e["elimine"] or jeu.annee() < 1650 or _hasard.randf() >= 0.02:
+		return ""
+	var cols := colonies_de(nation)
+	if cols.size() != 1 or cols[0].population() > 3:
+		return ""
+	var derniere: Colonie = cols[0]
+	# Les soldats et colons rentrent en Europe.
+	for u in unites_de(nation):
+		jeu.retirer_unite_rivale(u)
+	e["elimine"] = true
+	if e["rencontre"]:
+		colonies_a_vendre.append(derniere)
+		return "Les %s se retirent du Nouveau Monde ! Leur dernière colonie, %s, est à vendre." % [
+				nom_peuple(nation), derniere.nom]
+	jeu.retirer_colonie_rivale(derniere)
+	return ""
+
+
+## LES GUERRES DU ROI : de temps en temps (à partir de 1550, avant l'indépendance), le roi
+## déclare la guerre à une nation rivale en Europe… et ses colonies sont en guerre avec les
+## nôtres, que nous le voulions ou non. Environ une fois tous les 100 tours.
+func _guerre_du_roi() -> String:
+	if jeu.annee() < 1550 or jeu.independance.etat != "" or _hasard.randf() >= 0.01:
+		return ""
+	var possibles: Array[String] = []
+	for nation in Regles.nations_rivales():
+		var e: Dictionary = etat[nation]
+		if e["rencontre"] and not e["elimine"] and e["posture"] == "paix":
+			possibles.append(nation)
+	if possibles.is_empty():
+		return ""
+	var nation: String = possibles[_hasard.randi_range(0, possibles.size() - 1)]
+	declarer_guerre(nation)
+	etat[nation]["tension"] = maxf(etat[nation]["tension"], 60.0)
+	guerres_du_roi.append(nation)
+	return "Le roi déclare la guerre aux %s ! Nos colonies sont en guerre avec les leurs." % nom_peuple(nation)
 
 
 # ================================================================== marine
@@ -270,11 +331,24 @@ func _naviguer_vers(s: Unite, cible: Vector2i) -> bool:
 
 
 ## Les colonies grandissent avec le temps (sans économie détaillée).
+## L'ÉPOQUE : les colonies rivales grandissent plus vite et plus grand avec le temps,
+## comme les nôtres (1 jusqu'en 1600, puis 1,3 jusqu'en 1700, puis 1,6).
+func _epoque() -> float:
+	var annee := jeu.annee()
+	return 1.0 if annee < 1600 else (1.3 if annee < 1700 else 1.6)
+
+
+## La taille maximale d'une colonie rivale : 9 au début, 12 après 1600, 16 après 1700.
+func _taille_max() -> int:
+	var annee := jeu.annee()
+	return 9 if annee < 1600 else (12 if annee < 1700 else 16)
+
+
 func _croissance(nation: String, cols: Array[Colonie]) -> void:
 	var e: Dictionary = etat[nation]
 	for c in cols:
 		c.minuteur += 1
-		if c.minuteur >= 14 + 3 * c.population() and c.population() < 9:
+		if c.minuteur >= (14 + 3 * c.population()) / _epoque() and c.population() < _taille_max():
 			c.minuteur = 0
 			ajouter_habitant(c)
 		# Ils fortifient leurs colonies à mesure qu'elles grandissent : palissade, fort,
@@ -288,10 +362,12 @@ func _croissance(nation: String, cols: Array[Colonie]) -> void:
 				and _hasard.randf() < 0.01:
 			_construire(nation, c, "forteresse", COUT_FORTERESSE)
 		c.queue_redraw()          # la population ou l'enceinte a pu changer : on redessine
-	# Un immigrant arrive d'Europe tous les 12 tours environ ; une nation riche en fait
-	# venir d'autres en les payant.
+	# Un immigrant arrive d'Europe tous les 12 tours environ (plus souvent avec les
+	# siècles) ; une nation riche en fait venir d'autres en les payant.
+	# Caractère des nations, comme dans l'original : l'Angleterre attire plus de colons.
 	e["immigration"] += 1
-	if not cols.is_empty() and e["immigration"] >= 12:
+	var delai := (12.0 if nation != "angleterre" else 8.0) / _epoque()
+	if not cols.is_empty() and e["immigration"] >= delai:
 		e["immigration"] = 0
 		jeu.creer_unite_rivale("colon", cols[0].case, nation)
 	elif not cols.is_empty() and e.get("or", 0) >= 1200 and _hasard.randf() < 0.05:
@@ -503,13 +579,14 @@ func _cible_la_plus_proche(u: Unite) -> Vector2i:
 func _ia_colon(u: Unite, nation: String) -> void:
 	var cols := colonies_de(nation)
 	if u.objectif.is_empty():
-		var site := _choisir_site(nation) if cols.size() < 8 else Vector2i(-1, -1)
+		# Plus de colonies avec le temps : 8 au début, 12 après 1600, 16 après 1700.
+		var site := _choisir_site(nation) if cols.size() < _taille_max() - 1 else Vector2i(-1, -1)
 		if site != Vector2i(-1, -1):
 			u.objectif = {"action": "fonder", "case": site}
 		elif not cols.is_empty():
 			var choix := cols[0]
 			for c in cols:
-				if c.population() < 9 and _distance(c.case, u.case) < _distance(choix.case, u.case):
+				if c.population() < _taille_max() and _distance(c.case, u.case) < _distance(choix.case, u.case):
 					choix = c
 			u.objectif = {"action": "rejoindre", "case": choix.case}
 		else:
