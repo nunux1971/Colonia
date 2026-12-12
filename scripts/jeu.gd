@@ -322,12 +322,32 @@ func se_retirer() -> void:
 	fenetre.title = "Se retirer"
 	fenetre.dialog_text = "Prendre votre retraite maintenant ? La partie se termine et votre score est figé."
 	fenetre.ok_button_text = "Se retirer"
-	fenetre.confirmed.connect(func() -> void:
-		_score_final = score()[1]
-		_annoncer("Retraite", "Vous vous retirez en %d.\n\nScore final : %d points (touche J pour le détail)." % [
-				annee(), _score_final], "Fermer"))
+	fenetre.confirmed.connect(_fin_de_retraite)
 	fenetre.confirmed.connect(fenetre.queue_free)
 	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
+
+
+## La retraite est confirmée : le score est figé, et la partie s'arrête VRAIMENT
+## (avant, le jeu continuait comme si de rien n'était). On revient à l'écran de titre,
+## ou on quitte le jeu.
+func _fin_de_retraite() -> void:
+	var resultat := score()
+	_score_final = resultat[1]
+	# Le détail du score, ligne par ligne (comme le bilan de la touche J).
+	var detail := PackedStringArray()
+	for l in resultat[0]:
+		detail.append("%s : %d" % [l[0], l[1]])
+	var fenetre := AcceptDialog.new()
+	fenetre.title = "Retraite"
+	fenetre.dialog_text = "Vous vous retirez en %d.\n\n%s\n\nScore final : %d points.\n\nMerci d'avoir joué à Colonia !" % [
+			annee(), "\n".join(detail), _score_final]
+	fenetre.ok_button_text = "Écran de titre"
+	fenetre.add_button("Quitter le jeu", true, "quitter")
+	fenetre.custom_action.connect(func(_action: StringName) -> void: get_tree().quit())
+	fenetre.confirmed.connect(_nouvelle_partie_aleatoire)
+	fenetre.canceled.connect(_nouvelle_partie_aleatoire)
 	add_child(fenetre)
 	fenetre.popup_centered()
 
@@ -803,10 +823,18 @@ func attaquer(u: Unite, cible: Vector2i) -> void:
 		Sons.jouer("canon")
 		var texte := Combat.combat_naval(self, u, proie)
 		afficher_message(texte)
-		_annoncer("Combat naval", texte, "Bien")
+		_annoncer("Combat naval : victoire !" if "victoire !" in texte else "Combat naval : défaite…",
+				texte, "Bien" if "victoire !" in texte else "Hélas")
 	else:
 		Sons.jouer("canon" if u.type == "artillerie" else "mousquets")
-		afficher_message(Combat.combattre(self, u, cible))
+		var texte := Combat.combattre(self, u, cible)
+		afficher_message(texte)
+		# Une fenêtre dit clairement l'issue du combat (le texte contient « victoire ! »
+		# ou « défaite ! », voir Combat.combattre).
+		if "victoire !" in texte:
+			_annoncer("Victoire !", texte, "Bien")
+		elif "défaite !" in texte:
+			_annoncer("Défaite…", texte, "Hélas")
 	actualiser_visibilite()
 	if unite_active == u and (u.mouvements_restants <= 0 or not u in unites):
 		selectionner(unite_suivante())
@@ -1786,16 +1814,32 @@ var _nouvelles_en_attente: Array = []
 ## Chaque image : s'il y a des nouvelles en attente et que plus rien n'est ouvert (écran
 ## de colonie, d'Europe, du Congrès, ni aucune fenêtre d'annonce), on les montre.
 func _process(_delta: float) -> void:
-	if _nouvelles_en_attente.is_empty():
+	if _nouvelles_en_attente.is_empty() and _annonces_en_attente.is_empty():
 		return
-	if ecran_colonie.visible or ecran_europe.visible or ecran_congres.visible:
+	if not carte_libre():
 		return
-	for enfant in get_children():
-		if enfant is Window and enfant.visible:
-			return
+	# D'abord les annonces (combats, découvertes…), une à la fois ; puis les nouvelles.
+	if not _annonces_en_attente.is_empty():
+		var a: Array = _annonces_en_attente.pop_front()
+		_montrer_annonce(a[0], a[1], a[2])
+		return
 	var lignes := _nouvelles_en_attente
 	_nouvelles_en_attente = []
 	_rapport_colonies(lignes)
+
+
+## Vrai si l'on est sur la carte sans rien d'ouvert : ni écran (colonie, Europe,
+## Congrès…), ni fenêtre (annonce, question, menu de test…).
+func carte_libre() -> bool:
+	if ecran_colonie.visible or ecran_europe.visible or ecran_congres.visible:
+		return false
+	for enfant in get_children():
+		if enfant is Window and enfant.visible:
+			return false
+	for enfant in couche_interface.get_children():
+		if enfant is Window and enfant.visible:
+			return false
+	return true
 
 
 ## La fenêtre « Nouvelles des colonies » de fin de tour : une ligne par événement, avec
@@ -1854,6 +1898,17 @@ func basculer_rapport_colonies() -> void:
 
 
 func _annoncer(titre: String, texte: String, bouton := "Vive la colonie !") -> void:
+	# Une annonce de la carte ne s'ouvre pas par-dessus un autre écran ou une autre
+	# fenêtre : elle attend son tour (voir _process), puis s'affiche sur la carte.
+	_annonces_en_attente.append([titre, texte, bouton])
+
+
+## Les annonces qui attendent que la carte soit libre, dans l'ordre d'arrivée.
+var _annonces_en_attente: Array = []
+
+
+## Ouvre vraiment une annonce (appelé par _process quand la carte est libre).
+func _montrer_annonce(titre: String, texte: String, bouton: String) -> void:
 	var fenetre := AcceptDialog.new()
 	fenetre.title = titre
 	fenetre.dialog_text = texte
@@ -2234,8 +2289,44 @@ func _fouiller(u: Unite) -> void:
 	if recit != "":
 		Sons.jouer("or" if "or !" in recit else "decouverte")
 		afficher_message(recit)
-		_annoncer("Rumeurs de trésors", recit, "Bien")
+		if jouvence_a_choisir > 0:
+			choisir_jouvence()       # la Fontaine de Jouvence : le choix remplace le récit
+		else:
+			_annoncer("Rumeurs de trésors", recit, "Bien")
 		mettre_a_jour_infos()
+
+
+## Immigrants offerts par la Fontaine de Jouvence, encore à choisir.
+var jouvence_a_choisir := 0
+
+
+## La Fontaine de Jouvence : une fenêtre propose les trois candidats d'Europe ; le joueur
+## en choisit un, qui part gratuitement, et un nouveau candidat le remplace. La fenêtre
+## revient jusqu'à ce que tous les immigrants soient choisis (8 à 4 selon le niveau).
+func choisir_jouvence() -> void:
+	if jouvence_a_choisir <= 0:
+		return
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = "Fontaine de Jouvence"
+	fenetre.dialog_text = "La nouvelle se répand en Europe ! Choisissez qui part pour %s\n(encore %d immigrant%s à choisir)." % [
+			Europe.port(), jouvence_a_choisir, "s" if jouvence_a_choisir > 1 else ""]
+	fenetre.get_ok_button().hide()          # pas de bouton « OK » : on choisit un candidat
+	fenetre.get_cancel_button().hide()      # ni « Annuler » : le choix est obligatoire
+	for i in europe.candidats.size():
+		var r := Europe.recrue(europe.candidats[i])
+		fenetre.add_button(Unite.nom_de(r[0], r[1]), false, str(i))
+	fenetre.custom_action.connect(func(action: StringName) -> void:
+		var u := europe.accueillir(int(action), fabriquer_unite)
+		jouvence_a_choisir -= 1
+		afficher_message("%s attend sur les quais de %s." % [u.nom(), Europe.port()])
+		fenetre.queue_free()
+		choisir_jouvence())
+	# Fermer la fenêtre (croix, Échap) : elle revient, le choix reste à faire.
+	fenetre.canceled.connect(func() -> void:
+		fenetre.queue_free()
+		choisir_jouvence.call_deferred())
+	add_child(fenetre)
+	fenetre.popup_centered()
 
 
 ## Touche K : le Congrès continental. S'il n'a pas de candidat, on en propose un par domaine.

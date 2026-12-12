@@ -79,11 +79,13 @@ func explorer(u: Unite) -> String:
 	var special := _hasard.randf()
 	var village := jeu.amerindiens.village_proche(u.case, 4)
 	if special < 0.04 and jeu.independance.etat == "":
-		for i in 4:
-			var recrue := Europe.recrue(jeu.europe.candidats[_hasard.randi_range(0, 2)])
-			jeu.europe.quais.append(jeu.fabriquer_unite(recrue[0], recrue[1]))
+		# Le joueur CHOISIT les immigrants parmi les candidats d'Europe : le jeu lui propose
+		# le choix juste après le récit (voir Jeu.choisir_jouvence). Leur nombre dépend
+		# du niveau : 8 en Découvreur, puis un de moins par niveau (4 en Vice-roi).
+		var nombre := 8 - Regles.difficulte
+		jeu.jouvence_a_choisir += nombre
 		return "Vous découvrez la Fontaine de Jouvence ! La nouvelle se répand en Europe : " \
-				+ "quatre immigrants attendent sur les quais de %s." % Europe.port()
+				+ "%d immigrants vont partir pour %s. À vous de les choisir." % [nombre, Europe.port()]
 	if special < 0.08 and village != null and not de_soto:
 		jeu.amerindiens.ajouter_alarme(village, 40, 15)
 		return "Vos hommes ont profané une sépulture des %s ! Leur colère est terrible." % village.nom_tribu()

@@ -285,6 +285,16 @@ func recruter(i: int, fabrique: Callable) -> String:
 	return "Recrutement : %s vous attend sur les quais (%d pièces d'or)." % [u.nom(), prix]
 
 
+## Un candidat choisi GRATUITEMENT (Fontaine de Jouvence) : il rejoint les quais, et
+## un nouveau candidat prend sa place. Renvoie l'unité.
+func accueillir(i: int, fabrique: Callable) -> Unite:
+	var r := recrue(candidats[i])
+	candidats[i] = _tirer_immigrant()
+	var u: Unite = fabrique.call(r[0], r[1])
+	quais.append(u)
+	return u
+
+
 ## Croix nécessaires pour le prochain immigrant.
 func seuil_croix() -> int:
 	var seuil := 20 + 6 * immigres_croix
