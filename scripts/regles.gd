@@ -397,7 +397,12 @@ static func rendement_case(carte: DonneesCarte, x: int, y: int) -> Dictionary:
 	var terrain := carte.terrain_en(x, y)
 	var info: Dictionary = TERRAINS[terrain]
 	if terrain in DonneesCarte.EAUX:
-		return {"Nourriture": info["nourriture"]}
+		# Un banc de poissons double la pêche (on revenait trop tôt, avant le doublement
+		# des ressources plus bas : le banc ne servait à rien).
+		var peche: int = info["nourriture"]
+		if carte.ressource_en(x, y) > 0:
+			peche *= 2
+		return {"Nourriture": peche}
 	if terrain == "arctique":
 		return {}
 	var relief := carte.relief_en(x, y)

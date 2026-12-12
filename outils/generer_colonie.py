@@ -209,12 +209,49 @@ def sol_ville_rues():
     Image.fromarray(doubler(a), "RGB").save(f"{OUT}/sol_ville_rues.png")
 
 
+def cales_port():
+    """Les deux cases de la rangée des cales, au port (32 × 32, doublées en jeu) :
+    - cale_libre.png : une cale ouverte, noire, avec une flèche grise (« chargez ici ») ;
+    - caisse.png     : une caisse de bois cerclée, pour les places que le navire n'a pas
+      (une caravelle a 2 cales sur 6 : les 4 autres sont des caisses, comme dans l'original)."""
+    t = 32
+    # La cale libre : cadre de bois, fond noir, flèche grise vers la droite.
+    a = np.zeros((t, t, 3), np.uint8)
+    a[:, :] = (92, 62, 36)
+    a[2:-2, 2:-2] = (14, 12, 12)
+    a[2:-2, 2] = (60, 40, 22)
+    for y in range(6, 26):
+        largeur = 10 - abs(y - 16)
+        if largeur > 0:
+            a[y, 9:9 + largeur] = (78, 78, 82)
+    a[0, :] = a[:, 0] = (130, 92, 56)
+    a[-1, :] = a[:, -1] = (52, 34, 18)
+    Image.fromarray(a, "RGB").resize((64, 64), Image.NEAREST).save(f"{OUT}/cale_libre.png")
+    # La caisse : planches, cadre et croix de renfort.
+    b = np.zeros((t, t, 3), np.uint8)
+    for y in range(t):
+        b[y, :] = (150, 110, 66) if (y // 6) % 2 == 0 else (140, 102, 60)
+    b[0:3, :] = b[-3:, :] = (110, 78, 44)
+    b[:, 0:3] = b[:, -3:] = (110, 78, 44)
+    for k in range(3, t - 3):
+        for e in (-1, 0, 1):
+            for x in (k + e, t - 1 - k + e):
+                if 3 <= x < t - 3:
+                    b[k, x] = (104, 72, 40)
+    b[0, :] = b[:, 0] = (176, 134, 84)
+    b[-1, :] = b[:, -1] = (70, 48, 26)
+    for x, y in ((1, 1), (t - 2, 1), (1, t - 2), (t - 2, t - 2)):
+        b[y, x] = (60, 60, 64)                       # les clous
+    Image.fromarray(b, "RGB").resize((64, 64), Image.NEAREST).save(f"{OUT}/caisse.png")
+
+
 def generer():
     os.makedirs(OUT, exist_ok=True)
     sol_ville()
     paysage(False)
     paysage(True)
     sol_ville_rues()
+    cales_port()
 
 
 if __name__ == "__main__":

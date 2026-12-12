@@ -12,6 +12,26 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.10.10 — 12 décembre 2026
+
+Regroupe les versions 0.10.9 et 0.10.10.
+
+### Nouveautés
+- **Le port de la colonie, comme dans l'original** : les navires et chariots alignés sur
+  le quai (un clic choisit celui qu'on charge), et dessous la rangée de ses cales —
+  noires avec une flèche quand elles sont libres, des caisses pour les places que le
+  véhicule n'a pas.
+- **La douane se règle** : un clic sur « [Douane] » (Autres constructions) ouvre sa
+  fenêtre — les marchandises qu'elle vend, et la quantité à garder dans l'entrepôt.
+  Réglages propres à chaque colonie, enregistrés dans les sauvegardes.
+
+### Corrections
+- Un banc de poissons double maintenant la pêche (il ne servait à rien).
+- La fenêtre « Nouvelles des colonies » reste ouverte : « Voir… » la cache le temps de
+  la visite, elle revient en sortant de la colonie ; seul « Continuer » la ferme.
+
+---
+
 ## 0.10.8 — 12 décembre 2026
 
 Regroupe les versions 0.10.1 à 0.10.8 : des retours de test, surtout des corrections et

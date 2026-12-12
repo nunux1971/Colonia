@@ -31,6 +31,10 @@ var cloches := 0
 ## Les nouvelles de la colonie au dernier tour (naissance, chantier fini, élève formé…) :
 ## l'écran de colonie les affiche à l'ouverture. (Pas sauvegardées : c'est passager.)
 var nouvelles := PackedStringArray()
+## Les réglages de la DOUANE (si elle est construite) : les marchandises qu'elle ne vend
+## PAS, et la quantité à garder dans l'entrepôt (elle vend ce qui dépasse).
+var douane_exclus: Array[String] = ["Nourriture", "Outils", "Mousquets", "Chevaux"]
+var douane_garder := 50
 
 ## Équipement d'une unité : déposé au stock quand elle entre, repris quand on l'équipe aux portes.
 const EQUIPEMENT_SOLDAT := 50       # mousquets : colon → soldat

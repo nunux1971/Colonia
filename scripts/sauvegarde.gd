@@ -228,6 +228,7 @@ static func colonie_vers(c: Colonie) -> Dictionary:
 		"tour_fondation": c.tour_fondation, "habitants": habitants, "entrepot": c.entrepot,
 		"construits": c.construits, "projet": c.projet, "marteaux": c.marteaux,
 		"cloches": c.cloches, "minuteur": c.minuteur,
+		"douane_exclus": c.douane_exclus, "douane_garder": c.douane_garder,
 	}
 
 
@@ -387,6 +388,9 @@ static func colonie_depuis(d: Dictionary, jeu: Jeu) -> Colonie:
 		c.entrepot[bien] = int(d["entrepot"][bien])
 	for cle in d["construits"]:
 		c.construits.append(cle)
+	if d.has("douane_exclus"):
+		c.douane_exclus.assign(d["douane_exclus"])
+	c.douane_garder = int(d.get("douane_garder", 50))
 	c.projet = d["projet"]
 	c.marteaux = int(d["marteaux"])
 	c.cloches = int(d["cloches"])

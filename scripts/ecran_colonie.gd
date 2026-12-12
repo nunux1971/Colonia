@@ -690,6 +690,14 @@ func _autres_constructions() -> Control:
 		var nom := _label(p["nom"], 15, ENCRE if bati else Color(0.35, 0.28, 0.2, 0.45))
 		nom.mouse_filter = Control.MOUSE_FILTER_STOP
 		nom.tooltip_text = "%s%s\n%s" % [p["nom"], "" if bati else " (pas encore construit)", p.get("desc", "")]
+		if cle == "douane" and bati:
+			# La douane se règle : un clic ouvre sa fenêtre (souligné, comme un lien).
+			nom.text = "[Douane]"
+			nom.tooltip_text += "\nClic : choisir ce qu'elle vend."
+			nom.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			nom.gui_input.connect(func(e: InputEvent) -> void:
+				if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+					_regler_douane())
 		liste.add_child(nom)
 	return cadre
 
@@ -973,49 +981,141 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 # ------------------------------------------------------------------ port
 
 ## Les navires sur la case de la colonie, avec leurs cales.
+## Le véhicule (navire ou chariot) choisi au port : c'est lui qu'on charge.
+var _choisi_port: Unite = null
+
+
+## Le port, comme dans l'original : les navires et chariots alignés sur le quai (un clic
+## en choisit un, encadré de blanc) ; dessous, la rangée de ses cales. Les cales libres
+## sont noires avec une flèche ; les places que le véhicule n'a pas sont des caisses
+## (une caravelle : 2 cales et 4 caisses ; une frégate : 4 cales et 2 caisses).
 func _port() -> Control:
 	var cadre := PanelContainer.new()
 	cadre.add_theme_stylebox_override("panel", _style_paysage("paysage_mer.png"))
 	var pile := VBoxContainer.new()
+	pile.add_theme_constant_override("separation", 2)
 	cadre.add_child(pile)
-	pile.add_child(_label("Au port", 15, Color.WHITE, true))
 	var navires: Array = _navires_au_port.call()
 	if navires.is_empty():
-		var vide := _label("Aucun navire ni chariot.\nAmenez-en un sur la case de la colonie\npour charger des marchandises.",
-				15, Color.WHITE, true)
-		pile.add_child(vide)
+		pile.add_child(_label("Au port", 15, Color.WHITE, true))
+		pile.add_child(_label("Aucun navire ni chariot.\nAmenez-en un sur la case de la colonie\npour charger des marchandises.",
+				15, Color.WHITE, true))
 		return cadre
-	var rangee := HFlowContainer.new()
-	rangee.add_theme_constant_override("h_separation", 10)
-	rangee.add_theme_constant_override("v_separation", 10)
-	pile.add_child(rangee)
+	if not _choisi_port in navires:
+		_choisi_port = navires[0]
+	var choisi := _choisi_port
+	var etat := choisi.texte_ordres()
+	pile.add_child(_label("Charger : %s   (%d / %d)%s" % [choisi.nom(), choisi.capacite() - choisi.places_libres(),
+			choisi.capacite(), "   · " + etat if etat != "" else ""], 15, Color.WHITE, true))
+	# Les véhicules sur le quai.
+	var quai := HBoxContainer.new()
+	quai.add_theme_constant_override("separation", 6)
+	pile.add_child(quai)
 	for navire in navires:
-		rangee.add_child(_carte_navire(navire))
+		var place := _zone_panneau(PARCHEMIN, _accepte_navire, _depot_navire.bind(navire))
+		var cadre_choix := StyleBoxFlat.new()
+		cadre_choix.bg_color = Color(1, 1, 1, 0.18 if navire == choisi else 0.0)
+		cadre_choix.border_color = Color(1, 1, 1, 0.95 if navire == choisi else 0.0)
+		cadre_choix.set_border_width_all(2)
+		place.add_theme_stylebox_override("panel", cadre_choix)
+		# Pas de données à glisser : on ne fait pas glisser un navire dans un bâtiment !
+		var j := _jeton(Unite.sprite(navire.type, navire.specialite), {}, place,
+				"%s%s\nClic : le charger.  Clic droit : ses ordres.  On peut aussi lâcher une marchandise dessus."
+				% [navire.nom(), "  (%s)" % navire.texte_ordres() if navire.texte_ordres() != "" else ""])
+		j.clic = func() -> void:
+			_choisi_port = navire
+			rafraichir()
+		j.clic_droit = _menu_ordres.bind(navire)
+		place.add_child(j)
+		quai.add_child(place)
+	# Le quai de bois sous les véhicules.
+	var planches := _rect_couleur(Color(0.42, 0.28, 0.16))
+	planches.custom_minimum_size = Vector2(0, 6)
+	pile.add_child(planches)
+	# La rangée des cales du véhicule choisi.
+	var cales_zone := _zone_panneau(PARCHEMIN, _accepte_navire, _depot_navire.bind(choisi))
+	cales_zone.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	cales_zone.clic_droit = _menu_ordres.bind(choisi)
+	var cales := HBoxContainer.new()
+	cales.add_theme_constant_override("separation", 2)
+	cales.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cales_zone.add_child(cales)
+	var libre := load(ThemeJeu.DOSSIER + "cale_libre.png") as Texture2D
+	var caisse := load(ThemeJeu.DOSSIER + "caisse.png") as Texture2D
+	for p in choisi.cargaison:
+		cales.add_child(_cale_pleine(_jeton_unite(p, cales_zone,
+				"%s : glissez-le vers les portes pour qu'il débarque" % p.nom()), libre))
+	for i in choisi.marchandises.size():
+		var cale: Dictionary = choisi.marchandises[i]
+		cales.add_child(_cale_pleine(_glissable(cale["bien"], str(cale["quantite"]), {"cale": i, "navire": choisi},
+				"%d %s : glissez vers l'entrepôt pour décharger" % [cale["quantite"], String(cale["bien"]).to_lower()],
+				Color.WHITE), libre))
+	for i in choisi.places_libres():
+		cales.add_child(_image(libre, TAILLE_JETON, TextureRect.STRETCH_SCALE))
+	for i in maxi(0, 6 - choisi.capacite()):
+		cales.add_child(_image(caisse, TAILLE_JETON, TextureRect.STRETCH_SCALE))
+	pile.add_child(cales_zone)
 	return cadre
 
 
-func _carte_navire(navire: Unite) -> Control:
-	var zone := _zone_panneau(PARCHEMIN_FONCE, _accepte_navire, _depot_navire.bind(navire))
-	zone.clic_droit = _menu_ordres.bind(navire)       # clic droit sur la carte : ses ordres
-	zone.tooltip_text = "%s : clic droit pour ses ordres (activer, fortifier, sentinelle)." % navire.nom()
+## La fenêtre de la DOUANE : une case à cocher par marchandise (cochée = vendue) et la
+## quantité à garder dans l'entrepôt. Les changements s'appliquent dès qu'on clique.
+func _regler_douane() -> void:
+	var fenetre := AcceptDialog.new()
+	fenetre.title = "Douane de %s" % colonie.nom
+	fenetre.ok_button_text = "Fermer"
 	var pile := VBoxContainer.new()
-	pile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	zone.add_child(pile)
-	var etat := navire.texte_ordres()
-	pile.add_child(_label("%s  (%d / %d cales)%s" % [navire.nom(), navire.capacite() - navire.places_libres(),
-			navire.capacite(), "  · " + etat if etat != "" else ""], 15))
-	var cales := HBoxContainer.new()
-	cales.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for p in navire.cargaison:
-		cales.add_child(_jeton_unite(p, zone, "%s : glissez-le vers les portes pour qu'il débarque" % p.nom()))
-	for i in navire.marchandises.size():
-		var cale: Dictionary = navire.marchandises[i]
-		cales.add_child(_glissable(cale["bien"], str(cale["quantite"]), {"cale": i, "navire": navire},
-				"%d %s : glissez vers l'entrepôt pour décharger" % [cale["quantite"], String(cale["bien"]).to_lower()]))
-	for i in navire.places_libres():
-		cales.add_child(_place_vide())
-	pile.add_child(cales)
-	return zone
+	pile.add_theme_constant_override("separation", 8)
+	var aide := Label.new()
+	aide.text = "Chaque tour, la douane vend en Europe, même sans navire,\nce qui dépasse la quantité gardée. Cochez ce qu'elle vend :"
+	pile.add_child(aide)
+	var grille := GridContainer.new()
+	grille.columns = 4
+	grille.add_theme_constant_override("h_separation", 18)
+	for bien in Regles.MARCHANDISES:
+		var case_a_cocher := CheckBox.new()
+		case_a_cocher.text = bien
+		case_a_cocher.button_pressed = not bien in colonie.douane_exclus
+		case_a_cocher.toggled.connect(func(vendre: bool) -> void:
+			if vendre:
+				colonie.douane_exclus.erase(bien)
+			elif not bien in colonie.douane_exclus:
+				colonie.douane_exclus.append(bien))
+		grille.add_child(case_a_cocher)
+	pile.add_child(grille)
+	var ligne := HBoxContainer.new()
+	var texte := Label.new()
+	texte.text = "Garder dans l'entrepôt : "
+	ligne.add_child(texte)
+	var garder := SpinBox.new()
+	garder.min_value = 0
+	garder.max_value = colonie.capacite()
+	garder.step = 10
+	garder.value = colonie.douane_garder
+	garder.value_changed.connect(func(v: float) -> void: colonie.douane_garder = int(v))
+	ligne.add_child(garder)
+	pile.add_child(ligne)
+	fenetre.add_child(pile)
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
+
+
+## Une cale occupée : le fond noir de la cale, et dessus ce qu'elle contient.
+func _cale_pleine(contenu: Control, fond: Texture2D) -> Control:
+	var case := Control.new()
+	case.custom_minimum_size = Vector2(TAILLE_JETON, TAILLE_JETON)
+	case.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var image := _image(fond, TAILLE_JETON, TextureRect.STRETCH_SCALE)
+	image.modulate = Color(0.55, 0.55, 0.55)      # la flèche s'efface sous la marchandise
+	case.add_child(image)
+	contenu.position = Vector2(0, 0)
+	contenu.size = Vector2(TAILLE_JETON, TAILLE_JETON)
+	if contenu is BoxContainer:
+		(contenu as BoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER   # centré dans la cale
+	case.add_child(contenu)
+	return case
 
 
 # ------------------------------------------------------------------ entrepôt

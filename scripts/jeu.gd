@@ -1622,16 +1622,17 @@ func ouvrir_europe() -> void:
 
 
 ## La DOUANE d'une colonie vend chaque tour, au prix de l'Europe (impôt déduit), ce qui
-## dépasse 50 dans l'entrepôt. Sauf la nourriture, les outils, les mousquets et les chevaux
-## (on en a besoin sur place), et les marchandises boycottées. Renvoie un message ou "".
+## dépasse la quantité à garder (50 par défaut). Sauf les marchandises exclues (au départ
+## nourriture, outils, mousquets et chevaux, utiles sur place) et les boycottées. Le joueur
+## règle tout cela d'un clic sur « Douane » dans l'écran de colonie. Renvoie un message ou "".
 func _douane(c: Colonie) -> String:
 	if not "douane" in c.construits:
 		return ""
 	var total := 0
 	for bien in Regles.MARCHANDISES:
-		if bien in ["Nourriture", "Outils", "Mousquets", "Chevaux"] or bien in europe.boycotts:
+		if bien in c.douane_exclus or bien in europe.boycotts:
 			continue
-		var surplus: int = c.entrepot[bien] - 50
+		var surplus: int = c.entrepot[bien] - c.douane_garder
 		if surplus <= 0:
 			continue
 		var brut := surplus * europe.prix_vente(bien)
@@ -1988,9 +1989,19 @@ func _rapport_colonies(lignes: Array) -> void:
 		var voir := Button.new()
 		voir.text = "Voir %s" % c.nom
 		voir.pressed.connect(func() -> void:
-			fenetre.queue_free()
-			if c in colonies:
-				ouvrir_colonie(c))
+			if not c in colonies:
+				return
+			# La fenêtre se cache le temps de la visite, puis REVIENT quand on ferme
+			# l'écran de colonie : on ne perd pas les autres nouvelles. Seul « Continuer »
+			# la ferme pour de bon.
+			fenetre.hide()
+			ouvrir_colonie(c)
+			if not ecran_colonie.visible:          # l'écran n'a pas pu s'ouvrir
+				fenetre.popup_centered()
+				return
+			ecran_colonie.visibility_changed.connect(func() -> void:
+				if is_instance_valid(fenetre) and not ecran_colonie.visible:
+					fenetre.popup_centered(), CONNECT_ONE_SHOT))
 		ligne.add_child(voir)
 		pile.add_child(ligne)
 	var boite := VBoxContainer.new()
