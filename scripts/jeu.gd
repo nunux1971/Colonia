@@ -40,7 +40,7 @@ P : labourer / défricher   ·   R : route
 G : aller à (aussi : glisser l'unité active avec la souris)
 V : vers l'Europe   ·   E : écran de l'Europe
 D : diplomatie   ·   I : affaires indiennes   ·   K : Congrès   ·   J : bilan (score)
-F2 : écran de titre (nouvelle partie)   ·   F5 / F9 : sauver / charger
+F2 : écran de titre (nouvelle partie)   ·   F5 / F9 : sauver / charger   ·   F11 : plein écran
 M : musique oui / non   ·   N : bruitages oui / non
 Clic : choisir une unité, ouvrir une colonie
 Molette : zoom   ·   Clic droit maintenu : faire glisser la carte   ·   Clic droit : ordres des unités
@@ -165,6 +165,16 @@ func _ready() -> void:
 	reflets.camera = camera
 	add_child(reflets)
 	move_child(reflets, carte_sprite.get_index() + 1)
+	# --- la carte vivante (houle, écume, ombres de nuages) : juste au-dessus de la carte,
+	# sous les reflets.
+	var vivante := CarteVivante.new()
+	vivante.preparer(carte)
+	add_child(vivante)
+	move_child(vivante, carte_sprite.get_index() + 1)
+	# --- les saisons : une teinte légère sur tout le monde (la carte, les unités…), mais pas
+	# sur l'interface (elle est dans un CanvasLayer, que CanvasModulate ne touche pas).
+	_teinte_saison = CanvasModulate.new()
+	add_child(_teinte_saison)
 
 	# --- la caméra
 	camera.taille_carte = Vector2(image_carte.get_size())
@@ -215,6 +225,15 @@ func _ready() -> void:
 
 	# Les Amérindiens d'abord : les rivaux évitent leurs villages en s'installant.
 	amerindiens = Amerindiens.new(self)
+	# --- la faune (mouettes, baleines, fumée des villages) : au-dessus des unités, sous
+	# le brouillard.
+	var faune := Faune.new()
+	faune.carte = carte
+	faune.brouillard = brouillard
+	faune.camera = camera
+	faune.amerindiens = amerindiens
+	add_child(faune)
+	move_child(faune, brouillard.get_index())
 	rivaux = Rivaux.new(self)
 	independance = Independance.new(self)
 	congres = Congres.new(self)
@@ -224,6 +243,7 @@ func _ready() -> void:
 		nouvelle_partie()
 	else:
 		restaurer_partie(sauvegarde)
+	appliquer_saison()                  # une partie reprise en automne 1650 est dorée
 	# La mini-carte a besoin de tout : carte dessinée, brouillard, villages, colonies.
 	panneau.preparer(self)
 	mettre_a_jour_infos()
@@ -313,7 +333,7 @@ func se_retirer() -> void:
 
 
 func afficher_aide() -> void:
-	_annoncer("Aide", AIDE, "Fermer")
+	_annoncer("Aide — Colonia %s" % ThemeJeu.version(), AIDE, "Fermer")
 
 
 ## Début d'une nouvelle partie : les rivaux s'installent, la caravelle arrive.
@@ -437,7 +457,12 @@ func creer_unite_rivale(type: String, case: Vector2i, nation: String) -> Unite:
 
 func retirer_unite_rivale(u: Unite) -> void:
 	unites_rivales.erase(u)
-	u.queue_free()
+	# Un navire (qui rentre en Europe, ou coule) s'éloigne en s'effaçant, au lieu de
+	# disparaître d'un coup ; une unité à terre est retirée tout de suite.
+	if u.est_navire() and u.is_inside_tree() and u.visible:
+		u.animer_depart(u.queue_free)
+	else:
+		u.queue_free()
 
 
 ## Une colonie d'une nation rivale : la case est défrichée et compte comme une route.
@@ -490,12 +515,19 @@ func selectionner(u: Unite) -> void:
 ## restent toujours cachées.
 func actualiser_visibilite() -> void:
 	for u in unites:
-		if u.est_a_bord():
-			u.visible = false
+		var voir := not u.est_a_bord() and (u == unite_active or colonie_en(u.case) == null)
+		# Une unité qui entre dans une colonie (ou monte à bord) finit d'abord son pas à
+		# l'écran : on ne la cache qu'à l'arrivée (avant, elle disparaissait une case trop tôt).
+		if not voir and u.visible and u.anime():
+			u.quand_arrive(actualiser_visibilite)
 		else:
-			u.visible = u == unite_active or colonie_en(u.case) == null
+			u.visible = voir
 	for u in unites_rivales:
-		u.visible = colonie_quelconque_en(u.case) == null
+		var voir_rival := colonie_quelconque_en(u.case) == null
+		if not voir_rival and u.visible and u.anime():
+			u.quand_arrive(actualiser_visibilite)
+		else:
+			u.visible = voir_rival
 
 
 ## Première unité qui peut encore bouger ce tour-ci (ou null s'il n'y en a plus).
@@ -1256,6 +1288,14 @@ func donner_destination(u: Unite, cible: Vector2i, europe_ensuite := false) -> v
 	# quand on glisse une unité dessus (visiter, commercer, attaquer).
 	var ecart := cible - u.case
 	if not europe_ensuite and maxi(absi(ecart.x), absi(ecart.y)) == 1:
+		if u.mouvements_restants <= 0:
+			# Plus de mouvement ce tour : il ira au début du prochain.
+			if _est_cible(cible):
+				u.viser = cible
+			else:
+				u.chemin = [cible]
+			afficher_message("%s n'a plus de mouvement ce tour : il ira là au prochain tour." % u.nom())
+			return
 		if u == unite_active:
 			deplacer_unite_active(ecart)
 		else:
@@ -1504,12 +1544,18 @@ func partir_vers_europe(navire: Unite = null) -> void:
 		afficher_message("Il faut être en haute mer (le bleu le plus sombre) pour partir vers l'Europe.")
 		return
 	navire.case_depart_europe = navire.case
-	# Le navire et ses passagers quittent la carte : on les retire de la scène et de la
-	# liste des unités, sans les détruire (ils reviendront).
-	for u in [navire] + navire.cargaison:
-		u.arreter_animation()
-		unites.erase(u)
-		conteneur_unites.remove_child(u)
+	# Le navire et ses passagers quittent la carte : on les retire de la liste des unités,
+	# sans les détruire (ils reviendront). Les passagers (invisibles) quittent la scène
+	# tout de suite ; le navire, lui, finit son trajet à l'écran puis PREND LE LARGE vers
+	# l'est en s'effaçant, avant de quitter la scène (on le voit partir).
+	for p in navire.cargaison:
+		p.arreter_animation()
+		unites.erase(p)
+		conteneur_unites.remove_child(p)
+	unites.erase(navire)
+	navire.animer_depart(func() -> void:
+		if navire.get_parent() == conteneur_unites and not navire in unites:
+			conteneur_unites.remove_child(navire))
 	navire.selectionnee = false
 	navire.chemin.clear()
 	navire.vers_europe = false
@@ -1532,8 +1578,10 @@ func remettre_sur_carte(navire: Unite) -> void:
 	# navire rejouerait la fin de son ancien trajet en réapparaissant).
 	navire.placer(case)
 	navire.nouveau_tour()
-	conteneur_unites.add_child(navire)
+	if navire.get_parent() != conteneur_unites:
+		conteneur_unites.add_child(navire)
 	unites.append(navire)
+	navire.animer_arrivee()             # il arrive de l'est, comme une voile à l'horizon
 	for p in navire.cargaison:
 		p.case = case
 		p.position = navire.position
@@ -1720,6 +1768,61 @@ func _demander_exigence() -> void:
 	fenetre.popup_centered()
 
 
+## La fenêtre « Nouvelles des colonies » de fin de tour : une ligne par événement, avec
+## un bouton pour ouvrir la colonie concernée. (Se désactive : menu Jeu, ou la case à cocher.)
+func _rapport_colonies(lignes: Array) -> void:
+	var fenetre := AcceptDialog.new()
+	fenetre.title = "Nouvelles des colonies — %s" % date_texte()
+	fenetre.ok_button_text = "Continuer"
+	var pile := VBoxContainer.new()
+	pile.add_theme_constant_override("separation", 6)
+	var defile := ScrollContainer.new()
+	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	defile.custom_minimum_size = Vector2(760, mini(480, 44 * lignes.size() + 10))
+	defile.add_child(pile)
+	pile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for l in lignes:
+		var c: Colonie = l[0]
+		var ligne := HBoxContainer.new()
+		ligne.add_theme_constant_override("separation", 10)
+		var texte := Label.new()
+		texte.text = l[1]
+		texte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		texte.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		# Les mauvaises nouvelles (famine, pertes, manques) en rouge.
+		if "Famine" in l[1] or "famine" in l[1] or "perdus" in l[1] or "attend" in l[1] or "il faut" in l[1]:
+			texte.add_theme_color_override("font_color", Color(0.75, 0.15, 0.1))
+		ligne.add_child(texte)
+		var voir := Button.new()
+		voir.text = "Voir %s" % c.nom
+		voir.pressed.connect(func() -> void:
+			fenetre.queue_free()
+			if c in colonies:
+				ouvrir_colonie(c))
+		ligne.add_child(voir)
+		pile.add_child(ligne)
+	var boite := VBoxContainer.new()
+	boite.add_child(defile)
+	var case_a_cocher := CheckBox.new()
+	case_a_cocher.text = "Afficher cette fenêtre à chaque tour"
+	case_a_cocher.button_pressed = true
+	case_a_cocher.toggled.connect(func(oui: bool) -> void:
+		ThemeJeu.enregistrer_reglage("rapport_colonies", oui))
+	boite.add_child(case_a_cocher)
+	fenetre.add_child(boite)
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
+
+
+## Menu Jeu : la fenêtre des nouvelles des colonies, oui ou non.
+func basculer_rapport_colonies() -> void:
+	var oui: bool = not ThemeJeu.reglage("rapport_colonies", true)
+	ThemeJeu.enregistrer_reglage("rapport_colonies", oui)
+	afficher_message("Nouvelles des colonies en fin de tour : %s." % ("oui" if oui else "non"))
+
+
 func _annoncer(titre: String, texte: String, bouton := "Vive la colonie !") -> void:
 	var fenetre := AcceptDialog.new()
 	fenetre.title = titre
@@ -1845,6 +1948,25 @@ func avancer_travail(u: Unite) -> String:
 # ------------------------------------------------------------------ tours
 
 ## Les années passent comme dans l'original : une par tour au début.
+## La teinte de la saison (voir appliquer_saison).
+var _teinte_saison: CanvasModulate
+
+
+## Après 1600, le monde se teinte selon la saison : un peu doré en automne, frais au
+## printemps. Avant 1600 (un tour par an), pas de teinte.
+func appliquer_saison() -> void:
+	if _teinte_saison == null:
+		return
+	var cible := Color.WHITE
+	match saison():
+		"automne":
+			cible = Color(1.0, 0.94, 0.84)
+		"printemps":
+			cible = Color(0.97, 1.0, 0.95)
+	# Le changement se fait en douceur, sur une seconde et demie.
+	create_tween().tween_property(_teinte_saison, "color", cible, 1.5)
+
+
 ## Comme dans l'original : un tour par an jusqu'en 1600, puis DEUX tours par an
 ## (printemps et automne) : la colonisation s'accélère, le temps ralentit.
 const TOURS_AVANT_1600 := 108
@@ -1873,6 +1995,9 @@ func fin_du_tour() -> void:
 	Sons.jouer("tour", -3.0)
 	# Les colonies produisent, grandissent, construisent…
 	var nouvelles := PackedStringArray()
+	# Les nouvelles des colonies (naissances, constructions, élèves formés…) : elles auront
+	# aussi leur fenêtre en fin de tour, pour ne pas passer inaperçues. [colonie, texte].
+	var nouvelles_colonies: Array = []
 	var croix_du_tour := 0
 	var cloches_du_tour := 0
 	for c in colonies:
@@ -1882,6 +2007,7 @@ func fin_du_tour() -> void:
 				Sons.jouer("marteau")
 		for texte in bilan["evenements"]:
 			nouvelles.append(texte)
+			nouvelles_colonies.append([c, texte])
 		for i in bilan["naissances"]:
 			creer_unite("colon", c.case)
 		# Un chariot, un canon ou un navire sort de l'atelier de la colonie.
@@ -1957,8 +2083,11 @@ func fin_du_tour() -> void:
 	# le tour entièrement joué : on reprendra exactement ici.
 	if tour % Sauvegarde.TOURS_AUTOMATIQUE == 0:
 		Sauvegarde.enregistrer(self, Sauvegarde.AUTOMATIQUE)
+	appliquer_saison()
 	nouvelles.insert(0, "Nous sommes en %d%s." % [annee(), "" if saison() == "" else " (%s)" % saison()])
 	afficher_message("   ·   ".join(nouvelles))
+	if not nouvelles_colonies.is_empty() and ThemeJeu.reglage("rapport_colonies", true):
+		_rapport_colonies(nouvelles_colonies)
 	annoncer_rencontres()
 	annoncer_diplomatie()
 	# Les raids méritent une fenêtre : on pourrait ne pas voir la ligne de message.
@@ -2405,6 +2534,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			afficher_message("Musique : %s." % ("oui" if sons.basculer_musique() else "non"))
 		elif event.keycode == KEY_N:
 			afficher_message("Bruitages : %s." % ("oui" if sons.basculer_bruitages() else "non"))
+		elif event.keycode == KEY_F11:
+			ThemeJeu.basculer_plein_ecran()
 		elif event.keycode == KEY_F12:
 			# Le menu de test (seulement quand on lance le jeu depuis Godot) : voir triche.gd.
 			Triche.ouvrir(self)
@@ -2462,6 +2593,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed:
 			if unite_active and case == unite_active.case and not unite_active.est_a_bord():
 				_glisse_depuis = case          # on commence peut-être un glisser
+			elif colonie_en(case) == null and _unite_a_saisir(case) != null:
+				# Une de nos unités (pas l'active) : on la sélectionne ET on peut la faire
+				# glisser dans le même geste.
+				selectionner(_unite_a_saisir(case))
+				_glisse_depuis = case
 			else:
 				clic_sur_case(case)
 		elif _glisse_depuis != Vector2i(-1, -1):
@@ -2488,7 +2624,37 @@ func _unhandled_input(event: InputEvent) -> void:
 				trajet.cases.clear()
 				trajet.queue_redraw()
 			else:
-				trajet.cases = calculer_chemin(unite_active, case)
+				trajet.cases = _trajet_prevu(unite_active, case)
+
+
+## Une de nos unités sur la case, qu'on peut saisir pour la faire glisser (ou null).
+func _unite_a_saisir(case: Vector2i) -> Unite:
+	for u in unites_en(case):
+		if not u.est_a_bord():
+			return u
+	return null
+
+
+## Le trajet affiché pendant un glisser. Vers une CIBLE (village, ennemi…), le calcul de
+## trajet normal l'évite : on montre alors le chemin jusqu'à côté, puis la cible.
+func _trajet_prevu(u: Unite, case: Vector2i) -> Array[Vector2i]:
+	if not _est_cible(case):
+		return calculer_chemin(u, case)
+	var ecart := case - u.case
+	if maxi(absi(ecart.x), absi(ecart.y)) == 1:
+		var direct: Array[Vector2i] = [case]
+		return direct
+	var meilleur: Array[Vector2i] = []
+	for d in Colonie.VOISINES:
+		var v: Vector2i = case + d
+		if not carte.dans_la_carte(v.x, v.y) or _est_cible(v):
+			continue
+		var t := calculer_chemin(u, v)
+		if not t.is_empty() and (meilleur.is_empty() or t.size() < meilleur.size()):
+			meilleur = t
+	if not meilleur.is_empty():
+		meilleur.append(case)
+	return meilleur
 
 
 ## La case de la carte sous le pointeur de la souris.

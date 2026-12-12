@@ -39,7 +39,9 @@ func _ready() -> void:
 
 	_menu(barre, "Jeu", [
 		["Sauvegarder", "F5", KEY_F5], ["Charger", "F9", KEY_F9], [],
-		["Musique oui / non", "M", KEY_M], ["Bruitages oui / non", "N", KEY_N], [],
+		["Musique oui / non", "M", KEY_M], ["Bruitages oui / non", "N", KEY_N],
+		["Plein écran oui / non", "F11", KEY_F11],
+		["Nouvelles des colonies oui / non", "", "rapport_colonies"], [],
 		["Déclarer l'indépendance…", "", "independance"], [],
 		["Se retirer (fin de partie et score)", "", "retirer"],
 		["Écran de titre", "F2", KEY_F2], ["Quitter le jeu", "", "quitter"],
@@ -118,6 +120,8 @@ func _executer(action: Variant) -> void:
 				jeu.ouvrir_diplomatie()
 			"retirer":
 				jeu.se_retirer()
+			"rapport_colonies":
+				jeu.basculer_rapport_colonies()
 			"quitter":
 				get_tree().quit()
 			"trouver":

@@ -67,8 +67,58 @@ static func style_cadre(marge_interieure := 14) -> StyleBoxTexture:
 	return style_image("cadre.png", 10, marge_interieure)
 
 
+## LES RÉGLAGES du joueur (plein écran…), gardés d'une partie à l'autre dans
+## user://reglages.cfg (un petit fichier texte, au format « ini »).
+const FICHIER_REGLAGES := "user://reglages.cfg"
+
+
+static func reglage(cle: String, defaut: Variant) -> Variant:
+	var cfg := ConfigFile.new()
+	cfg.load(FICHIER_REGLAGES)            # s'il n'existe pas encore : rien à lire
+	return cfg.get_value("affichage", cle, defaut)
+
+
+static func enregistrer_reglage(cle: String, valeur: Variant) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(FICHIER_REGLAGES)
+	cfg.set_value("affichage", cle, valeur)
+	cfg.save(FICHIER_REGLAGES)
+
+
+## Le NUMÉRO DE VERSION du jeu (Projet → Paramètres → Application → Config → Version),
+## par exemple « 0.2.0-alpha ». Voir CHANGELOG.md pour ce qui change d'une version à l'autre.
+static func version() -> String:
+	return str(ProjectSettings.get_setting("application/config/version", "?"))
+
+
+## Le PLEIN ÉCRAN : actif par défaut (au premier lancement), F11 bascule.
+static func plein_ecran() -> bool:
+	return DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,
+			DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+
+
+static func appliquer_plein_ecran(oui: bool) -> void:
+	# Lancé depuis l'éditeur, dans la fenêtre de jeu INTÉGRÉE à Godot, seul le mode fenêtré
+	# est possible (Godot l'écrirait en avertissement à chaque essai) : on n'essaie pas.
+	if Engine.is_embedded_in_editor():
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if oui else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+static func basculer_plein_ecran() -> void:
+	if Engine.is_embedded_in_editor():
+		return
+	var oui := not plein_ecran()
+	appliquer_plein_ecran(oui)
+	enregistrer_reglage("plein_ecran", oui)
+
+
 ## À appeler une fois, au démarrage, avant de construire l'interface.
 static func appliquer() -> void:
+	# Le plein écran, selon le réglage du joueur (oui par défaut). Lancé depuis l'éditeur
+	# dans la fenêtre intégrée de Godot, le jeu reste dans cette fenêtre.
+	if reglage("plein_ecran", true) != plein_ecran():
+		appliquer_plein_ecran(reglage("plein_ecran", true))
 	# Le titre de la fenêtre : quand on lance le jeu depuis l'éditeur, Godot y ajoute
 	# « (DEBUG) ». En le redonnant nous-mêmes, on remplace le titre entier.
 	DisplayServer.window_set_title(ProjectSettings.get_setting("application/config/name", "Colonia"))

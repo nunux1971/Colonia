@@ -202,6 +202,9 @@ var _tween: Tween
 ## Les cases encore à parcourir à l'écran : quand une unité fait plusieurs pas d'un coup
 ## (un « aller à »), on les enchaîne au lieu de sauter directement à la dernière.
 var _pas_a_animer: Array[Vector2] = []
+## Ce qu'il faut faire quand les pas en cours seront tous animés (se cacher en entrant
+## dans une colonie, prendre le large vers l'Europe…). Voir quand_arrive().
+var _apres_animation := Callable()
 ## Le balancement des navires sur la houle (en pixels, -1, 0 ou 1).
 var _houle := 0
 
@@ -462,7 +465,44 @@ func placer(nouvelle_case: Vector2i) -> void:
 	position = Vector2(case * TAILLE)
 
 
+## Vrai pendant que l'unité se déplace à l'écran.
+func anime() -> bool:
+	return (_tween != null and _tween.is_running()) or not _pas_a_animer.is_empty()
+
+
+## Appelle « action » quand l'unité aura fini d'animer ses pas (tout de suite si elle est
+## immobile). Une seule action en attente : la dernière demandée remplace la précédente.
+func quand_arrive(action: Callable) -> void:
+	if anime():
+		_apres_animation = action
+	else:
+		action.call()
+
+
+## Le navire prend le large : il glisse vers l'est (vers l'Europe) en s'effaçant, puis
+## « fin » est appelée (le jeu le retire alors de la carte).
+func animer_depart(fin: Callable) -> void:
+	quand_arrive(func() -> void:
+		var t := create_tween().set_parallel(true)
+		t.tween_property(self, "position", position + Vector2(TAILLE * 1.5, 0), 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		t.tween_property(self, "modulate:a", 0.0, 0.8)
+		t.chain().tween_callback(func() -> void:
+			modulate.a = 1.0
+			fin.call()))
+
+
+## Le navire revient d'Europe : il arrive de l'est en apparaissant peu à peu.
+func animer_arrivee() -> void:
+	var arrivee := position
+	position = arrivee + Vector2(TAILLE * 1.5, 0)
+	modulate.a = 0.0
+	var t := create_tween().set_parallel(true)
+	t.tween_property(self, "position", arrivee, 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	t.tween_property(self, "modulate:a", 1.0, 0.6)
+
+
 func arreter_animation() -> void:
+	_apres_animation = Callable()
 	_pas_a_animer.clear()
 	if _tween:
 		_tween.kill()
@@ -476,6 +516,11 @@ func arreter_animation() -> void:
 func _pas_suivant() -> void:
 	if _pas_a_animer.is_empty() or not is_inside_tree():
 		_pas_a_animer.clear()
+		# Les pas sont finis : ce qui attendait la fin du déplacement peut se faire.
+		if _apres_animation.is_valid() and is_inside_tree():
+			var action := _apres_animation
+			_apres_animation = Callable()
+			action.call()
 		return
 	var cible: Vector2 = _pas_a_animer.pop_front()
 	# Une longue file (un grand trajet) va plus vite, pour ne pas faire attendre.

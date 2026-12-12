@@ -56,6 +56,13 @@ const COULEURS_APERCU := {
 }
 
 
+## F11 : plein écran ou fenêtre (le choix est gardé pour les prochaines fois).
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
+		ThemeJeu.basculer_plein_ecran()
+		get_viewport().set_input_as_handled()
+
+
 func _ready() -> void:
 	ThemeJeu.appliquer()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -87,6 +94,19 @@ func _ready() -> void:
 	var espace := Control.new()
 	espace.size_flags_vertical = Control.SIZE_EXPAND_FILL     # pousse le menu vers le bas
 	pile.add_child(espace)
+	# Le numéro de version en bas à gauche, comme « Version 2.26 » sur l'écran de l'original.
+	var version := Label.new()
+	version.text = "Colonia  version %s" % ThemeJeu.version()
+	version.add_theme_color_override("font_color", ThemeJeu.CREME)
+	version.add_theme_color_override("font_shadow_color", Color(0.1, 0.05, 0.02))
+	version.add_theme_constant_override("shadow_offset_x", 2)
+	version.add_theme_constant_override("shadow_offset_y", 2)
+	# Ancré en bas à gauche : les « offsets » se comptent depuis ce coin.
+	version.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	version.offset_left = 16
+	version.offset_top = -44
+	version.offset_bottom = -12
+	add_child(version)
 	_menu = _construire_menu()
 	_menu.size_flags_horizontal = Control.SIZE_SHRINK_END
 	pile.add_child(_menu)
@@ -139,6 +159,7 @@ func _construire_menu() -> Control:
 	var charger := _bouton("Charger une partie", _charger)
 	charger.disabled = not Sauvegarde.existe_une()
 	pile.add_child(charger)
+	pile.add_child(_bouton("Plein écran / fenêtre  (F11)", ThemeJeu.basculer_plein_ecran))
 	pile.add_child(_bouton("Quitter", get_tree().quit))
 	return cadre
 

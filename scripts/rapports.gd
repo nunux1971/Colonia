@@ -96,7 +96,7 @@ func terrain() -> void:
 		lignes.append("Ressource : %s (production de %s doublée)." % [Regles.RESSOURCES[r]["nom"],
 				String(Regles.RESSOURCES[r]["bien"]).to_lower()])
 	if c.route_en(case.x, case.y):
-		lignes.append("Route (déplacement trois fois plus rapide).")
+		lignes.append("Route : déplacement trois fois plus rapide, et +1 à la production hors nourriture (+2 si la case est labourée ou porte une ressource).")
 	if c.laboure_en(case.x, case.y):
 		lignes.append("Terre labourée (plus de nourriture).")
 	var v = jeu.amerindiens.proprietaire_terre(case)
@@ -294,6 +294,7 @@ const REGLES_DU_JEU := [
 	["Le calendrier", "Un tour par an jusqu'en 1600, puis deux (printemps et automne). La partie s'arrête en 1850."],
 	["Fils de la Liberté", "Les cloches (hôtel de ville, imprimerie, journal, hommes d'État) font grandir le soutien à l'indépendance. À 50 % de soutien, chaque travailleur produit +1 ; à 100 %, +2."],
 	["Tories", "Les colons fidèles au roi. Au-delà d'un seuil (6 en Conquistador, de 10 à 4 selon la difficulté), chaque travailleur produit 1 de moins ; au-delà du double, 2 de moins. Il faut des cloches !"],
+	["Routes", "Une route rend les déplacements trois fois plus rapides, et ajoute +1 à tout ce que la case produit sauf la nourriture ; +2 si la case est aussi labourée ou porte une ressource (coton, tabac, bois…)."],
 	["Élevage", "À partir de 2 chevaux, le troupeau grandit quand la colonie a de la nourriture en trop : au plus 1 poulain par tranche de 10 chevaux (+1), chacun mange 1 de nourriture, jamais plus de la moitié du surplus."],
 	["Enseignement", "École : fermier, pêcheur, bûcheron, mineur, charpentier. Collège : planteurs, trappeur, mineur d'argent, artisans, éclaireur, pionnier, vétéran. Université : homme d'État, prédicateur, armée continentale. Un élève tous les 6 tours : criminel → serviteur → colon libre → expert."],
 	["Villages amérindiens", "Ils instruisent les colons libres et les serviteurs (pas les criminels). Une tribu inquiète vient parfois exiger un tribut : céder l'apaise, refuser l'irrite."],

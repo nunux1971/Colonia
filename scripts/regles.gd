@@ -437,6 +437,13 @@ static func rendement_case(carte: DonneesCarte, x: int, y: int) -> Dictionary:
 		var bien: String = RESSOURCES[r]["bien"]
 		if res.has(bien):
 			res[bien] = maxi(res[bien] * 2, 4 if bien == "Argent" else 0)
+	# Une ROUTE facilite le transport : +1 à tout ce que la case produit, sauf la
+	# nourriture ; +2 si la case est aussi cultivée (labourée) ou porte une ressource.
+	if carte.route_en(x, y):
+		var bonus_route := 2 if (carte.laboure_en(x, y) and not foret) or r > 0 else 1
+		for bien in res:
+			if bien != "Nourriture" and res[bien] > 0:
+				res[bien] += bonus_route
 	# On retire les productions nulles.
 	var propre := {}
 	for bien in res:
