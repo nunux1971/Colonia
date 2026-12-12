@@ -71,7 +71,7 @@ static func style_cadre(marge_interieure := 14) -> StyleBoxTexture:
 static func appliquer() -> void:
 	# Le titre de la fenêtre : quand on lance le jeu depuis l'éditeur, Godot y ajoute
 	# « (DEBUG) ». En le redonnant nous-mêmes, on remplace le titre entier.
-	DisplayServer.window_set_title(ProjectSettings.get_setting("application/config/name", "Nouveau Monde"))
+	DisplayServer.window_set_title(ProjectSettings.get_setting("application/config/name", "Colonia"))
 	var defaut := ThemeDB.get_default_theme()
 	# merge_with : ajoute nos réglages au thème par défaut (et remplace ceux qui existent déjà).
 	defaut.merge_with(creer())

@@ -102,18 +102,17 @@ func _ready() -> void:
 func _titre() -> Control:
 	var bloc := VBoxContainer.new()
 	bloc.add_theme_constant_override("separation", 4)
-	var titre := Label.new()
-	titre.text = "NOUVEAU MONDE"
-	titre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# 54 = 9 × 6 : la police pixel agrandie six fois, toujours nette.
-	titre.add_theme_font_size_override("font_size", 54)
-	titre.add_theme_color_override("font_color", ThemeJeu.CREME_VIF)
-	titre.add_theme_color_override("font_shadow_color", Color(0.1, 0.05, 0.02))
-	titre.add_theme_constant_override("shadow_offset_x", 6)
-	titre.add_theme_constant_override("shadow_offset_y", 6)
-	bloc.add_child(titre)
+	# Le logo « COLONIA » (outils/generer_logo.py), affiché ×2 en gros pixels nets.
+	var logo := TextureRect.new()
+	logo.texture = load(ThemeJeu.DOSSIER + "logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	logo.custom_minimum_size = logo.texture.get_size() * 2
+	logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bloc.add_child(logo)
 	var sous_titre := Label.new()
-	sous_titre.text = "Une aventure coloniale  ·  1492"
+	sous_titre.text = "Le Nouveau Monde  ·  1492"
 	sous_titre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sous_titre.add_theme_font_size_override("font_size", ThemeJeu.GRANDE)
 	sous_titre.add_theme_color_override("font_color", ThemeJeu.CREME)
