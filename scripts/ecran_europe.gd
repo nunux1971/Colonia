@@ -355,7 +355,16 @@ func _titre_cadre(texte: String) -> Label:
 
 ## Les navires en pleine traversée, dans un sens ou dans l'autre.
 func _cadre_voyages(titre: String, vers: String) -> Control:
-	var cadre := PanelContainer.new()
+	# Le cadre « Vers le Nouveau Monde » est aussi une zone de dépôt : y glisser un navire
+	# du port le fait partir (comme le bouton « Partir pour le Nouveau Monde »).
+	var cadre: PanelContainer
+	if vers == "amerique":
+		cadre = _zone_panneau(PARCHEMIN, func(data: Dictionary) -> bool:
+				return data.has("unite") and data["unite"] in europe.navires_au_port,
+				func(data: Dictionary) -> void: faire_partir(data["unite"]))
+		cadre.tooltip_text = "Glissez ici un navire du port pour le faire partir vers le Nouveau Monde."
+	else:
+		cadre = PanelContainer.new()
 	cadre.add_theme_stylebox_override("panel", _verre())
 	var pile := VBoxContainer.new()
 	cadre.add_child(pile)
@@ -378,7 +387,18 @@ func _cadre_voyages(titre: String, vers: String) -> Control:
 		texte.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		carte.add_child(texte)
 		rangee.add_child(carte)
+	if vers == "amerique":
+		_laisser_passer(pile)
 	return cadre
+
+
+## Rend une branche « transparente » à la souris : le dépôt arrive alors à la zone
+## qui la contient, où que l'on lâche dans le cadre.
+func _laisser_passer(n: Node) -> void:
+	if n is Control:
+		(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for enfant in n.get_children():
+		_laisser_passer(enfant)
 
 
 ## Les navires au port : on en choisit un d'un clic, on voit ses cales en dessous.

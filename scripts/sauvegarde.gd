@@ -203,6 +203,7 @@ static func unite_vers(u: Unite) -> Dictionary:
 		"case": case_vers(u.case), "mouvements": u.mouvements_restants, "outils": u.outils,
 		"travail": u.travail, "tours_travail": u.tours_travail, "fortifie": u.fortifie,
 		"sentinelle": u.sentinelle,
+		"explorer": u.explorer,
 		"route": _route_vers(u.route),
 		"chemin": chemin, "vers_europe": u.vers_europe,
 		"case_depart_europe": case_vers(u.case_depart_europe),
@@ -341,6 +342,7 @@ static func unite_depuis(d: Dictionary, jeu: Jeu) -> Unite:
 	u.tours_travail = int(d["tours_travail"])
 	u.fortifie = d["fortifie"]
 	u.sentinelle = bool(d.get("sentinelle", false))
+	u.explorer = bool(d.get("explorer", false))
 	u.route = _route_depuis(d.get("route", {}))
 	u.reparation = int(d.get("reparation", 0))
 	u.endommagee = d.get("endommagee", false)

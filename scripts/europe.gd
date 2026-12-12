@@ -215,15 +215,26 @@ func prix_recrutement() -> int:
 
 
 func _tirer_immigrant() -> String:
+	# Les niveaux faciles amènent plus de spécialistes (poids multiplié par « experts ») et
+	# moins de serviteurs et de criminels (poids divisé par 2). On calcule les poids, puis
+	# on tire au sort comme à une loterie : chaque candidat a autant de billets que son poids.
+	var experts: float = Regles.reglage_ou("experts", 1.0)
+	var poids: Array[int] = []
 	var total := 0
 	for c in IMMIGRANTS:
-		total += c[1]
+		var p: float = c[1]
+		if c[0] in ["serviteur", "criminel"]:
+			p /= 2.0 if experts > 1.0 else 1.0
+		elif c[0] != "":
+			p *= experts
+		poids.append(maxi(1, roundi(p)))
+		total += poids[-1]
 	var tirage := _hasard.randi_range(1, total)
 	var choix := ""
-	for c in IMMIGRANTS:
-		tirage -= c[1]
+	for i in IMMIGRANTS.size():
+		tirage -= poids[i]
 		if tirage <= 0:
-			choix = c[0]
+			choix = IMMIGRANTS[i][0]
 			break
 	# William Brewster choisit les immigrants : plus de criminels ni de serviteurs.
 	if choix in ["criminel", "serviteur"] and Congres.a("brewster"):

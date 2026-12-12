@@ -190,6 +190,9 @@ func _retrait(nation: String) -> String:
 ## déclare la guerre à une nation rivale en Europe… et ses colonies sont en guerre avec les
 ## nôtres, que nous le voulions ou non. Environ une fois tous les 100 tours.
 func _guerre_du_roi() -> String:
+	# Au niveau Découvreur, le roi ne vous entraîne pas dans ses guerres d'Europe.
+	if not Regles.reglage_ou("guerres_du_roi", true):
+		return ""
 	if jeu.annee() < 1550 or jeu.independance.etat != "" or _hasard.randf() >= 0.01:
 		return ""
 	var possibles: Array[String] = []
@@ -578,9 +581,19 @@ func _cible_la_plus_proche(u: Unite) -> Vector2i:
 ## Un colon cherche un bon emplacement pour fonder une colonie, ou rejoint une colonie.
 func _ia_colon(u: Unite, nation: String) -> void:
 	var cols := colonies_de(nation)
+	# Plus de colonies avec le temps : 8 au début, 12 après 1600, 16 après 1700.
+	# Une nouvelle colonie seulement quand une des colonies existantes compte déjà au
+	# moins 3 habitants : au début, le colon renforce la première au lieu d'aller en
+	# fonder une deuxième au loin dès le troisième tour.
+	var plus_grande := 0
+	for c in cols:
+		plus_grande = maxi(plus_grande, c.population())
+	var peut_fonder := cols.size() < _taille_max() - 1 and (cols.is_empty() or plus_grande >= 3)
+	# Un ordre « fonder » donné avant cette règle (une ancienne sauvegarde) est annulé.
+	if u.objectif.get("action", "") == "fonder" and not peut_fonder:
+		u.objectif = {}
 	if u.objectif.is_empty():
-		# Plus de colonies avec le temps : 8 au début, 12 après 1600, 16 après 1700.
-		var site := _choisir_site(nation) if cols.size() < _taille_max() - 1 else Vector2i(-1, -1)
+		var site := _choisir_site(nation) if peut_fonder else Vector2i(-1, -1)
 		if site != Vector2i(-1, -1):
 			u.objectif = {"action": "fonder", "case": site}
 		elif not cols.is_empty():
@@ -687,7 +700,9 @@ func _choisir_site(nation: String) -> Vector2i:
 	var meilleur_score := -INF
 	for c in colonies_de(nation):
 		for _essai in 25:
-			var v := c.case + Vector2i(_hasard.randi_range(-6, 6), _hasard.randi_range(-6, 6))
+			# Pas trop loin des colonies existantes (5 cases au plus) : la nation s'étend de
+			# proche en proche.
+			var v := c.case + Vector2i(_hasard.randi_range(-5, 5), _hasard.randi_range(-5, 5))
 			if v.y < 2 or v.y >= jeu.carte.hauteur - 2 or not _site_possible(v) or not _site_libre(v, nation):
 				continue
 			var nourriture := 0

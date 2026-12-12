@@ -531,6 +531,11 @@ func poulains_du_tour(surplus: int) -> int:
 ##           "croix": croix produites (elles vont à l'Europe : voir Europe.ajouter_croix) }.
 func tour(carte: DonneesCarte) -> Dictionary:
 	var evenements: Array[String] = []
+	# Un chantier devenu impossible (des docks loin de l'eau, dans une ancienne partie) :
+	# on passe au premier chantier possible.
+	if projet != "" and not projet in projets_possibles(carte):
+		var possibles := projets_possibles(carte)
+		projet = possibles[0] if not possibles.is_empty() else ""
 	var naissances := 0
 	var r := rapport(carte)
 	for bien in Regles.MARCHANDISES:
@@ -669,7 +674,9 @@ func projets_possibles(carte: DonneesCarte = null) -> Array[String]:
 			continue
 		if p.has("pere") and not Congres.a(p["pere"]):
 			continue
-		if p.get("navire", false) and (carte == null or not est_cotiere(carte)):
+		# Les navires et les docks (donc la cale sèche et le chantier naval, qui les
+		# demandent) : seulement au bord de l'eau.
+		if (p.get("navire", false) or p.get("cote", false)) and (carte == null or not est_cotiere(carte)):
 			continue
 		# Un bâtiment ne se construit qu'une fois ; une unité, autant de fois qu'on veut.
 		if p.has("unite") or not cle in construits:

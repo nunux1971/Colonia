@@ -683,6 +683,9 @@ func _autres_constructions() -> Control:
 		var p: Dictionary = Regles.PROJETS[cle]
 		if ateliers.has(cle) or p.has("unite"):
 			continue
+		# Loin de l'eau : ni docks, ni cale sèche, ni chantier naval dans la liste.
+		if cle in ["docks", "cale_seche", "chantier_naval"] and not colonie.est_cotiere(carte):
+			continue
 		var bati: bool = cle in colonie.construits
 		var nom := _label(p["nom"], 15, ENCRE if bati else Color(0.35, 0.28, 0.2, 0.45))
 		nom.mouse_filter = Control.MOUSE_FILTER_STOP

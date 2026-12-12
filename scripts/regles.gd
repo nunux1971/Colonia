@@ -112,7 +112,7 @@ const NIVEAU_SAVOIR := {
 ##   « unite »  : fabrique une unité (on peut la refaire) ;  « navire » : seulement sur la côte.
 const PROJETS := {
 	# --- port
-	"docks":      {"nom": "Docks", "marteaux": 52, "outils": 0, "pop": 1,
+	"docks":      {"nom": "Docks", "marteaux": 52, "outils": 0, "pop": 1, "cote": true,
 			"desc": "Permet aux colons de pêcher sur les cases d'eau."},
 	"cale_seche": {"nom": "Cale sèche", "marteaux": 80, "outils": 50, "pop": 4, "requis": "docks",
 			"desc": "Nos navires endommagés viennent s'y faire réparer."},
@@ -238,9 +238,9 @@ const NATIONS := {
 ## Les NIVEAUX DE DIFFICULTÉ de l'original. « or » : trésor de départ ; les autres sont
 ## des multiplicateurs : armée du roi, colère des Amérindiens, tension avec les rivaux.
 const DIFFICULTES := [
-	{"nom": "Découvreur", "eclaireur": true, "or": 1000, "armee": 0.6, "colere": 0.6, "tension": 0.6, "tories": 10,
-			"desc": "Pour découvrir le jeu : tout est plus facile, et un éclaireur vous attend sur les quais d'Europe."},
-	{"nom": "Explorateur", "or": 800, "armee": 0.8, "colere": 0.8, "tension": 0.8, "tories": 8,
+	{"nom": "Découvreur", "eclaireur": true, "guerres_du_roi": false, "experts": 2.5, "or": 1000, "armee": 0.6, "colere": 0.6, "tension": 0.6, "tories": 10,
+			"desc": "Pour découvrir le jeu : tout est plus facile, un éclaireur vous attend sur les quais d'Europe, et le roi ne vous entraîne pas dans ses guerres."},
+	{"nom": "Explorateur", "experts": 1.5, "or": 800, "armee": 0.8, "colere": 0.8, "tension": 0.8, "tories": 8,
 			"desc": "Un peu d'aide pour vos débuts."},
 	{"nom": "Conquistador", "or": 600, "armee": 1.0, "colere": 1.0, "tension": 1.0, "tories": 6,
 			"desc": "L'équilibre voulu : le défi normal."},

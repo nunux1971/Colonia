@@ -162,6 +162,9 @@ var fortifie := false
 ## En SENTINELLE : l'unité attend, immobile, sans être proposée à chaque tour, jusqu'à ce
 ## qu'un ennemi s'approche (elle se « réveille » alors : voir Jeu._reveiller_sentinelles).
 var sentinelle := false
+## En EXPLORATION AUTOMATIQUE (éclaireurs) : à chaque tour, l'unité marche d'elle-même
+## vers la terre inconnue la plus proche (voir Jeu.explorer_auto).
+var explorer := false
 ## Une ROUTE COMMERCIALE (chariots et navires) : voir routes_commerciales.gd. {} = aucune.
 var route := {}
 ## Une case VISÉE au bout d'un trajet (un village à visiter, un ennemi à attaquer…) :
@@ -204,7 +207,7 @@ var _tween: Tween
 var _pas_a_animer: Array[Vector2] = []
 ## Ce qu'il faut faire quand les pas en cours seront tous animés (se cacher en entrant
 ## dans une colonie, prendre le large vers l'Europe…). Voir quand_arrive().
-var _apres_animation := Callable()
+var _apres_animation: Array[Callable] = []
 ## Le balancement des navires sur la houle (en pixels, -1, 0 ou 1).
 var _houle := 0
 # La marche : 0 = au repos, 1 = le pas (corps soulevé, jambes allongées). On alterne
@@ -254,9 +257,10 @@ func _init(type_unite: String, case_depart: Vector2i, couleur: Color, specialite
 ## trajet (« aller à », départ pour l'Europe) et arrête son travail. (La route commerciale,
 ## un ordre permanent, se retire à part.) Renvoie vrai si elle avait un ordre.
 func annuler_ordres() -> bool:
-	var avait := fortifie or sentinelle or not chemin.is_empty() or vers_europe or travail != ""
+	var avait := fortifie or sentinelle or explorer or not chemin.is_empty() or vers_europe or travail != ""
 	fortifie = false
 	sentinelle = false
+	explorer = false
 	chemin.clear()
 	viser = Vector2i(-1, -1)
 	vers_europe = false
@@ -290,7 +294,9 @@ func texte_ordres() -> String:
 		etats.append("en sentinelle")
 	if travail != "":
 		etats.append("au travail")
-	if not chemin.is_empty() or vers_europe:
+	if explorer:
+		etats.append("en exploration")
+	elif not chemin.is_empty() or vers_europe:
 		etats.append("en route")
 	if not route.is_empty():
 		etats.append("route commerciale")
@@ -405,10 +411,21 @@ func embarquer(passager: Unite) -> void:
 func debarquer(passager: Unite, case_cible: Vector2i) -> void:
 	cargaison.erase(passager)
 	passager.transporteur = null
-	passager.visible = true
-	passager.position = position          # il part du navire…
-	passager.deplacer_vers(case_cible)    # … et glisse jusqu'au rivage
+	# Pour le jeu, il est à terre tout de suite…
+	passager.case = case_cible
+	passager.fortifie = false
+	passager.sentinelle = false
 	passager.mouvements_restants = 0
+	# … mais à l'écran, il reste caché tant que le navire n'a pas fini d'arriver (sinon
+	# il apparaissait sur la colonie AVANT le navire). Ensuite, il part du navire et
+	# glisse jusqu'à sa case.
+	passager.visible = false
+	quand_arrive(func() -> void:
+		passager.position = position
+		passager.visible = true
+		passager._pas_a_animer.append(Vector2(case_cible * TAILLE))
+		if not (passager._tween and passager._tween.is_running()):
+			passager._pas_suivant())
 	queue_redraw()
 
 
@@ -533,10 +550,12 @@ func anime() -> bool:
 
 
 ## Appelle « action » quand l'unité aura fini d'animer ses pas (tout de suite si elle est
-## immobile). Une seule action en attente : la dernière demandée remplace la précédente.
+## immobile). Les actions en attente forment une FILE : elles seront toutes faites, dans
+## l'ordre (la même action demandée deux fois n'est gardée qu'une fois).
 func quand_arrive(action: Callable) -> void:
 	if anime():
-		_apres_animation = action
+		if not action in _apres_animation:
+			_apres_animation.append(action)
 	else:
 		action.call()
 
@@ -564,7 +583,7 @@ func animer_arrivee() -> void:
 
 
 func arreter_animation() -> void:
-	_apres_animation = Callable()
+	_apres_animation.clear()
 	_pas_a_animer.clear()
 	if _tween:
 		_tween.kill()
@@ -579,10 +598,11 @@ func _pas_suivant() -> void:
 	if _pas_a_animer.is_empty() or not is_inside_tree():
 		_pas_a_animer.clear()
 		# Les pas sont finis : ce qui attendait la fin du déplacement peut se faire.
-		if _apres_animation.is_valid() and is_inside_tree():
-			var action := _apres_animation
-			_apres_animation = Callable()
-			action.call()
+		var actions := _apres_animation.duplicate()
+		_apres_animation.clear()
+		for action in actions:
+			if action.is_valid() and is_inside_tree():
+				action.call()
 		return
 	var cible: Vector2 = _pas_a_animer.pop_front()
 	# Une longue file (un grand trajet) va plus vite, pour ne pas faire attendre.

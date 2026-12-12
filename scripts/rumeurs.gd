@@ -68,8 +68,11 @@ func cases() -> Array:
 func explorer(u: Unite) -> String:
 	if not ruines.has(u.case):
 		return ""
-	ruines[u.case].queue_free()
+	# Le dessin des ruines ne disparaît que quand l'unité est arrivée dessus à l'écran
+	# (avant, il disparaissait pendant qu'elle marchait encore).
+	var dessin: Node = ruines[u.case]
 	ruines.erase(u.case)
+	u.quand_arrive(dessin.queue_free)
 	var r := _hasard.randf()
 	if u.type == "eclaireur":
 		r = 0.2 + r * 0.8                    # l'éclaireur trouve plus souvent quelque chose

@@ -566,7 +566,7 @@ func actualiser_visibilite() -> void:
 func unite_suivante() -> Unite:
 	for u in unites:
 		if u.mouvements_restants > 0 and not u.est_a_bord() and u.travail == "" and u.chemin.is_empty() \
-				and not u.fortifie and not u.sentinelle and u.route.is_empty():
+				and not u.fortifie and not u.sentinelle and not u.explorer and u.route.is_empty():
 			return u
 	return null
 
@@ -647,10 +647,11 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 	# Un village amérindien : on lui rend VISITE (jamais pendant un trajet automatique).
 	var village := amerindiens.village_en(cible)
 	if village:
+		# (La fenêtre attend que l'unité ait fini de marcher jusqu'au village à l'écran.)
 		if manuel and (u.est_navire() or u.type == "chariot"):
-			commercer(u, village)
+			u.quand_arrive(func() -> void: sur_la_carte(func() -> void: commercer(u, village)))
 		elif manuel:
-			visiter_village(u, village)
+			u.quand_arrive(func() -> void: sur_la_carte(func() -> void: visiter_village(u, village)))
 		return false
 	# Un brave sur la case : en paix, il s'écarte pour laisser passer nos hommes ;
 	# sur le sentier de la guerre, on l'attaque (si l'unité le peut).
@@ -754,10 +755,24 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 	if nouvelle_terre and u.est_navire():
 		afficher_message("Terre en vue !")
 	if u.est_navire() and colonie_en(cible):
-		afficher_message("%s entre dans le port de %s. Ouvrez la colonie pour charger ou décharger."
-				% [u.nom(), colonie_en(cible).nom])
+		var port := colonie_en(cible)
+		# Les passagers (migrants, soldats, chariots…) descendent d'eux-mêmes sur les quais
+		# de la colonie ; les marchandises restent à bord (on les décharge dans la colonie).
+		var passagers := u.cargaison.duplicate()
+		for p in passagers:
+			u.debarquer(p, cible)
+		# Une fois descendus à l'écran, ils se rangent dans la colonie (cachés sur la carte).
+		u.quand_arrive(actualiser_visibilite)
+		if passagers.is_empty():
+			afficher_message("%s entre dans le port de %s. Ouvrez la colonie pour charger ou décharger."
+					% [u.nom(), port.nom])
+		else:
+			afficher_message("%s entre dans le port de %s : %d passager%s débarque%s." % [u.nom(), port.nom,
+					passagers.size(), "s" if passagers.size() > 1 else "", "nt" if passagers.size() > 1 else ""])
 	if u.type == "tresor" and colonie_en(cible):
-		_proposer_transport_tresor(u, colonie_en(cible))
+		# La question attend que le convoi soit entré dans la colonie à l'écran.
+		var arrivee := colonie_en(cible)
+		u.quand_arrive(func() -> void: sur_la_carte(func() -> void: _proposer_transport_tresor(u, arrivee)))
 	elif u.est_navire() and carte.terrain_en(cible.x, cible.y) == "haute_mer" \
 			and carte.terrain_en(depart.x, depart.y) != "haute_mer":
 		afficher_message("Haute mer : touche V pour faire voile vers l'Europe.")
@@ -967,6 +982,24 @@ func _sur_colonie_abandonnee(c: Colonie) -> void:
 	afficher_message("%s est abandonnée." % c.nom)
 	actualiser_visibilite()
 	mettre_a_jour_infos()
+
+
+## Un navire glissé sur une case de HAUTE MER : on demande s'il doit y rester, ou
+## continuer vers l'Europe. Fermer la fenêtre ne donne aucun ordre.
+func _proposer_haute_mer(navire: Unite, case: Vector2i) -> void:
+	var fenetre := AcceptDialog.new()
+	fenetre.title = "Haute mer"
+	fenetre.dialog_text = "%s se dirige vers la haute mer.\nQue doit-il faire en y arrivant ?" % navire.nom()
+	fenetre.ok_button_text = "Faire voile vers l'Europe"
+	fenetre.add_button("Rester en haute mer", true, "rester")
+	fenetre.confirmed.connect(func() -> void: donner_destination(navire, case, true))
+	fenetre.custom_action.connect(func(_action: StringName) -> void:
+		donner_destination(navire, case)
+		fenetre.queue_free())
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
 
 
 ## Fenêtre « Faire voile vers l'Europe ? » (ConfirmationDialog : deux boutons).
@@ -1460,6 +1493,70 @@ func avancer_sur_chemin(u: Unite) -> void:
 			deplacer_unite(u, ecart, true)
 
 
+## L'EXPLORATION AUTOMATIQUE : l'unité marche vers la case connue la plus proche qui
+## touche la terre inconnue (ou vers des ruines qu'elle connaît, plus intéressantes
+## encore), tant qu'il lui reste du mouvement. On cherche cette case par un « parcours en
+## largeur » : on part de l'unité et on visite les cases par cercles de plus en plus
+## grands ; la première case qui convient est donc la plus proche (en nombre de pas).
+## Quand il n'y a plus rien à découvrir, l'exploration s'arrête et l'unité attend.
+func explorer_auto(u: Unite) -> void:
+	var essais := 0
+	while u.explorer and u.mouvements_restants > 0 and essais < 4 and u in unites:
+		essais += 1
+		u.chemin.clear()          # on recalcule : ce qui était inconnu a pu être découvert
+		var but := _but_d_exploration(u)
+		if but == Vector2i(-1, -1):
+			u.explorer = false
+			afficher_message("%s a exploré tout ce qu'il pouvait atteindre." % u.nom())
+			return
+		u.chemin = calculer_chemin(u, but)
+		if u.chemin.is_empty():
+			continue
+		avancer_sur_chemin(u)
+	u.chemin.clear()
+
+
+## La case vers laquelle l'éclaireur doit aller (voir explorer_auto), ou (-1, -1).
+func _but_d_exploration(u: Unite) -> Vector2i:
+	var interdites := {}
+	for v in amerindiens.cases_des_villages():
+		interdites[v] = true
+	for c in colonies_rivales:
+		interdites[c.case] = true
+	for r in unites_rivales:
+		interdites[r.case] = true
+	var ruines: Dictionary = rumeurs.ruines
+	var vues := {u.case: true}
+	var file: Array[Vector2i] = [u.case]
+	var frontiere := Vector2i(-1, -1)
+	var i := 0
+	while i < file.size() and i < 6000:
+		var c: Vector2i = file[i]
+		i += 1
+		if c != u.case:
+			if ruines.has(c):
+				return c                       # des ruines connues : on y va d'abord
+			if frontiere == Vector2i(-1, -1):
+				for d in Colonie.VOISINES:
+					var w: Vector2i = c + d
+					if carte.dans_la_carte(w.x, w.y) and not brouillard.est_explore(w):
+						frontiere = c
+						break
+			# On garde la frontière la plus proche, mais on regarde encore un peu plus
+			# loin (100 cases) au cas où des ruines seraient juste derrière.
+			if frontiere != Vector2i(-1, -1) and i > 100:
+				return frontiere
+		for d in Colonie.VOISINES:
+			var w: Vector2i = c + d
+			if vues.has(w) or not carte.dans_la_carte(w.x, w.y) or carte.est_eau(w.x, w.y):
+				continue
+			vues[w] = true
+			if not brouillard.est_explore(w) or interdites.has(w):
+				continue                       # on ne traverse que du terrain connu et libre
+			file.append(w)
+	return frontiere
+
+
 ## Une case qui est une CIBLE (on y entre pour agir, pas pour s'y installer) : un village,
 ## une colonie rivale, une unité rivale ou un guerrier amérindien.
 func _est_cible(case: Vector2i) -> bool:
@@ -1758,6 +1855,10 @@ func _fonder_ici(u: Unite) -> void:
 	colonies.append(c)
 	c.accueillir(u, carte, brouillard, cases_occupees(c))
 	retirer_unite(u)
+	# Loin de l'eau, le premier chantier ne peut pas être des docks.
+	if not c.projet in c.projets_possibles(carte):
+		var possibles := c.projets_possibles(carte)
+		c.projet = possibles[0] if not possibles.is_empty() else ""
 
 	# La case est défrichée si elle était boisée, et une colonie compte comme une route.
 	carte.retirer_foret(c.case.x, c.case.y)
@@ -1814,9 +1915,15 @@ var _nouvelles_en_attente: Array = []
 ## Chaque image : s'il y a des nouvelles en attente et que plus rien n'est ouvert (écran
 ## de colonie, d'Europe, du Congrès, ni aucune fenêtre d'annonce), on les montre.
 func _process(_delta: float) -> void:
-	if _nouvelles_en_attente.is_empty() and _annonces_en_attente.is_empty():
+	if _nouvelles_en_attente.is_empty() and _annonces_en_attente.is_empty() and _actions_carte.is_empty():
 		return
 	if not carte_libre():
+		return
+	# D'abord les questions en attente (visite d'un village…), une à la fois.
+	if not _actions_carte.is_empty():
+		var action: Callable = _actions_carte.pop_front()
+		if action.is_valid():
+			action.call()
 		return
 	# D'abord les annonces (combats, découvertes…), une à la fois ; puis les nouvelles.
 	if not _annonces_en_attente.is_empty():
@@ -1833,6 +1940,14 @@ func _process(_delta: float) -> void:
 func carte_libre() -> bool:
 	if ecran_colonie.visible or ecran_europe.visible or ecran_congres.visible:
 		return false
+	# Une unité encore en mouvement à l'écran : l'annonce attend qu'elle soit arrivée
+	# (on ne raconte pas la fouille des ruines avant que l'éclaireur y soit).
+	for u in unites:
+		if u.anime():
+			return false
+	for u in unites_rivales:
+		if u.anime():
+			return false
 	for enfant in get_children():
 		if enfant is Window and enfant.visible:
 			return false
@@ -1845,6 +1960,9 @@ func carte_libre() -> bool:
 ## La fenêtre « Nouvelles des colonies » de fin de tour : une ligne par événement, avec
 ## un bouton pour ouvrir la colonie concernée. (Se désactive : menu Jeu, ou la case à cocher.)
 func _rapport_colonies(lignes: Array) -> void:
+	# Vues ici, sur la carte : elles ne seront pas répétées en entrant dans la colonie.
+	for l in lignes:
+		(l[0] as Colonie).nouvelles.clear()
 	var fenetre := AcceptDialog.new()
 	fenetre.title = "Nouvelles des colonies — %s" % date_texte()
 	fenetre.ok_button_text = "Continuer"
@@ -1881,7 +1999,7 @@ func _rapport_colonies(lignes: Array) -> void:
 	case_a_cocher.text = "Afficher cette fenêtre à chaque tour"
 	case_a_cocher.button_pressed = true
 	case_a_cocher.toggled.connect(func(oui: bool) -> void:
-		ThemeJeu.enregistrer_reglage("rapport_colonies", oui))
+		ThemeJeu.enregistrer_reglage("nouvelles_carte", oui))
 	boite.add_child(case_a_cocher)
 	fenetre.add_child(boite)
 	fenetre.confirmed.connect(fenetre.queue_free)
@@ -1892,8 +2010,8 @@ func _rapport_colonies(lignes: Array) -> void:
 
 ## Menu Jeu : la fenêtre des nouvelles des colonies, oui ou non.
 func basculer_rapport_colonies() -> void:
-	var oui: bool = not ThemeJeu.reglage("rapport_colonies", false)
-	ThemeJeu.enregistrer_reglage("rapport_colonies", oui)
+	var oui: bool = not ThemeJeu.reglage("nouvelles_carte", true)
+	ThemeJeu.enregistrer_reglage("nouvelles_carte", oui)
 	afficher_message("Nouvelles des colonies en fin de tour : %s." % ("oui" if oui else "non"))
 
 
@@ -1901,6 +2019,20 @@ func _annoncer(titre: String, texte: String, bouton := "Vive la colonie !") -> v
 	# Une annonce de la carte ne s'ouvre pas par-dessus un autre écran ou une autre
 	# fenêtre : elle attend son tour (voir _process), puis s'affiche sur la carte.
 	_annonces_en_attente.append([titre, texte, bouton])
+
+
+## Les QUESTIONS de la carte (visiter un village, transporter un trésor…) qui attendent
+## que la carte soit libre : si l'on a ouvert l'écran d'Europe entre-temps, la fenêtre
+## du village ne s'ouvre pas par-dessus, elle attend le retour sur la carte.
+var _actions_carte: Array[Callable] = []
+
+
+## Fait « action » tout de suite si la carte est libre, sinon dès qu'elle le sera.
+func sur_la_carte(action: Callable) -> void:
+	if carte_libre():
+		action.call()
+	else:
+		_actions_carte.append(action)
 
 
 ## Les annonces qui attendent que la carte soit libre, dans l'ordre d'arrivée.
@@ -2008,14 +2140,21 @@ func avancer_travail(u: Unite) -> String:
 			carte.poser_route(x, y)
 			message = "Une route a été tracée."
 		"defricher":
+			# Le bois coupé profite à la colonie la plus proche, à 2 cases au plus.
+			# La quantité dépend de la forêt : 10 fois ce qu'elle donnerait par tour à un
+			# bûcheron (au moins 20) ; on la calcule AVANT d'abattre les arbres.
+			var bois := maxi(20, 10 * int(Regles.rendement_case(carte, x, y).get("Bois", 0)))
 			carte.retirer_foret(x, y)
 			message = "Forêt défrichée."
-			# Le bois coupé profite à une colonie voisine.
+			var proche: Colonie = null
 			for c in colonies:
-				if maxi(absi(c.case.x - x), absi(c.case.y - y)) <= 1:
-					c.entrepot["Bois"] += 20
-					message = "Forêt défrichée : %s reçoit 20 bois." % c.nom
-					break
+				var d := maxi(absi(c.case.x - x), absi(c.case.y - y))
+				if d <= 2 and (proche == null or d < maxi(absi(proche.case.x - x), absi(proche.case.y - y))):
+					proche = c
+			if proche != null:
+				proche.entrepot["Bois"] += bois
+				message = "Forêt défrichée : %s reçoit %d bois." % [proche.nom, bois]
+				proche.nouvelles.append("%d bois du défrichage" % bois)   # vu en entrant dans la colonie
 		"labourer":
 			carte.labourer(x, y)
 			message = "Une terre a été labourée."
@@ -2163,7 +2302,9 @@ func fin_du_tour() -> void:
 	# Les unités qui ont un « aller à » poursuivent leur route.
 	# (duplicate : un navire qui part pour l'Europe quitte la liste pendant qu'on la parcourt.)
 	for u in unites.duplicate():
-		if not u.chemin.is_empty() or u.viser != Vector2i(-1, -1):
+		if u.explorer:
+			explorer_auto(u)
+		elif not u.chemin.is_empty() or u.viser != Vector2i(-1, -1):
 			avancer_sur_chemin(u)
 	selectionner(unite_suivante())
 	# La sauvegarde automatique, tous les 5 tours (emplacement « automatique »), une fois
@@ -2175,7 +2316,7 @@ func fin_du_tour() -> void:
 	afficher_message("   ·   ".join(nouvelles))
 	# La fenêtre des nouvelles attend que la carte soit libre : pas par-dessus la salle du
 	# Congrès, un combat ou une autre annonce (voir _process).
-	if not nouvelles_colonies.is_empty() and ThemeJeu.reglage("rapport_colonies", false):
+	if not nouvelles_colonies.is_empty() and ThemeJeu.reglage("nouvelles_carte", true):
 		_nouvelles_en_attente = nouvelles_colonies
 	annoncer_rencontres()
 	annoncer_diplomatie()
@@ -2290,7 +2431,7 @@ func _fouiller(u: Unite) -> void:
 		Sons.jouer("or" if "or !" in recit else "decouverte")
 		afficher_message(recit)
 		if jouvence_a_choisir > 0:
-			choisir_jouvence()       # la Fontaine de Jouvence : le choix remplace le récit
+			u.quand_arrive(func() -> void: sur_la_carte(choisir_jouvence))   # le choix remplace le récit
 		else:
 			_annoncer("Rumeurs de trésors", recit, "Bien")
 		mettre_a_jour_infos()
@@ -2729,7 +2870,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			var depart := _glisse_depuis
 			_glisse_depuis = Vector2i(-1, -1)
 			trajet.effacer()
-			if case != depart:
+			if case != depart and unite_active.est_navire() \
+					and carte.dans_la_carte(case.x, case.y) and carte.terrain_en(case.x, case.y) == "haute_mer":
+				_proposer_haute_mer(unite_active, case)      # rester là, ou filer vers l'Europe ?
+			elif case != depart:
 				donner_destination(unite_active, case)
 			else:
 				clic_sur_case(case)
@@ -2828,7 +2972,15 @@ func ouvrir_menu_ordres(case: Vector2i) -> void:
 				u.sentinelle = true
 				u.queue_redraw()
 				_apres_ordre(u, "%s monte la garde (sentinelle)." % u.nom()))
-		if u.fortifie or u.sentinelle or not u.chemin.is_empty() or u.vers_europe or u.travail != "":
+		if u.type == "eclaireur" and not u.explorer:
+			ajouter.call("Explorer automatiquement", func() -> void:
+				u.annuler_ordres()
+				u.explorer = true
+				afficher_message("%s part explorer les terres inconnues." % u.nom())
+				explorer_auto(u)
+				if unite_active == u:
+					selectionner(unite_suivante()))
+		if u.fortifie or u.sentinelle or u.explorer or not u.chemin.is_empty() or u.vers_europe or u.travail != "":
 			ajouter.call("Annuler les ordres", func() -> void:
 				u.annuler_ordres()
 				_apres_ordre(u, "%s n'a plus d'ordres." % u.nom()))
