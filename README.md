@@ -1,4 +1,4 @@
-# Nouveau Monde
+# Colonia
 
 Jeu de stratégie coloniale au tour par tour, hommage aux grands jeux de colonisation des années 90. Le code et les graphismes sont entièrement originaux.
 
