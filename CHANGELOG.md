@@ -12,6 +12,39 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.10.8 — 12 décembre 2026
+
+Regroupe les versions 0.10.1 à 0.10.8 : des retours de test, surtout des corrections et
+des conforts de jeu. Le dépôt GitHub s'appelle désormais **colonia**.
+
+### Nouveautés
+- **Exploration automatique** des éclaireurs (clic droit → « Explorer automatiquement ») :
+  ils vont vers la terre inconnue la plus proche et fouillent les ruines connues.
+- **Fontaine de Jouvence** : on choisit soi-même les immigrants parmi les candidats
+  d'Europe, de 8 (Découvreur) à 4 (Vice-roi).
+- **Combats** : une fenêtre « Victoire ! » ou « Défaite… » annonce l'issue.
+- **Navires** : les passagers débarquent d'eux-mêmes en entrant dans une colonie ; un
+  navire glissé en haute mer demande s'il doit y rester ou filer vers l'Europe ; en
+  Europe, glisser un navire vers « Vers le Nouveau Monde » le fait partir.
+- **Défrichage** : le bois va à la colonie la plus proche (2 cases), selon la forêt.
+- **Se retirer** termine vraiment la partie (détail du score, retour au titre ou quitter).
+- **Niveau Découvreur** : pas de guerres du roi ; plus de spécialistes parmi les
+  immigrants (aussi au niveau Explorateur) ; l'éclaireur offert attend sur les quais.
+- **Nouvelles des colonies** : de nouveau en fin de tour sur la carte (sans doublon dans
+  la colonie).
+
+### Corrections
+- Les fenêtres (annonces, nouvelles, visite d'un village, trésor…) ne s'ouvrent plus
+  par-dessus un autre écran : elles attendent le retour sur la carte, une à la fois.
+- L'animation et le jeu restent d'accord : un passager n'apparaît plus avant son navire,
+  les ruines ne disparaissent plus avant l'arrivée de l'éclaireur, les fenêtres attendent
+  la fin des déplacements.
+- Les rivaux ne fondent plus une deuxième colonie avant que la première ait 3 habitants,
+  et toujours près de leurs colonies existantes.
+- Plus de docks (ni cale sèche, ni chantier naval) dans une colonie loin de l'eau.
+
+---
+
 ## 0.10.0 — 12 décembre 2026 — le jeu s'embellit
 
 Des ajouts visibles (donc un numéro MINEUR), sans changer les règles, sauf l'éclaireur
