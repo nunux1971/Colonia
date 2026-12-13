@@ -64,7 +64,8 @@ func _ready() -> void:
 		["Conseiller du travail", "", rapports.travail], ["Conseiller économique", "", rapports.economie], [],
 		["Conseiller des colonies", "", rapports.colonies], ["Conseiller naval", "", rapports.naval],
 		["Affaires étrangères", "D", KEY_D], ["Affaires indiennes", "I", KEY_I], [],
-		["Score (bilan)", "J", KEY_J],
+		["Score (bilan)", "J", KEY_J], [],
+		["Registre des unités", "U", KEY_U],
 	])
 	_menu(barre, "Commerce", [
 		["Route commerciale de l'unité active", "T", KEY_T], ["Routes en service", "", rapports.routes], [],

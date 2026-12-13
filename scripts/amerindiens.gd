@@ -243,6 +243,10 @@ func brave_en(case: Vector2i) -> Brave:
 
 ## Le village à qui appartient cette case (ou null).
 func proprietaire_terre(case: Vector2i) -> Village:
+	# Avec Peter Minuit au Congrès, les Amérindiens cèdent leurs terres : plus aucune case
+	# n'est « à eux » pour le joueur (ni question, ni case interdite dans la colonie).
+	if Congres.a("minuit"):
+		return null
 	for v in villages:
 		if case in v.terres:
 			return v
@@ -252,6 +256,8 @@ func proprietaire_terre(case: Vector2i) -> Village:
 ## Toutes les terres indiennes : { case: "Iroquois", … } (pour l'écran de colonie).
 func terres_indiennes() -> Dictionary:
 	var toutes := {}
+	if Congres.a("minuit"):
+		return toutes                  # Peter Minuit : toutes les cases sont libres
 	for v in villages:
 		for w in v.terres:
 			toutes[w] = v.nom_tribu()

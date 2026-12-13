@@ -214,6 +214,7 @@ func _ready() -> void:
 		selectionner(u)
 		afficher_message("%s attend vos ordres." % u.nom())
 	ecran_colonie.acheter_chantier = acheter_chantier
+	ecran_colonie.vente_douane = vente_douane
 	ecran_europe = EcranEurope.new()
 	couche.add_child(ecran_europe)
 	ecran_europe.ferme.connect(_sur_ecran_ferme)
@@ -261,6 +262,7 @@ func _construire_interface() -> void:
 	couche_interface.add_child(panneau)
 	panneau.fin_du_tour_demandee.connect(fin_du_tour)
 	panneau.aide_demandee.connect(afficher_aide)
+	panneau.messages_demandes.connect(afficher_journal)
 
 	bande_message = PanelContainer.new()
 	bande_message.add_theme_stylebox_override("panel", ThemeJeu.style_cadre(12))
@@ -1113,7 +1115,7 @@ func visiter_village(u: Unite, v: Village) -> void:
 
 ## F2 : on recharge la scène ; partie_a_charger étant vide, une nouvelle carte est générée.
 func _nouvelle_partie_aleatoire() -> void:
-	get_tree().change_scene_to_file("res://scenes/titre.tscn")
+	get_tree().change_scene_to_file.call_deferred("res://scenes/titre.tscn")
 
 
 ## Une action choisie dans la fenêtre du village.
@@ -1150,11 +1152,21 @@ func commercer(navire: Unite, v: Village) -> void:
 	amerindiens.rencontrer(v.tribu)
 	var texte := v.description() + "\nIls vendent : %s.   Or du village : %d." % [v.produit.to_lower(), v.tresor]
 	var actions := []
+	# Le village paie avec SON or : sans or, pas de vente (le bouton « Vendre … (0 or) »
+	# revenait à donner sans même gagner leur amitié, comme le fait « Offrir »).
+	var sans_or := false
 	for i in navire.marchandises.size():
 		var cale: Dictionary = navire.marchandises[i]
 		var bien: String = cale["bien"]
-		actions.append(["Vendre %d %s (%d or)" % [cale["quantite"], bien.to_lower(), amerindiens.offre(v, bien, cale["quantite"])],
+		var prix := amerindiens.offre(v, bien, cale["quantite"])
+		if prix <= 0:
+			sans_or = true
+			continue
+		actions.append(["Vendre %d %s (%d or)" % [cale["quantite"], bien.to_lower(), prix],
 				_action_commerce.bind("vendre", navire, v, i)])
+	if sans_or:
+		texte += "\nLe village n'a pas d'or pour vous acheter quoi que ce soit : achetez-leur d'abord" \
+				+ " leur production (votre or devient le leur), ou offrez en cadeau pour gagner leur amitié."
 	if navire.places_libres() > 0:
 		actions.append(["Acheter %d %s (%d or)" % [Europe.CALE, v.produit.to_lower(), amerindiens.prix_produit(v)],
 				_action_commerce.bind("acheter", navire, v, 0)])
@@ -1291,8 +1303,13 @@ func cases_occupees(sauf: Colonie) -> Dictionary:
 			if h.poste == "case":
 				prises[c.case + Vector2i(h.dx, h.dy)] = c.nom
 	# On ne cultive ni sur un village amérindien, ni sur ses terres (sans les acheter).
+	# Avec Peter Minuit, les terres sont cédées au joueur : seules restent interdites les
+	# cases des villages eux-mêmes (pour les colonies rivales, rien ne change).
+	var terres_cedees := Congres.a("minuit") and sauf in colonies
 	for v in amerindiens.villages:
 		prises[v.case] = v.titre()
+		if terres_cedees:
+			continue
 		for w in v.terres:
 			prises[w] = "les %s" % v.nom_tribu()
 	return prises
@@ -1619,6 +1636,30 @@ func ouvrir_europe() -> void:
 		afficher_message("Depuis la déclaration d'indépendance, les ports d'Europe nous sont fermés.")
 		return
 	ecran_europe.ouvrir(europe, fabriquer_unite, _jeter_a_la_mer)
+
+
+## Le registre des unités (touche U). Gardé dans une variable : c'est un RefCounted,
+## qui disparaîtrait sinon dès la fin de cette fonction (et ses boutons avec lui).
+var _registre: RegistreUnites
+
+
+func ouvrir_registre() -> void:
+	if _registre == null:
+		_registre = RegistreUnites.new(self)
+	_registre.ouvrir()
+
+
+## Une vente par la douane, au prix de l'Europe, impôt du roi déduit. « vendre » faux :
+## on ne fait que calculer la somme. Renvoie -1 si la marchandise est boycottée.
+func vente_douane(bien: String, n: int, vendre: bool) -> int:
+	if bien in europe.boycotts:
+		return -1
+	var brut := n * europe.prix_vente(bien)
+	var net := brut - brut * europe.impot / 100
+	if vendre:
+		europe.tresor += net
+		mettre_a_jour_infos()
+	return net
 
 
 ## La DOUANE d'une colonie vend chaque tour, au prix de l'Europe (impôt déduit), ce qui
@@ -1978,6 +2019,7 @@ func _rapport_colonies(lignes: Array) -> void:
 		var c: Colonie = l[0]
 		var ligne := HBoxContainer.new()
 		ligne.add_theme_constant_override("separation", 10)
+		ligne.set_meta("colonie", c)          # pour retirer ses lignes une fois visitée
 		var texte := Label.new()
 		texte.text = l[1]
 		texte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1999,9 +2041,18 @@ func _rapport_colonies(lignes: Array) -> void:
 			if not ecran_colonie.visible:          # l'écran n'a pas pu s'ouvrir
 				fenetre.popup_centered()
 				return
+			# Visitée = traitée : toutes les lignes de cette colonie disparaissent de la
+			# liste, pour voir ce qu'il reste à faire.
+			for autre in pile.get_children():
+				if autre.get_meta("colonie", null) == c:
+					pile.remove_child(autre)
+					autre.queue_free()
 			ecran_colonie.visibility_changed.connect(func() -> void:
 				if is_instance_valid(fenetre) and not ecran_colonie.visible:
-					fenetre.popup_centered(), CONNECT_ONE_SHOT))
+					if pile.get_child_count() == 0:
+						fenetre.queue_free()           # tout est traité : on referme
+					else:
+						fenetre.popup_centered(), CONNECT_ONE_SHOT))
 		ligne.add_child(voir)
 		pile.add_child(ligne)
 	var boite := VBoxContainer.new()
@@ -2323,6 +2374,7 @@ func fin_du_tour() -> void:
 	if tour % Sauvegarde.TOURS_AUTOMATIQUE == 0:
 		Sauvegarde.enregistrer(self, Sauvegarde.AUTOMATIQUE)
 	appliquer_saison()
+	journal.clear()          # un nouveau tour : le journal repart de zéro
 	nouvelles.insert(0, "Nous sommes en %d%s." % [annee(), "" if saison() == "" else " (%s)" % saison()])
 	afficher_message("   ·   ".join(nouvelles))
 	# La fenêtre des nouvelles attend que la carte soit libre : pas par-dessus la salle du
@@ -2835,6 +2887,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			selectionner(unite_suivante())
 		elif event.keycode == KEY_J:
 			ouvrir_bilan()
+		elif event.keycode == KEY_U:
+			ouvrir_registre()
 		elif event.keycode == KEY_W:
 			attendre()
 		elif event.keycode == KEY_Z:
@@ -3075,11 +3129,55 @@ func mettre_a_jour_infos() -> void:
 		panneau.actualiser()
 
 
+## Le JOURNAL des messages du tour (vidé au début de chaque nouveau tour).
+var journal: Array[String] = []
+
+
+## Un message : il s'ajoute au journal, et le dernier s'affiche dans le panneau de droite
+## (l'ancien bandeau en bas de la carte, trop envahissant, n'est plus montré).
 func afficher_message(texte: String) -> void:
-	if label_message == null:
+	if panneau == null:
 		return
-	label_message.text = texte
-	bande_message.visible = texte != ""
+	if texte != "":
+		# Le résumé de fin de tour réunit plusieurs nouvelles séparées par « · » :
+		# chacune devient une ligne du journal.
+		for morceau in texte.split("   ·   ", false):
+			if journal.is_empty() or journal[-1] != morceau:
+				journal.append(morceau)
+		if journal.size() > 200:
+			journal = journal.slice(journal.size() - 200)
+	panneau.montrer_message(texte.split("   ·   ", false)[-1] if texte != "" else "", journal.size())
+
+
+## La fenêtre de tous les messages du tour (clic sur le bloc des messages).
+func afficher_journal() -> void:
+	var fenetre := AcceptDialog.new()
+	fenetre.title = "Messages — %s" % date_texte()
+	fenetre.ok_button_text = "Fermer"
+	var defile := ScrollContainer.new()
+	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	defile.custom_minimum_size = Vector2(760, mini(520, 34 * maxi(1, journal.size()) + 10))
+	var pile := VBoxContainer.new()
+	pile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	defile.add_child(pile)
+	if journal.is_empty():
+		var vide := Label.new()
+		vide.text = "Aucun message ce tour-ci."
+		pile.add_child(vide)
+	# Du plus récent au plus ancien.
+	for i in range(journal.size() - 1, -1, -1):
+		var l := Label.new()
+		l.text = "• " + journal[i]
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var m := journal[i]
+		if "perdus" in m or "attend" in m or "amine" in m or "défaite" in m:
+			l.add_theme_color_override("font_color", Color(0.75, 0.15, 0.1))
+		pile.add_child(l)
+	fenetre.add_child(defile)
+	fenetre.confirmed.connect(fenetre.queue_free)
+	fenetre.canceled.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
 
 
 ## Le trajet prévu, dessiné en pointillés pendant qu'on fait glisser une unité.

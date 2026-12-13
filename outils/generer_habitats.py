@@ -250,7 +250,7 @@ def fortification(genre):
     (dessiné après). genre : palissade, fort, forteresse."""
     arriere, avant = Dessin(), Dessin()
     cx, cy = 24, 33
-    rx, ry = (21, 13) if genre == "palissade" else (22, 14)
+    rx, ry = {"palissade": (21, 13), "fort": (22, 14), "forteresse": (23, 15)}[genre]
     if genre == "palissade":
         bois, bois_o, pointe = (150, 108, 62, 255), (104, 72, 40, 255), (190, 150, 100, 255)
         n = 44
@@ -267,9 +267,31 @@ def fortification(genre):
         for cible in (arriere, avant):
             cible.contour()
         return arriere.images()[0], avant.images()[0]
-    pierre = MUR_PIERRE if genre == "forteresse" else [(170, 156, 128, 255), (130, 116, 92, 255), (100, 88, 70, 255)]
+    # Le fort : de la pierre blonde, des murs bas. La FORTERESSE se reconnaît de loin :
+    # pierre grise bleutée, murs plus hauts, un fossé devant, de grands bastions en pointe
+    # avec leurs canons, et un donjon rond qui dépasse derrière, avec son drapeau.
+    pierre = [(150, 156, 170, 255), (108, 114, 130, 255), (80, 84, 98, 255)] if genre == "forteresse" \
+        else [(170, 156, 128, 255), (130, 116, 92, 255), (100, 88, 70, 255)]
     clair, ombre, joint = pierre
-    haut = 5 if genre == "fort" else 7
+    haut = 5 if genre == "fort" else 8
+    if genre == "forteresse":
+        # Le donjon, au fond (calque arrière : les maisons passent devant son pied).
+        dx0, dy0 = cx + 9, cy - ry + 3
+        arriere.rect(dx0 - 4, dy0 - 12, dx0 + 4, dy0, clair)
+        arriere.rect(dx0 + 1, dy0 - 12, dx0 + 4, dy0, ombre)
+        for i in range(dx0 - 4, dx0 + 5, 2):
+            arriere.px(i, dy0 - 13, clair)
+        arriere.rect(dx0 - 1, dy0 - 9, dx0, dy0 - 7, (30, 30, 36, 255))       # une meurtrière
+        arriere.rect(dx0, dy0 - 19, dx0, dy0 - 13, (70, 50, 30, 255))         # la hampe
+        arriere.rect(dx0 + 1, dy0 - 19, dx0 + 6, dy0 - 16, (236, 236, 228, 255))  # le drapeau
+        arriere.px(dx0 + 1, dy0 - 16, (200, 200, 190, 255))
+        # Le fossé : un arc d'eau sombre devant le mur.
+        for k in range(80):
+            a = math.pi * k / 79
+            for e in (2, 3):
+                x = round(cx + (rx + e) * math.cos(a)); y = round(cy + (ry + e) * math.sin(a))
+                if math.sin(a) < 0.97:
+                    avant.px(x, y + 1, (52, 80, 110, 255) if e == 2 else (70, 104, 136, 255))
     # Un mur en ellipse « polygonale » avec des bastions (des tours) aux 4 coins.
     coins = [math.radians(a) for a in (45, 135, 225, 315)]
     pts = []
@@ -292,15 +314,21 @@ def fortification(genre):
     for a in coins:
         x, y = round(cx + rx * math.cos(a)), round(cy + ry * math.sin(a))
         cible = avant if math.sin(a) > 0 else arriere
-        largeur = 5 if genre == "fort" else 7
+        largeur = 5 if genre == "fort" else 9
         th = haut + 3
         cible.rect(x - largeur // 2, y - th, x + largeur // 2, y, clair)
         cible.rect(x + 1, y - th, x + largeur // 2, y, ombre)
         for i in range(x - largeur // 2, x + largeur // 2 + 1, 2):
             cible.px(i, y - th - 1, clair)
-        if genre == "forteresse":                     # un canon sur chaque tour avant
-            if math.sin(a) > 0:
-                cible.rect(x - 1, y - th - 2, x + 3, y - th - 1, (50, 50, 56, 255))
+        if genre == "forteresse":
+            # Le bastion en pointe : un éperon qui avance vers l'extérieur.
+            sens = 1 if math.cos(a) > 0 else -1
+            for j in range(th):
+                for e in range(1, 4 - abs(j - th // 2) // 2):
+                    cible.px(x + sens * (largeur // 2 + e), y - j, ombre)
+            # Un canon noir sur chaque bastion, le fût vers l'extérieur.
+            cible.rect(x - 2, y - th - 3, x + 2, y - th - 2, (40, 40, 46, 255))
+            cible.rect(x + sens * 3, y - th - 3, x + sens * 4, y - th - 3, (40, 40, 46, 255))
     # La porte : deux piliers et un linteau.
     gx, gy = cx, cy + ry
     for dx in (-3, 3):

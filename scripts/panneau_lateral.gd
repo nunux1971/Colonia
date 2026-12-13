@@ -18,6 +18,11 @@ const TAILLE_PORTRAIT := 64
 
 signal fin_du_tour_demandee
 signal aide_demandee
+## Un clic sur le bloc des messages : le jeu ouvre la liste complète.
+signal messages_demandes
+
+var _messages: Label
+var _titre_messages: Label
 
 var jeu: Jeu
 var mini_carte: MiniCarte
@@ -102,6 +107,23 @@ func _init() -> void:
 	_navires = _texte(_bloc(pile))
 	_bloc_navires = _navires.get_parent().get_parent()
 
+	# --- les messages (avant, un grand bandeau en bas de la carte) : le dernier en
+	# quelques lignes ; un clic ouvre tous les messages du tour.
+	var bloc_messages := _bloc(pile)
+	_titre_messages = _texte(bloc_messages)
+	_titre_messages.add_theme_color_override("font_color", Color(0.45, 0.25, 0.1))
+	_messages = _texte(bloc_messages, 14)
+	_messages.max_lines_visible = 6
+	_messages.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var cadre_messages := bloc_messages.get_parent() as Control
+	cadre_messages.mouse_filter = Control.MOUSE_FILTER_STOP
+	cadre_messages.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	cadre_messages.tooltip_text = "Clic : tous les messages du tour"
+	cadre_messages.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			messages_demandes.emit())
+	montrer_message("", 0)
+
 	# --- ce qui reste de hauteur pousse les boutons tout en bas
 	var ressort := Control.new()
 	ressort.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -119,6 +141,12 @@ func _init() -> void:
 	aide.focus_mode = Control.FOCUS_NONE
 	aide.pressed.connect(aide_demandee.emit)
 	pile.add_child(aide)
+
+
+## Le dernier message, et le nombre de messages du tour (pour le titre du bloc).
+func montrer_message(texte: String, nombre: int) -> void:
+	_titre_messages.text = "Messages (%d) ▸" % nombre if nombre > 0 else "Messages"
+	_messages.text = texte if texte != "" else "—"
 
 
 ## Un bloc de parchemin encadré de bois ; renvoie la colonne où ajouter le contenu.

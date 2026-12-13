@@ -52,6 +52,8 @@ var prix_chantier := Callable()
 ## Fournie par le jeu : activer une unité (on ferme l'écran, elle devient l'unité active).
 var activer_unite := Callable()
 var acheter_chantier := Callable()
+## Jeu.vente_douane(bien, n, vendre) : la somme d'une vente par la douane (et la vente).
+var vente_douane := Callable()
 ## L'onglet affiché dans le cadre du bas à droite, comme les trois boutons de l'original :
 ## "production" (la maison), "unites" (le mousquet), "construction" (le marteau).
 var _onglet := "production"
@@ -418,7 +420,64 @@ func charger_navire(navire: Unite, bien: String, quantite := -1) -> void:
 
 func decharger(navire: Unite, i: int, quantite := -1) -> void:
 	var cale: Dictionary = navire.marchandises[i]
+	var bien: String = cale["bien"]
 	var n: int = cale["quantite"] if quantite < 0 else mini(quantite, cale["quantite"])
+	var place := colonie.capacite() - int(colonie.entrepot[bien])
+	var douane: bool = "douane" in colonie.construits
+	var vendue_par_douane: bool = douane and not bien in colonie.douane_exclus
+	# Pas assez de place (la nourriture n'a pas de limite) : le surplus serait perdu en fin
+	# de tour. Sauf si la douane vend déjà cette marchandise : elle écoulera le surplus.
+	if bien != "Nourriture" and n > place and not vendue_par_douane:
+		_trop_plein(navire, i, n, maxi(0, place), douane)
+		return
+	_decharger_vraiment(navire, i, n)
+
+
+## La question quand l'entrepôt ne peut pas tout prendre : décharger ce qui tient, tout
+## décharger (le surplus sera perdu), ou — s'il y a une douane — vendre le surplus.
+func _trop_plein(navire: Unite, i: int, n: int, place: int, douane: bool) -> void:
+	var bien: String = navire.marchandises[i]["bien"]
+	var surplus := n - place
+	var fenetre := ConfirmationDialog.new()
+	fenetre.title = "Entrepôt plein"
+	fenetre.dialog_text = "L'entrepôt ne peut prendre que %d %s de plus (capacité %d).\nSi vous déchargez les %d, %d seront PERDUS en fin de tour." % [
+			place, bien.to_lower(), colonie.capacite(), n, surplus]
+	fenetre.ok_button_text = "Tout décharger (%d perdus)" % surplus
+	fenetre.cancel_button_text = "Annuler"
+	fenetre.confirmed.connect(func() -> void: _decharger_vraiment(navire, i, n))
+	if place > 0:
+		fenetre.add_button("Décharger %d seulement" % place, false, "place")
+	var gain := -1
+	if douane and vente_douane.is_valid():
+		gain = vente_douane.call(bien, surplus, false)
+		if gain >= 0:
+			var texte := "Décharger %d, la douane vend %d (%d or)" % [place, surplus, gain] if place > 0 \
+					else "La douane vend les %d (%d or)" % [surplus, gain]
+			fenetre.add_button(texte, false, "vendre")
+	fenetre.custom_action.connect(func(action: StringName) -> void:
+		fenetre.hide()
+		if action == "place":
+			_decharger_vraiment(navire, i, place)
+		elif action == "vendre":
+			# La douane vend le surplus tout de suite, directement depuis la cale.
+			var cale: Dictionary = navire.marchandises[i]
+			cale["quantite"] -= surplus
+			vente_douane.call(bien, surplus, true)
+			if cale["quantite"] <= 0:
+				navire.marchandises.remove_at(i)
+				_apres("La douane vend %d %s : %d or." % [surplus, bien.to_lower(), gain])
+			else:
+				_decharger_vraiment(navire, i, place)
+				_apres("%d %s déchargés, et la douane en vend %d : %d or." % [place, bien.to_lower(), surplus, gain])
+		fenetre.queue_free())
+	fenetre.canceled.connect(fenetre.queue_free)
+	fenetre.confirmed.connect(fenetre.queue_free)
+	add_child(fenetre)
+	fenetre.popup_centered()
+
+
+func _decharger_vraiment(navire: Unite, i: int, n: int) -> void:
+	var cale: Dictionary = navire.marchandises[i]
 	cale["quantite"] -= n
 	if cale["quantite"] <= 0:
 		navire.marchandises.remove_at(i)
@@ -542,23 +601,9 @@ func rafraichir() -> void:
 	# Le bandeau fait 50 de haut : le bouton « Retour » (avec le cadre du thème) en a besoin.
 	_placer(tableau, _en_tete_colonie(), Rect2(0, 0, LARGEUR, 50))
 
-	# La VILLE : les bâtiments posés sur le sable, quatre par rangée, et le chantier.
-	# Le sol est dessiné en entier (rues de terre, arbres) : voir generer_colonie.py.
-	var sol := TextureRect.new()
-	sol.texture = load(ThemeJeu.DOSSIER + "sol_ville_rues.png")
-	sol.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	sol.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_placer(tableau, sol, Rect2(0, 50, 1010, 630))
-	# Des passants dans les rues, posés AVANT les bâtiments (donc dessous).
-	var passants := Passants.new()
-	passants.nombre = clampi(colonie.population(), 1, 8)
-	_placer(tableau, passants, Rect2(0, 50, 1010, 630))
-	for i in Regles.ORDRE_BATIMENTS.size():
-		var cle: String = Regles.ORDRE_BATIMENTS[i]
-		_placer(tableau, _batiment(cle, r), Rect2(6 + (i % 4) * 250, 54 + (i / 4) * 206, 244, 204))
-	# La place libre de la dernière rangée : les AUTRES constructions (docks, entrepôt,
-	# palissade, imprimerie…), qui ne sont pas des ateliers et n'apparaissaient nulle part.
-	_placer(tableau, _autres_constructions(), Rect2(510, 470, 490, 200))
+	# La VILLE, comme dans l'original : chaque bâtiment a sa place sur le sable ; là où
+	# rien n'est encore construit pousse un bosquet (voir _ville).
+	_ville(tableau, r)
 
 	# Les TERRES : la grille des 9 cases sur le bois, et ce qu'il faut savoir dessous.
 	_placer(tableau, _terres(r), Rect2(1065, 62, 3 * TAILLE_CASE, 3 * TAILLE_CASE))
@@ -610,7 +655,9 @@ func _style_paysage(fichier: String) -> StyleBoxTexture:
 func _pastille(texte: String, bien: String, couleur := Color.WHITE) -> PanelContainer:
 	var p := PanelContainer.new()
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.03, 0.02, 0.02, 0.88)
+	st.bg_color = Color(0.03, 0.02, 0.02, 0.92)
+	st.border_color = Color(0.85, 0.82, 0.74, 0.9)      # un fin liseré clair, comme l'original
+	st.set_border_width_all(2)
 	st.set_corner_radius_all(8)
 	st.content_margin_left = 6
 	st.content_margin_right = 4
@@ -668,8 +715,15 @@ func _autres_constructions() -> Control:
 	st.set_corner_radius_all(6)
 	st.set_content_margin_all(8)
 	cadre.add_theme_stylebox_override("panel", st)
+	# À gauche la liste des autres constructions ; à droite, le dessin de la DOUANE, sur
+	# lequel on clique pour la régler (pâle tant qu'elle n'est pas construite).
+	var deux := HBoxContainer.new()
+	deux.add_theme_constant_override("separation", 8)
+	cadre.add_child(deux)
 	var pile := VBoxContainer.new()
-	cadre.add_child(pile)
+	pile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	deux.add_child(pile)
+	deux.add_child(_dessin_douane())
 	pile.add_child(_label("Autres constructions", 15))
 	var ateliers := {}
 	for niveaux in Regles.NIVEAUX.values():
@@ -681,25 +735,44 @@ func _autres_constructions() -> Control:
 	pile.add_child(liste)
 	for cle in Regles.ORDRE_PROJETS:
 		var p: Dictionary = Regles.PROJETS[cle]
-		if ateliers.has(cle) or p.has("unite"):
-			continue
+		if ateliers.has(cle) or p.has("unite") or cle == "douane":
+			continue                           # (la douane a son dessin, à droite)
 		# Loin de l'eau : ni docks, ni cale sèche, ni chantier naval dans la liste.
 		if cle in ["docks", "cale_seche", "chantier_naval"] and not colonie.est_cotiere(carte):
 			continue
 		var bati: bool = cle in colonie.construits
-		var nom := _label(p["nom"], 15, ENCRE if bati else Color(0.35, 0.28, 0.2, 0.45))
+		var nom := _label(p["nom"], 14, ENCRE if bati else Color(0.35, 0.28, 0.2, 0.45))
 		nom.mouse_filter = Control.MOUSE_FILTER_STOP
 		nom.tooltip_text = "%s%s\n%s" % [p["nom"], "" if bati else " (pas encore construit)", p.get("desc", "")]
-		if cle == "douane" and bati:
-			# La douane se règle : un clic ouvre sa fenêtre (souligné, comme un lien).
-			nom.text = "[Douane]"
-			nom.tooltip_text += "\nClic : choisir ce qu'elle vend."
-			nom.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			nom.gui_input.connect(func(e: InputEvent) -> void:
-				if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-					_regler_douane())
 		liste.add_child(nom)
 	return cadre
+
+
+## Le dessin de la douane (douane.png), avec son nom. Construite : en couleurs, et un clic
+## ouvre son réglage. Pas encore construite : pâle, l'infobulle dit ce qu'elle fera.
+func _dessin_douane() -> Control:
+	var p: Dictionary = Regles.PROJETS["douane"]
+	var bati: bool = "douane" in colonie.construits
+	var boite := VBoxContainer.new()
+	boite.custom_minimum_size = Vector2(144, 0)
+	boite.mouse_filter = Control.MOUSE_FILTER_STOP
+	boite.tooltip_text = "Douane%s\n%s%s" % ["" if bati else " (pas encore construite)", p.get("desc", ""),
+			"\nClic : choisir ce qu'elle vend." if bati else ""]
+	var image := _image(load(ThemeJeu.DOSSIER + "douane.png") as Texture2D, 144, TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
+	image.custom_minimum_size = Vector2(144, 72)
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	image.modulate = Color.WHITE if bati else Color(1, 1, 1, 0.3)
+	boite.add_child(image)
+	var nom := _label("Douane", 15, ENCRE if bati else Color(0.35, 0.28, 0.2, 0.45))
+	nom.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boite.add_child(nom)
+	if bati:
+		boite.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		boite.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				_regler_douane())
+	return boite
 
 
 # ------------------------------------------------------------------ terres, construction, portes
@@ -853,9 +926,16 @@ func _portes() -> Control:
 	portes.add_child(pile)
 	# Le titre, et l'esprit de liberté (comme le « 100 % (11) » de l'original).
 	var rebelles := colonie.population() * colonie.soutien() / 100
-	pile.add_child(_label("Aux portes   ·   Liberté : %d %%  (%d rebelle%s, %d tor%s)" % [colonie.soutien(),
-			rebelles, "s" if rebelles > 1 else "", colonie.tories(), "ies" if colonie.tories() > 1 else "y"],
-			15, Color.WHITE, true))
+	# Le bonus de liberté, bien visible : +1 à 50 % de rebelles, +2 à 100 % (par travailleur).
+	var bonus := colonie.bonus_liberte()
+	var texte_bonus := ""
+	if bonus > 0:
+		texte_bonus = "   ·   Bonus : +%d par travailleur" % bonus
+	elif bonus < 0:
+		texte_bonus = "   ·   Tories : %d par travailleur" % bonus
+	pile.add_child(_label("Aux portes   ·   Liberté : %d %%  (%d rebelle%s, %d tor%s)%s" % [colonie.soutien(),
+			rebelles, "s" if rebelles > 1 else "", colonie.tories(), "ies" if colonie.tories() > 1 else "y", texte_bonus],
+			15, DORE if bonus > 0 else (Color(1, 0.6, 0.5) if bonus < 0 else Color.WHITE), true))
 	# HFlowContainer : comme une HBox, mais qui passe à la ligne quand la place manque
 	# (comme les mots d'un paragraphe). Une foule aux portes n'élargit donc pas l'écran.
 	var rangee := HFlowContainer.new()
@@ -894,6 +974,125 @@ func _dessins_batiments() -> Texture2D:
 	return _planche_batiments
 
 
+## ------------------------------------------------------------------ la ville libre
+
+## Où se trouve chaque chose dans la ville (repère du tableau ; le sable commence à y = 50).
+## Trois rangées ; les pieds des ouvriers tombent sur les rues (voir generer_ville.py).
+const PLACES_ATELIERS := {
+	# (De petits décalages, pour que la ville ne fasse pas « grille ».)
+	"hotel": Vector2(8, 52), "chapelle": Vector2(216, 64), "ecole": Vector2(420, 56), "charp": Vector2(632, 62),
+	"forge": Vector2(16, 226), "armu": Vector2(212, 218), "distil": Vector2(426, 228), "tabagie": Vector2(634, 220),
+	"tisser": Vector2(8, 392), "pellet": Vector2(220, 384),
+}
+## Les autres constructions, dessinées sans ouvriers : [place, taille].
+const PLACE_PRESSE := Rect2(842, 66, 164, 82)
+const PLACE_ENTREPOT := Rect2(842, 231, 164, 82)
+const PLACE_ENCLOS := Rect2(426, 396, 192, 96)
+const PLACE_DOUANE := Rect2(634, 396, 192, 96)
+const PLACE_DOCKS := Rect2(842, 396, 164, 82)
+const PLACE_DEFENSE := Rect2(0, 596, 1010, 80)
+
+static var _planches_ville := {}
+
+
+## Une planche de dessins de la ville (chargée une fois).
+func _planche_ville(fichier: String) -> Texture2D:
+	if not _planches_ville.has(fichier):
+		_planches_ville[fichier] = load(ThemeJeu.DOSSIER + fichier)
+	return _planches_ville[fichier]
+
+
+## Le n-ième dessin d'une planche (des dessins de 192 × 96 côte à côte).
+func _morceau(fichier: String, n: int) -> AtlasTexture:
+	var t := AtlasTexture.new()
+	t.atlas = _planche_ville(fichier)
+	t.region = Rect2(n * 192, 0, 192, 96)
+	return t
+
+
+## Un des trois bosquets (on varie selon l'emplacement).
+func _bosquet(n: int) -> AtlasTexture:
+	return _morceau("ville_bosquets.png", posmod(n, 3))
+
+
+## Toute la ville : le sable et ses rues, les passants, les ateliers, puis les autres
+## constructions dessinées à leur place (un bosquet tant qu'elles n'existent pas).
+func _ville(tableau: Control, r: Dictionary) -> void:
+	var sol := TextureRect.new()
+	sol.texture = load(ThemeJeu.DOSSIER + "sol_ville_libre.png")
+	sol.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sol.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_placer(tableau, sol, Rect2(0, 50, 1010, 630))
+	# Des passants dans les rues, posés AVANT les bâtiments (donc dessous).
+	var passants := Passants.new()
+	passants.nombre = clampi(colonie.population(), 1, 8)
+	_placer(tableau, passants, Rect2(0, 50, 1010, 630))
+	# Le mur de défense (ou une haie) ferme le bas de la ville.
+	var niveau_defense := {"": 0, "palissade": 1, "fort": 2, "forteresse": 3}[Habitats.fort_de(colonie.construits)] as int
+	var mur := TextureRect.new()
+	var bande := AtlasTexture.new()
+	bande.atlas = _planche_ville("ville_defense.png")
+	bande.region = Rect2(0, niveau_defense * 80, 1010, 80)
+	mur.texture = bande
+	mur.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mur.mouse_filter = Control.MOUSE_FILTER_STOP
+	mur.tooltip_text = ["Pas de défense : construisez une palissade (défense ×2).", "Palissade : défense ×2.",
+			"Fort : défense ×2,5.", "Forteresse : défense ×3."][niveau_defense]
+	_placer(tableau, mur, PLACE_DEFENSE)
+	# Les ateliers, avec leurs ouvriers.
+	for cle in PLACES_ATELIERS:
+		_placer(tableau, _batiment(cle, r), Rect2(PLACES_ATELIERS[cle], Vector2(200, 150)))
+	# La presse (puis le journal).
+	var presse := 2 if "journal" in colonie.construits else (1 if "imprimerie" in colonie.construits else 0)
+	_decor(tableau, PLACE_PRESSE, _morceau("ville_presse.png", presse - 1) if presse > 0 else _bosquet(1),
+			["Emplacement : presse à imprimer (+50 % de cloches).", "Presse à imprimer : +50 % de cloches.",
+			"Journal : +100 % de cloches en tout."][presse])
+	# L'entrepôt (puis l'entrepôt agrandi).
+	var depot := 2 if "entrepot_agrandi" in colonie.construits else (1 if "entrepot" in colonie.construits else 0)
+	_decor(tableau, PLACE_ENTREPOT, _morceau("ville_entrepot.png", depot - 1) if depot > 0 else _bosquet(2),
+			"%s : %d par marchandise." % [["Pas d'entrepôt", "Entrepôt", "Entrepôt agrandi"][depot], colonie.capacite()])
+	# L'enclos : avec des chevaux dès qu'il y en a, et leur nombre dans une pastille.
+	var chevaux: int = colonie.entrepot["Chevaux"]
+	var enclos := _decor(tableau, PLACE_ENCLOS, _morceau("ville_enclos.png", 1 if chevaux > 0 else 0),
+			"Enclos : %d cheva%s. Le troupeau grandit quand la colonie a de la nourriture en trop (à partir de 2)." % [
+			chevaux, "ux" if chevaux > 1 else "l"])
+	if chevaux > 0:
+		var badge := _pastille(str(chevaux), "Chevaux")
+		badge.position = Vector2(4, 4)
+		enclos.add_child(badge)
+	# La douane : un clic la règle.
+	var douane := _decor(tableau, PLACE_DOUANE, load(ThemeJeu.DOSSIER + "douane.png") as Texture2D
+			if "douane" in colonie.construits else _bosquet(0), "")
+	douane.tooltip_text = "Douane\n%s\nClic : choisir ce qu'elle vend." % Regles.PROJETS["douane"].get("desc", "") \
+			if "douane" in colonie.construits else "Emplacement : douane (vend le surplus en Europe, même sans navire)."
+	if "douane" in colonie.construits:
+		douane.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		douane.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				_regler_douane())
+	# Les docks, au bord de l'eau (seulement pour une colonie côtière).
+	if colonie.est_cotiere(carte):
+		var quai := 3 if "chantier_naval" in colonie.construits else (2 if "cale_seche" in colonie.construits \
+				else (1 if "docks" in colonie.construits else 0))
+		_decor(tableau, PLACE_DOCKS, _morceau("ville_docks.png", quai - 1) if quai > 0 else _bosquet(2),
+				["Emplacement : docks (pour pêcher).", "Docks : on peut pêcher.", "Cale sèche : on y répare les navires.",
+				"Chantier naval : on y construit des navires."][quai])
+	else:
+		_decor(tableau, PLACE_DOCKS, _bosquet(0), "Loin de l'eau : pas de docks ici.")
+
+
+## Un dessin posé dans la ville, avec son infobulle. Renvoie le nœud (pour y ajouter).
+func _decor(tableau: Control, place: Rect2, texture: Texture2D, infobulle: String) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = texture
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.mouse_filter = Control.MOUSE_FILTER_STOP
+	t.tooltip_text = infobulle
+	_placer(tableau, t, place)
+	return t
+
+
 ## Un bâtiment de la ville, comme dans l'original : son illustration posée sur le sable,
 ## ses ouvriers devant, sa production dans une pastille noire en haut à gauche. Son nom
 ## est écrit dessous ; le détail est dans l'infobulle.
@@ -906,32 +1105,30 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 	var colonne := clampi(colonie.niveau_batiment(cle), 1, 3) - 1
 	dessin.region = Rect2(colonne * 192, Regles.ORDRE_BATIMENTS.find(cle) * 96, 192, 96)
 	image.texture = dessin
-	image.position = Vector2(26, 0)
+	image.position = Vector2(4, 0)
 	image.size = Vector2(192, 96)
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zone.add_child(image)
 
-	var nom := _label(colonie.nom_batiment(cle), 15)
-	nom.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nom.position = Vector2(0, 170)
-	nom.size = Vector2(244, 24)
-	zone.add_child(nom)
-
 	if not colonie.batiment_disponible(cle):
-		# Pas encore bâti : une ombre de bâtiment, et ce qu'il faut construire.
-		image.modulate = Color(0.3, 0.25, 0.2, 0.35)
-		nom.modulate = Color(1, 1, 1, 0.5)
-		var manque := _texte("À construire : %s" % colonie.construction_requise(cle), 12, 220)
-		manque.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		manque.position = Vector2(12, 104)
-		zone.add_child(manque)
-		zone.tooltip_text = "%s : à construire (%s)." % [colonie.nom_batiment(cle), colonie.construction_requise(cle)]
+		# Pas encore bâti : un bosquet pousse à sa place (comme dans l'original). Le nom
+		# et ce qu'il faut construire sont dans l'infobulle.
+		image.texture = _bosquet(Regles.ORDRE_BATIMENTS.find(cle))
+		zone.tooltip_text = "Emplacement : %s\nÀ construire : %s." % [colonie.nom_batiment(cle),
+				colonie.construction_requise(cle)]
 		return zone
+	# Ce qui bouge : la fumée des cheminées, les roues à aubes (voir anim_atelier.gd).
+	var anim := AnimAtelier.pour(cle, colonie.niveau_batiment(cle))
+	if anim:
+		anim.position = Vector2.ZERO
+		anim.size = Vector2(200, 100)
+		zone.add_child(anim)
 
 	# Les ouvriers, devant le bâtiment ; une place libre est à peine marquée.
 	var occupants := colonie.dans_batiment(cle)
 	for i in colonie.places_batiment(cle):
-		var place := Vector2(26 + i * 64, 100)
+		# Les ouvriers se tiennent devant le bâtiment, les pieds sur la rue.
+		var place := Vector2(10 + i * 60, 82)
 		if i < occupants.size():
 			var h := occupants[i]
 			var j := _jeton(Unite.sprite(h.type, h.specialite), {"habitant": h}, zone,
@@ -943,9 +1140,9 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 			# Un simple ColorRect, SANS ancres : _place_vide() en pose qui l'étirent sur
 			# tout le bâtiment (c'était la grande bande sombre).
 			var vide := ColorRect.new()
-			vide.color = Color(0.3, 0.2, 0.1, 0.12)
-			vide.position = place + Vector2(6, 6)
-			vide.size = Vector2(52, 52)
+			vide.color = Color(0.3, 0.2, 0.1, 0.10)
+			vide.position = place + Vector2(14, 50)
+			vide.size = Vector2(36, 8)
 			vide.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			zone.add_child(vide)
 
@@ -953,7 +1150,7 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 		var lignes := PackedStringArray()
 		for maitre in occupants:
 			lignes.append("%s : %d / %d tours" % [maitre.nom(), maitre.enseignement, Regles.DUREE_ENSEIGNEMENT])
-		zone.tooltip_text = ("Glissez ici un expert : il formera les colons de la colonie\n" +
+		zone.tooltip_text = (colonie.nom_batiment(cle) + "\nGlissez ici un expert : il formera les colons de la colonie\n" +
 				"(criminel → serviteur → colon libre → expert), un élève tous les %d tours.\n" +
 				"École : fermier, pêcheur, bûcheron, mineur, charpentier.\nCollège : planteurs, trappeur, mineur d'argent, artisans, éclaireur, pionnier, vétéran.\n" +
 				"Université : tous les savoirs, y compris homme d'État et prédicateur.\n\n%s") % [
@@ -963,6 +1160,12 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 	var reel: int = r["batiments"][cle][0]
 	var possible: int = r["batiments"][cle][1]
 	var detail := "%d %s par tour" % [reel, String(b["sortie"]).to_lower()]
+	if b["sortie"] != "" and reel == 0 and occupants.is_empty():
+		# Personne n'y travaille : une pastille pâle, juste pour montrer ce qu'on y produit.
+		var pale := _pastille("–", b["sortie"])
+		pale.modulate = Color(1, 1, 1, 0.45)
+		pale.position = Vector2(4, 4)
+		zone.add_child(pale)
 	if b["sortie"] != "" and (reel > 0 or not occupants.is_empty()):
 		var badge: PanelContainer
 		if reel < possible:
@@ -1139,14 +1342,24 @@ func _entrepot(_r: Dictionary) -> Control:
 	case_bleue.bg_color = Color(0.28, 0.40, 0.78)
 	case_bleue.border_color = Color(0.62, 0.74, 1.0)
 	case_bleue.set_border_width_all(1)
+	# Les marchandises que la DOUANE vend toute seule : une case verte, bien visible.
+	var case_douane := StyleBoxFlat.new()
+	case_douane.bg_color = Color(0.20, 0.52, 0.30)
+	case_douane.border_color = Color(0.62, 0.95, 0.66)
+	case_douane.set_border_width_all(2)
+	var douane: bool = "douane" in colonie.construits
 	for bien in Regles.MARCHANDISES:
 		var fond := PanelContainer.new()
-		fond.add_theme_stylebox_override("panel", case_bleue)
+		var vendue: bool = douane and not bien in colonie.douane_exclus
+		fond.add_theme_stylebox_override("panel", case_douane if vendue else case_bleue)
 		fond.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		fond.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var stock: int = colonie.entrepot[bien]
 		var plein: bool = bien != "Nourriture" and stock >= colonie.capacite()
 		var info := "%s : %d. Glissez vers un navire pour charger" % [bien, stock]
+		if vendue:
+			info = "%s : %d. VENDU par la douane au-delà de %d.\nGlissez vers un navire pour charger" % [
+					bien, stock, colonie.douane_garder]
 		if bien in ["Mousquets", "Outils", "Chevaux"]:
 			info += ", ou sur une unité aux portes pour l'équiper"
 		# Jaune quand c'est plein (le surplus sera perdu), comme dans l'original.

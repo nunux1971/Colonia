@@ -45,12 +45,14 @@ func _ready() -> void:
 
 
 static func jouer(nom: String, volume_db := 0.0) -> void:
-	if actuel != null and is_instance_valid(actuel):
+	# (Pendant un changement de scène, l'ancien lecteur existe encore mais n'est plus
+	# dans l'arbre : Godot refuse alors de jouer un son. On se tait, simplement.)
+	if actuel != null and is_instance_valid(actuel) and actuel.is_inside_tree():
 		actuel._jouer(nom, volume_db)
 
 
 func _jouer(nom: String, volume_db: float) -> void:
-	if not bruitages_actifs:
+	if not bruitages_actifs or not is_inside_tree():
 		return
 	if not _cache.has(nom):
 		_cache[nom] = load("res://assets/sons/%s.wav" % nom)

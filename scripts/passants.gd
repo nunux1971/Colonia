@@ -1,5 +1,5 @@
 ## Les PASSANTS de l'écran de colonie : de petits personnages qui vont et viennent dans
-## les rues de terre de la ville (dessinées dans sol_ville_rues.png). Plus la colonie est
+## les rues de terre de la ville (dessinées dans sol_ville_libre.png). Plus la colonie est
 ## peuplée, plus il y a de monde dans les rues (jusqu'à 8).
 ##
 ## Ce nœud ne garde AUCUN état : la place de chacun est calculée à partir de l'heure
@@ -9,7 +9,7 @@ class_name Passants
 extends Control
 
 ## La rue de chaque rangée : sa ligne (en pixels, dans le repère du sol de la ville).
-const RUES := [186, 392, 598]
+const RUES := [150, 315, 480]   # les rues de sol_ville_libre.png (generer_ville.py)
 ## Habits des passants : chemise, culotte, chapeau.
 const HABITS := [
 	[Color8(170, 60, 50), Color8(70, 50, 36), Color8(40, 30, 24)],

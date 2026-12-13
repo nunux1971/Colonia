@@ -12,6 +12,50 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.11.0 — 13 décembre 2026 — une ville vivante
+
+### Nouveautés
+- **La ville de la colonie redessinée, comme dans l'original** : les bâtiments posés
+  librement sur le sable, sans nom écrit (il apparaît au survol) ; un **bosquet** pousse
+  là où rien n'est encore construit ; les ouvriers se tiennent devant leur bâtiment, sur
+  la rue. La presse, l'entrepôt, l'**enclos à chevaux** (avec leur nombre), la douane et
+  les **docks** (quai, cale sèche, chantier naval) ont leur dessin ; une haie, une
+  palissade, un fort ou une forteresse ferme le bas de la ville.
+- **Chaque métier a sa silhouette**, à ses trois niveaux : scierie à roue à aubes, forge
+  au feu rougeoyant puis fonderie, arsenal crénelé avec son canon, distillerie à cuve de
+  cuivre, séchoir à tabac de chaume, filature à étages, comptoir à véranda…
+- **Ça bouge** : la fumée monte des cheminées, les roues à aubes tournent ; une pastille
+  pâle montre ce que produit un bâtiment vide.
+- **Registre des unités** (touche U, menu Rapports) — une nouveauté : toutes vos unités,
+  leur lieu et leur état, un filtre par sorte d'unité (les chariots à part des navires,
+  les bûcherons à part…) et un filtre « unités qui ne font rien » ; « Voir » mène à
+  l'unité, à sa colonie ou à l'Europe.
+- **Douane** : dans l'entrepôt, les marchandises qu'elle vend sont en vert ; on règle la
+  douane d'un clic sur son bâtiment.
+- **Entrepôt plein** : en déchargeant, une fenêtre propose de ne décharger que ce qui
+  tient, de tout décharger (en annonçant la perte), ou — avec une douane — de faire
+  vendre le surplus.
+- **Colonies sur la carte** : la couleur du chiffre de population dit la liberté (vert
+  à 50 %, or à 100 %, rouge si les tories freinent) ; la forteresse se distingue du fort
+  (pierre grise, donjon, bastions, canons, fossé). Le bonus de liberté est affiché.
+- **Messages** : le bandeau du bas est remplacé par un bloc dans le panneau de droite ;
+  un clic ouvre tous les messages du tour.
+- **Nouvelles des colonies** : « Voir… » retire les lignes de la colonie visitée.
+- **Congrès** : écran des activités sur parchemin, gravure encadrée, portraits des pères.
+
+### Changements de règles
+- **Usines** (niveau 3) : leurs ouvriers peuvent produire 50 % de plus, mais une unité
+  de matière ne donne jamais plus d'une unité de produit (écart voulu avec l'original).
+- **Peter Minuit** : les terres indiennes sont cédées — plus de question, et toutes les
+  cases autour des colonies sont utilisables.
+
+### Corrections
+- Un filon d'argent (ou de minerai) sur une montagne ne doublait pas la production.
+- Un village sans or proposait de « vendre pour 0 or ».
+- Erreurs au lancement de la partie (son du clic pendant le changement de scène).
+
+---
+
 ## 0.10.10 — 12 décembre 2026
 
 Regroupe les versions 0.10.9 et 0.10.10.

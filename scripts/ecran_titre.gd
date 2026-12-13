@@ -245,7 +245,7 @@ func _charger() -> void:
 		if donnees.is_empty():
 			return
 		Jeu.partie_a_charger = donnees
-		get_tree().change_scene_to_file(SCENE_JEU))
+		get_tree().change_scene_to_file.call_deferred(SCENE_JEU))
 
 
 # ================================================================== le choix de la partie
@@ -495,4 +495,4 @@ func _commencer() -> void:
 			arrivee = possibles[randi() % possibles.size()][2]
 	Jeu.parametres = {"nation": _nation, "difficulte": _difficulte, "carte": CARTES[_carte]["cle"],
 			"taille": TAILLES[_taille]["taille"], "graine": graine, "arrivee": arrivee}
-	get_tree().change_scene_to_file(SCENE_JEU)
+	get_tree().change_scene_to_file.call_deferred(SCENE_JEU)

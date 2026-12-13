@@ -153,11 +153,33 @@ func _nombre(c: Control, texte: String) -> void:
 
 # ================================================================== les activités
 
+## Un texte à l'encre brune, sur le parchemin de l'écran des activités.
+func _encre(texte: String, taille := 18) -> Label:
+	return _label(texte, taille, ENCRE)
+
+
 func _activites(tableau: Control) -> void:
-	_fond(tableau, "congres_fond.png", Color(0.62, 0.62, 0.62))
-	var titre := _titre("ACTIVITÉS DU CONGRÈS CONTINENTAL")
+	# Un parchemin uni (le texte s'y lit bien), et la gravure de la Cloche de la Liberté
+	# posée comme une illustration encadrée, en haut à droite (avant, elle était en fond
+	# sous tout le texte, qui devenait illisible).
+	var papier := ColorRect.new()
+	papier.color = Color(0.90, 0.83, 0.66)
+	papier.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_poser(tableau, papier, Vector2.ZERO, Vector2(LARGEUR, HAUTEUR))
+	var cadre_gravure := PanelContainer.new()
+	cadre_gravure.add_theme_stylebox_override("panel", ThemeJeu.style_cadre(8))
+	var gravure := TextureRect.new()
+	gravure.texture = load(ThemeJeu.DOSSIER + "congres_fond.png")
+	gravure.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gravure.stretch_mode = TextureRect.STRETCH_SCALE
+	gravure.custom_minimum_size = Vector2(400, 250)
+	cadre_gravure.add_child(gravure)
+	_poser(tableau, cadre_gravure, Vector2(LARGEUR - 450, 70))
+	var titre := _label("ACTIVITÉS DU CONGRÈS CONTINENTAL", 27, ENCRE)
+	ThemeJeu.en_titre(titre)
 	titre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_poser(tableau, titre, Vector2(0, 18), Vector2(LARGEUR, 36))
+	_poser(tableau, titre, Vector2(0, 14), Vector2(LARGEUR, 44))
+	var largeur_gauche := LARGEUR - 60 - 470
 	var congres := jeu.congres
 
 	# 1. Les cloches réunies pour le candidat : une rangée de cloches qui se remplit.
@@ -168,9 +190,11 @@ func _activites(tableau: Control) -> void:
 		texte_cloches = "Candidat : %s   —   %d / %d cloches" % [Congres.PERES[congres.candidat]["nom"],
 				congres.cloches, congres.cout()]
 		part = clampf(float(congres.cloches) / congres.cout(), 0.0, 1.0)
-	_poser(tableau, _titre(texte_cloches, 18), Vector2(30, 76))
+	var t_cloches := _encre(texte_cloches)
+	t_cloches.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_poser(tableau, t_cloches, Vector2(30, 76), Vector2(largeur_gauche, 0))
 	var icone := _texture_icone("Cloches")
-	_poser(tableau, _barre(LARGEUR - 60, 44, func(c: Control) -> void:
+	_poser(tableau, _barre(largeur_gauche, 44, func(c: Control) -> void:
 		var n := int((c.size.x - 16) / 22.0 * part)
 		for i in n:
 			c.draw_texture_rect(icone, Rect2(8 + i * 22, 6, 32, 32), false)
@@ -182,10 +206,10 @@ func _activites(tableau: Control) -> void:
 	for col in jeu.colonies:
 		population += col.population()
 	var rebelles := population * soutien / 100
-	_poser(tableau, _titre("Sentiment rebelle : %d %%      Sentiment tory : %d %%" % [soutien, 100 - soutien], 18),
+	_poser(tableau, _encre("Sentiment rebelle : %d %%      Sentiment tory : %d %%" % [soutien, 100 - soutien]),
 			Vector2(30, 176))
 	var couleur: Color = jeu.couleur_joueur
-	_poser(tableau, _barre(LARGEUR - 60, 44, func(c: Control) -> void:
+	_poser(tableau, _barre(largeur_gauche, 44, func(c: Control) -> void:
 		var plein := (c.size.x - 8) * soutien / 100.0
 		c.draw_rect(Rect2(4, 6, plein, c.size.y - 12), couleur)
 		c.draw_rect(Rect2(4, 6, plein, 4), couleur.lightened(0.35))
@@ -195,7 +219,7 @@ func _activites(tableau: Control) -> void:
 	# 3. L'armée du roi : une barre par arme, plus longue quand il y en a plus.
 	var indep := jeu.independance
 	var en_guerre := indep.etat == "guerre"
-	_poser(tableau, _titre("Armée royale encore en Europe :" if en_guerre else "Corps expéditionnaire royal :", 18),
+	_poser(tableau, _encre("Armée royale encore en Europe :" if en_guerre else "Corps expéditionnaire royal :"),
 			Vector2(30, 278))
 	var forces := [["soldat", "royal", indep.armee["soldat"], Color(0.75, 0.1, 0.08)],
 			["dragon", "royal", indep.armee["dragon"], Color(0.92, 0.9, 0.86)],
@@ -207,7 +231,7 @@ func _activites(tableau: Control) -> void:
 	var x := 30.0
 	for f in forces:
 		# f est un tableau sans type : on précise le type de ce qu'on en tire.
-		var largeur: float = 90.0 + 180.0 * f[2] / plus_grand
+		var largeur: float = 80.0 + 70.0 * f[2] / plus_grand     # 4 barres tiennent à gauche
 		var dessin: AtlasTexture = Unite.sprite(f[0], f[1])
 		var nombre: int = f[2]
 		var teinte: Color = f[3]
@@ -218,24 +242,44 @@ func _activites(tableau: Control) -> void:
 			_nombre(c, str(nombre))), Vector2(x, 308))
 		x += largeur + 14
 	if en_guerre:
-		_poser(tableau, _titre(indep.texte_intervention(), 18), Vector2(30, 364))
+		_poser(tableau, _encre(indep.texte_intervention()), Vector2(30, 364))
 
 	# 4. Les pères fondateurs du Congrès, sur quatre colonnes.
-	_poser(tableau, _titre("Pères fondateurs (%d / %d) :" % [congres.membres.size(), Congres.PERES.size()], 18),
+	# Un filet sépare le haut (les forces en présence) du bas (le Congrès).
+	var filet := ColorRect.new()
+	filet.color = Color(0.55, 0.4, 0.25)
+	_poser(tableau, filet, Vector2(30, 388), Vector2(LARGEUR - 60, 2))
+	_poser(tableau, _encre("Pères fondateurs (%d / %d) :" % [congres.membres.size(), Congres.PERES.size()]),
 			Vector2(30, 398))
+	# Chaque père : son petit portrait en pied (celui de la salle, réduit), et son nom à
+	# côté. Cinq colonnes : les 25 pères tiennent sur cinq rangées.
 	var grille := GridContainer.new()
-	grille.columns = 4
-	grille.add_theme_constant_override("h_separation", 24)
+	grille.columns = 5
+	grille.add_theme_constant_override("h_separation", 8)
 	grille.add_theme_constant_override("v_separation", 2)
 	for cle in congres.membres:
-		var nom := _label(Congres.PERES[cle]["nom"], 18, Color(1, 0.96, 0.85), true)
-		nom.custom_minimum_size = Vector2(262, 0)
-		nom.mouse_filter = Control.MOUSE_FILTER_STOP
-		nom.tooltip_text = "%s (%s) : %s" % [Congres.PERES[cle]["nom"], String(Congres.PERES[cle]["domaine"]).to_lower(),
+		var carte := HBoxContainer.new()
+		carte.custom_minimum_size = Vector2(218, 50)
+		carte.add_theme_constant_override("separation", 6)
+		carte.mouse_filter = Control.MOUSE_FILTER_STOP
+		carte.tooltip_text = "%s (%s) : %s" % [Congres.PERES[cle]["nom"], String(Congres.PERES[cle]["domaine"]).to_lower(),
 				Congres.PERES[cle]["effet"]]
-		grille.add_child(nom)
+		var image := TextureRect.new()
+		image.texture = portrait(cle)
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		image.custom_minimum_size = Vector2(32, 50)
+		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		carte.add_child(image)
+		var nom := _encre(Congres.PERES[cle]["nom"], 15)
+		nom.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nom.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		nom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		carte.add_child(nom)
+		grille.add_child(carte)
 	if congres.membres.is_empty():
-		grille.add_child(_label("Aucun pour l'instant.", 18, Color(1, 0.96, 0.85), true))
+		grille.add_child(_encre("Aucun pour l'instant."))
 	_poser(tableau, grille, Vector2(30, 430))
 
 	var boutons := [["La salle du Congrès", ouvrir_salle.bind("")]]

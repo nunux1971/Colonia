@@ -77,7 +77,8 @@ const BATIMENTS := {
 ## Les NIVEAUX de chaque bâtiment, comme dans l'original : [construction nécessaire, nom].
 ## "" = disponible dès la fondation. Effets :
 ##   niveau 2 (atelier) : chaque ouvrier produit le double ;
-##   niveau 3 (usine)   : en plus, 50 % de produit en PLUS de la matière consommée
+##   niveau 3 (usine)   : en plus, les ouvriers peuvent produire 50 % de plus (mais jamais
+##                        plus que la matière première disponible : 1 matière = 1 produit)
 ##                        (les usines demandent Adam Smith au Congrès) ;
 ##   école / collège / université : 1, 2 ou 3 maîtres, et des savoirs plus avancés.
 const NIVEAUX := {
@@ -407,10 +408,13 @@ static func rendement_case(carte: DonneesCarte, x: int, y: int) -> Dictionary:
 		return {}
 	var relief := carte.relief_en(x, y)
 	var foret := carte.foret_en(x, y)
-	if relief == 2:
-		return {"Minerai": 4, "Argent": 1}
 	var res := {}
-	if relief == 1:
+	if relief == 2:
+		# Une montagne. (On ne s'arrête plus ici : avant, on renvoyait le résultat tout
+		# de suite, et un filon d'argent ou de minerai ne doublait jamais rien.)
+		res["Minerai"] = 4
+		res["Argent"] = 1
+	elif relief == 1:
 		res["Nourriture"] = 2 if foret else 4
 		res["Minerai"] = 4
 		if foret:

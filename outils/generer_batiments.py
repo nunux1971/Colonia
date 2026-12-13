@@ -361,31 +361,52 @@ def generer():
             elif cle == "ecole":
                 ecole(d, niveau)
             else:
-                # Le bâtiment à gauche, l'accessoire du métier à droite, devant.
-                # Chaque niveau a ses détails : billot et volets (cabane) ; enseigne pendue
-                # et jardinières (atelier) ; plaque peinte et lucarne à poulie (manufacture).
-                if niveau == 1:
-                    y = cabane(d, 8, 50)
-                    volets(d, 12, y + 5)
-                    billot(d, 38)
-                elif niveau == 2:
-                    y = atelier(d, 6, 60)
-                    jardiniere(d, 10, y + 8)
-                    jardiniere(d, 50, y + 8)
-                    enseigne_pendue(d, 60, y + 8, cle)
-                else:
-                    y = manufacture(d, 4, 64, fumee=cle in ("forge", "armu", "distil", "pellet", "tisser", "tabagie"))
-                    plaque(d, 34, SOL - 18, cle)
-                    lucarne_poulie(d, 30, y)
-                accessoire[cle](d, 66, SOL)
-                if cle == "forge" and niveau >= 2:                         # la forge fume
-                    for k in range(4):
-                        d.px(20 + k % 2, 12 - 2 * k, (190, 186, 180, 255))
+                # Chaque métier a sa silhouette, à chaque niveau : voir generer_metiers.py.
+                from generer_metiers import dessiner_metier
+                dessiner_metier(d, cle, niveau)
             planche.paste(Image.fromarray(d.fini(), "RGBA"), ((niveau - 1) * L, ligne * H))
     # Enregistrée déjà agrandie ×2 (gros pixels) : le jeu l'affiche telle quelle.
     planche.resize((planche.width * 2, planche.height * 2), Image.NEAREST).save(f"{OUT}/batiments.png")
 
 
+# ====================================================================== la douane
+
+def douane_image():
+    """La DOUANE, dessinée à part (assets/interface/douane.png, 192 × 96) : une maison
+    de pierre à fronton, deux colonnes, une plaque à la BALANCE (l'emblème des douanes),
+    le pavillon au mât, et devant, les caisses et tonneaux en attente d'expédition."""
+    d = Dessin()
+    y = SOL - 22
+    d.rect(18, y, 70, SOL - 1, PIERRE)
+    d.rect(64, y, 70, SOL - 1, PIERRE_O)
+    d.poly([(14, y), (44, y - 12), (74, y)], PIERRE_C)          # le fronton
+    d.ligne(14, y, 44, y - 12, PIERRE_O); d.ligne(44, y - 12, 74, y, PIERRE_O)
+    d.rect(14, y, 74, y + 2, PIERRE_O)                          # l'entablement
+    for x in (26, 58):                                          # deux colonnes
+        d.rect(x, y + 3, x + 3, SOL - 1, PIERRE_C)
+        d.ligne(x + 3, y + 3, x + 3, SOL - 1, PIERRE_O)
+    d.rect(38, SOL - 13, 50, SOL - 1, PORTE)                    # la porte
+    d.rect(43, SOL - 13, 44, SOL - 1, (70, 46, 28))
+    for x in (20, 63):                                          # fenêtres
+        d.rect(x, y + 6, x + 4, y + 11, VITRE)
+    # La plaque à la balance, dans le fronton.
+    d.rect(39, y - 7, 49, y - 2, (210, 180, 90))
+    d.ligne(44, y - 7, 44, y - 3, (70, 50, 30))
+    d.ligne(40, y - 6, 48, y - 6, (70, 50, 30))
+    d.px(40, y - 4, (70, 50, 30)); d.px(48, y - 4, (70, 50, 30))
+    # Le mât et le pavillon.
+    d.ligne(75, y - 14, 75, SOL - 1, (90, 70, 50))
+    d.poly([(76, y - 14), (85, y - 12), (76, y - 9)], (60, 80, 180))
+    # Les marchandises qui attendent : caisses et tonneaux.
+    d.rect(4, SOL - 7, 11, SOL - 1, RONDIN); d.ligne(4, SOL - 7, 11, SOL - 1, RONDIN_O)
+    d.ligne(11, SOL - 7, 4, SOL - 1, RONDIN_O)
+    d.rect(6, SOL - 13, 12, SOL - 8, RONDIN_C); d.ligne(6, SOL - 13, 12, SOL - 8, RONDIN_O)
+    tonneaux(d, 79, SOL)
+    image = Image.fromarray(d.fini(), "RGBA")
+    image.resize((L * 2, H * 2), Image.NEAREST).save(os.path.join(OUT, "douane.png"))
+
+
 if __name__ == "__main__":
     generer()
+    douane_image()
     print("ok")

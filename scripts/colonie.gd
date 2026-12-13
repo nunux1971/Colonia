@@ -496,15 +496,18 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 			possible = int(possible * multiplicateur)
 		if cle == "chapelle" and Congres.a("penn"):
 			possible = possible * 3 / 2      # William Penn : +50 % de croix
-		var reel := possible
+		# Une usine (niveau 3) : ses ouvriers PEUVENT produire 50 % de plus…
+		if niveau >= 3:
+			possible = possible * 3 / 2
+		# … mais on ne produit jamais plus que la matière première disponible : une
+		# unité de matière donne une unité de produit (12 minerais → 12 outils).
+		var produit := possible
 		if b["entree"] != "":
 			var dispo: int = entrepot[b["entree"]] + prod[b["entree"]] - cons[b["entree"]]
-			reel = clampi(dispo, 0, possible)
-			cons[b["entree"]] += reel
-		# Une usine (niveau 3) produit 50 % de plus que ce qu'elle consomme.
-		var produit := reel * 3 / 2 if niveau >= 3 else reel
+			produit = clampi(dispo, 0, possible)
+			cons[b["entree"]] += produit
 		prod[b["sortie"]] += produit
-		batiments[cle] = [produit, possible * 3 / 2 if niveau >= 3 else possible]
+		batiments[cle] = [produit, possible]
 
 	# L'ÉLEVAGE, comme dans l'original : à partir de 2 chevaux, le troupeau s'agrandit
 	# quand la colonie a de la nourriture EN TROP ; chaque poulain mange 1 de nourriture.
@@ -731,10 +734,21 @@ func _draw() -> void:
 	Unite.dessiner_drapeau(self, Vector2(4, 14), couleur_nation,
 			Time.get_ticks_msec() / 1000.0 + get_instance_id() % 11, 13.0)
 
-	# Population, en haut à droite, en cyan comme dans l'original.
+	# Population, en haut à droite. Sa COULEUR dit la liberté, comme dans l'original
+	# (pour les colonies du joueur) : cyan d'ordinaire, vert à 50 % de rebelles (+1),
+	# or à 100 % (+2), rouge quand les tories freinent la production.
 	# (Aligné à droite : on mesure la largeur du nombre avec get_string_size.)
 	var police := ThemeJeu.charger_police()
 	var pop := str(population())
 	var x := TAILLE - 2 - police.get_string_size(pop, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE).x
 	draw_string_outline(police, Vector2(x, 9), pop, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE, 2, Color.BLACK)
-	draw_string(police, Vector2(x, 9), pop, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE, Color(0.4, 1, 1))
+	var couleur_pop := Color(0.4, 1, 1)
+	if proprietaire == "":
+		var bonus := bonus_liberte()
+		if bonus >= 2:
+			couleur_pop = Color(1, 0.84, 0.2)
+		elif bonus == 1:
+			couleur_pop = Color(0.45, 1, 0.35)
+		elif bonus < 0:
+			couleur_pop = Color(1, 0.4, 0.35)
+	draw_string(police, Vector2(x, 9), pop, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE, couleur_pop)
