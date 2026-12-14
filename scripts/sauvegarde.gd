@@ -144,7 +144,7 @@ static func vers_dictionnaire(jeu: Jeu) -> Dictionary:
 	return {
 		"version": VERSION,
 		"nation": Regles.joueur,
-		"difficulte": Regles.difficulte,
+		"difficulte": Regles.difficulte, "version_difficultes": Regles.VERSION_DIFFICULTES,
 		"tour": jeu.tour,
 		"carte": carte_vers(jeu.carte),
 		# Les octets du brouillard, encodés en « base64 » (du texte compact).
@@ -162,6 +162,7 @@ static func vers_dictionnaire(jeu: Jeu) -> Dictionary:
 				"intervention_arrivee": jeu.independance.intervention_arrivee,
 				"vaisseaux": jeu.independance.vaisseaux},
 		"camera": [jeu.camera.position.x, jeu.camera.position.y],
+		"objectif": jeu.objectifs.courant, "initiation": jeu.initiation,
 	}
 
 
@@ -246,7 +247,7 @@ static func europe_vers(e: Europe) -> Dictionary:
 		"tresor": e.tresor, "impot": e.impot, "marche": e.marche, "recrues": e.recrues,
 		"candidats": e.candidats, "quais": quais, "navires_au_port": au_port, "voyages": voyages,
 		"croix": e.croix, "immigres_croix": e.immigres_croix, "achats_artillerie": e.achats_artillerie,
-		"boycotts": e.boycotts,
+		"boycotts": e.boycotts, "ventes": e.ventes,
 	}
 
 
@@ -405,6 +406,7 @@ static func europe_depuis(d: Dictionary, e: Europe, jeu: Jeu) -> void:
 	e.croix = int(d.get("croix", 0))
 	e.immigres_croix = int(d.get("immigres_croix", 0))
 	e.achats_artillerie = int(d.get("achats_artillerie", 0))
+	e.ventes = int(d.get("ventes", 0))
 	for bien in d.get("boycotts", []):
 		e.boycotts.append(bien)
 	for bien in d["marche"]:

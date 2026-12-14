@@ -157,11 +157,47 @@ static func appliquer() -> void:
 	defaut.merge_with(creer())
 	defaut.default_font = charger_police()
 	defaut.default_font_size = TAILLE
+	appliquer_grand_texte()
 	# Toutes les fenêtres de dialogue, dès qu'elles entrent dans l'arbre des nœuds : si leur
 	# texte est trop long pour l'écran, il défilera (molette ou barre). Voir plus bas.
 	if not _surveillance:
 		_surveillance = true
 		(Engine.get_main_loop() as SceneTree).node_added.connect(_sur_noeud_ajoute)
+
+
+# ------------------------------------------------------------------ grand texte
+
+## L'option « GRAND TEXTE » (menu Jeu) : les textes qu'on LIT — infobulles, fenêtres
+## (conseils, annonces, aide), menus, objectifs, lignes du panneau — passent à la taille
+## ×3 de la police (27, toujours nette). Les écrans dessinés au pixel près (colonie,
+## Europe) gardent leur taille : ils n'auraient plus la place.
+static func grand_texte() -> bool:
+	# (Gardé en mémoire : on le demande souvent, inutile de relire le fichier à chaque fois.)
+	if _grand_texte < 0:
+		_grand_texte = 1 if reglage("grand_texte", false) else 0
+	return _grand_texte == 1
+
+
+static var _grand_texte := -1
+
+
+## La taille des textes à lire : normale, ou grande.
+static func taille_lecture(normale := TAILLE) -> int:
+	return GRANDE if grand_texte() else normale
+
+
+static func appliquer_grand_texte() -> void:
+	var t := ThemeDB.get_default_theme()
+	t.set_font_size("font_size", "TooltipLabel", taille_lecture())
+	t.set_font_size("font_size", "PopupMenu", taille_lecture())
+	t.set_font_size("font_separator_size", "PopupMenu", taille_lecture())
+
+
+static func basculer_grand_texte() -> void:
+	var oui := not grand_texte()
+	enregistrer_reglage("grand_texte", oui)
+	_grand_texte = 1 if oui else 0
+	appliquer_grand_texte()
 
 
 # ------------------------------------------------------------------ textes longs
@@ -175,6 +211,8 @@ const PART_ECRAN := 0.6
 
 static func _sur_noeud_ajoute(n: Node) -> void:
 	if n is AcceptDialog:              # (les ConfirmationDialog en sont aussi)
+		if grand_texte():
+			(n as AcceptDialog).get_label().add_theme_font_size_override("font_size", GRANDE)
 		rendre_defilable(n)
 		# Un texte changé plus tard, juste avant l'ouverture : on vérifie encore.
 		var verifier := _avant_ouverture.bind(n)
@@ -202,6 +240,8 @@ static func rendre_defilable(f: AcceptDialog) -> bool:
 		return false
 	var etiquette := Label.new()
 	etiquette.text = f.dialog_text
+	if grand_texte():
+		etiquette.add_theme_font_size_override("font_size", GRANDE)
 	var defile := ScrollContainer.new()
 	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	defile.add_child(etiquette)

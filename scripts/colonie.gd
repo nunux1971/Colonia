@@ -31,6 +31,9 @@ var cloches := 0
 ## Les nouvelles de la colonie au dernier tour (naissance, chantier fini, élève formé…) :
 ## l'écran de colonie les affiche à l'ouverture. (Pas sauvegardées : c'est passager.)
 var nouvelles := PackedStringArray()
+## Les ALERTES montrées sur la carte, au-dessus de la colonie : [icône, texte]…
+## L'icône est un bien (« Nourriture », « Outils »…) ou « portes ». Voir actualiser_alertes.
+var alertes: Array = []
 ## Les réglages de la DOUANE (si elle est construite) : les marchandises qu'elle ne vend
 ## PAS, et la quantité à garder dans l'entrepôt (elle vend ce qui dépasse).
 var douane_exclus: Array[String] = ["Nourriture", "Outils", "Mousquets", "Chevaux"]
@@ -150,6 +153,169 @@ func placement_automatique(h: Habitant, carte: DonneesCarte, brouillard: Brouill
 		h.affecter_case(meilleure.x, meilleure.y, "Nourriture")
 	else:
 		h.affecter_batiment("charp")
+
+
+# ------------------------------------------------------------------ placer au mieux
+
+## « Placer au mieux » (bouton de l'écran de colonie) : répartit tous les habitants,
+## sauf les maîtres d'école, comme le ferait un joueur prudent :
+##   1. chaque expert à son métier (le forgeron à la forge, le bûcheron en forêt…) ;
+##   2. assez de nourriture pour que personne n'ait faim ;
+##   3. du bois et un charpentier, pour que le chantier avance ;
+##   4. un colon à l'hôtel de ville (des cloches) ;
+##   5. les autres sur les cases qui rapportent le plus.
+## « interdites » : les cases qu'on ne peut pas prendre (exploitées par une autre colonie,
+## terres amérindiennes non achetées). Renvoie un résumé de la production obtenue.
+func placer_au_mieux(carte: DonneesCarte, brouillard: Brouillard, interdites: Dictionary) -> String:
+	var a_placer: Array[Habitant] = []
+	for h in habitants:
+		if not (h.poste == "batiment" and h.batiment == "ecole"):
+			h.poste = ""                  # tout le monde quitte son poste…
+			a_placer.append(h)
+	# … puis on les replace, dans l'ordre des priorités.
+	# 1. Les experts des ateliers, dans leur bâtiment.
+	for h in a_placer.duplicate():
+		for cle in Regles.METIERS_BATIMENTS:
+			if Regles.METIERS_BATIMENTS[cle] == h.specialite and affecter_batiment(h, cle) == "":
+				a_placer.erase(h)
+				break
+	# 2. Les experts des champs, sur la meilleure case pour leur bien.
+	for h in a_placer.duplicate():
+		for bien in Regles.METIERS_CASES:
+			if Regles.METIERS_CASES[bien] == h.specialite:
+				var d := _meilleure_case(carte, brouillard, interdites, h, bien)
+				if d != Vector2i(99, 99):
+					h.affecter_case(d.x, d.y, bien)
+					a_placer.erase(h)
+				break
+	# 3. La nourriture : fermiers et pêcheurs d'abord, puis ceux qui sont faits pour
+	# les champs (convertis, criminels, serviteurs), puis les autres.
+	var ordre := ["fermier", "pecheur", "converti", "criminel", "serviteur", ""]
+	a_placer.sort_custom(func(x: Habitant, y: Habitant) -> bool:
+		var ix := ordre.find(x.specialite)
+		var iy := ordre.find(y.specialite)
+		return (ix if ix >= 0 else 99) < (iy if iy >= 0 else 99))
+	while not a_placer.is_empty() and rapport(carte)["net"]["Nourriture"] < 0:
+		var h: Habitant = a_placer[0]
+		var d := _meilleure_case(carte, brouillard, interdites, h, "Nourriture")
+		if d == Vector2i(99, 99):
+			break
+		h.affecter_case(d.x, d.y, "Nourriture")
+		a_placer.remove_at(0)
+	# 4. Le chantier : du bois, et quelqu'un pour en faire des marteaux.
+	if projet != "" and not a_placer.is_empty() and batiment_disponible("charp"):
+		if rapport(carte)["prod"]["Bois"] < 3:
+			var bucheron := _le_moins_savant(a_placer)
+			var d := _meilleure_case(carte, brouillard, interdites, bucheron, "Bois")
+			if d != Vector2i(99, 99):
+				bucheron.affecter_case(d.x, d.y, "Bois")
+				a_placer.erase(bucheron)
+		if not a_placer.is_empty() and dans_batiment("charp").is_empty():
+			var ouvrier := _le_plus_libre(a_placer)
+			if affecter_batiment(ouvrier, "charp") == "":
+				a_placer.erase(ouvrier)
+	# 5. Des cloches.
+	if not a_placer.is_empty() and dans_batiment("hotel").is_empty():
+		var orateur := _le_plus_libre(a_placer)
+		if affecter_batiment(orateur, "hotel") == "":
+			a_placer.erase(orateur)
+	# 6. Les autres : la case qui rapporte le plus ; sinon un atelier qui a sa matière.
+	for h in a_placer:
+		var d := _meilleure_case(carte, brouillard, interdites, h, "")
+		if d != Vector2i(99, 99):
+			var c: Vector2i = case + d
+			h.affecter_case(d.x, d.y, Regles.meilleur_bien(Regles.rendement_case(carte, c.x, c.y)))
+			continue
+		var place := false
+		for cle in ["charp", "hotel", "forge", "tisser", "tabagie", "distil", "pellet", "armu", "chapelle"]:
+			if affecter_batiment(h, cle) == "":
+				place = true
+				break
+		if not place:
+			h.affecter_batiment("charp")      # (au pire : un de plus chez le charpentier)
+	queue_redraw()
+	var net: Dictionary = rapport(carte)["net"]
+	return "Colons répartis : nourriture %+d, bois %+d, marteaux %+d, cloches %+d par tour." % [
+			net["Nourriture"], net["Bois"], net["Marteaux"], net["Cloches"]]
+
+
+## La case libre la plus productive pour ce bien (« » : pour le bien qui rapporte le
+## plus), en comptant le savoir de l'habitant. Vector2i(99, 99) : aucune case.
+func _meilleure_case(carte: DonneesCarte, brouillard: Brouillard, interdites: Dictionary,
+		h: Habitant, bien: String) -> Vector2i:
+	var meilleure := Vector2i(99, 99)
+	var meilleur_score := 0
+	for d in VOISINES:
+		var c: Vector2i = case + d
+		if interdites.has(c) or habitant_sur(d) != null or statut_case(d, carte, brouillard, {}) != "":
+			continue
+		var r := Regles.rendement_case(carte, c.x, c.y)
+		var b := bien if bien != "" else Regles.meilleur_bien(r)
+		var n: int = r.get(b, 0)
+		if n <= 0:
+			continue
+		if b == "Nourriture":
+			if (h.specialite == "pecheur" and carte.est_eau(c.x, c.y)) or (h.specialite == "fermier" and not carte.est_eau(c.x, c.y)):
+				n += 2
+		elif Regles.METIERS_CASES.get(b, "") == h.specialite:
+			n *= 2
+		if h.specialite == "converti" and b in ["Nourriture", "Fourrures", "Sucre", "Tabac", "Coton"]:
+			n += 1
+		if n > meilleur_score:
+			meilleure = d
+			meilleur_score = n
+	return meilleure
+
+
+## Pour un travail des champs : de préférence un criminel, un serviteur ou un converti.
+func _le_moins_savant(liste: Array[Habitant]) -> Habitant:
+	for s in ["criminel", "serviteur", "converti", ""]:
+		for h in liste:
+			if h.specialite == s:
+				return h
+	return liste[0]
+
+
+## Pour un atelier : de préférence un colon libre (un criminel y travaille mal).
+func _le_plus_libre(liste: Array[Habitant]) -> Habitant:
+	for s in ["", "serviteur", "converti", "criminel"]:
+		for h in liste:
+			if h.specialite == s:
+				return h
+	return liste[0]
+
+
+# ------------------------------------------------------------------ alertes
+
+## Ce qui ne va pas (ou ira bientôt mal) dans la colonie, pour l'afficher sur la carte :
+## famine, entrepôt bientôt plein, chantier bloqué ou à l'arrêt, unités aux portes.
+## « aux_portes » : le nombre d'unités qui attendent des ordres sur la case.
+func actualiser_alertes(carte: DonneesCarte, aux_portes: int) -> void:
+	var avant := alertes.size()
+	alertes = []
+	var r := rapport(carte)
+	var net: Dictionary = r["net"]
+	if net["Nourriture"] < 0:
+		alertes.append(["Nourriture", "Famine : il manque %d de nourriture par tour (réserve : %d)." % [
+				-net["Nourriture"], entrepot["Nourriture"]]])
+	for bien in Regles.MARCHANDISES:
+		if bien != "Nourriture" and net[bien] > 0 and entrepot[bien] + net[bien] > capacite():
+			alertes.append([bien, "Entrepôt plein au prochain tour : %s (le surplus sera perdu)." % bien.to_lower()])
+			break
+	if projet != "":
+		var p: Dictionary = Regles.PROJETS[projet]
+		if marteaux >= p["marteaux"] and entrepot["Outils"] < p["outils"]:
+			alertes.append(["Outils", "Chantier bloqué : il manque %d outils pour %s." % [
+					p["outils"] - entrepot["Outils"], p["nom"]]])
+		elif marteaux >= p["marteaux"] and population() < p["pop"]:
+			alertes.append(["Marteaux", "Chantier bloqué : il faut %d habitants pour %s." % [p["pop"], p["nom"]]])
+		elif net["Marteaux"] <= 0:
+			alertes.append(["Marteaux", "Chantier à l'arrêt : personne ne fait de marteaux (bois + charpentier)."])
+	if aux_portes > 0:
+		alertes.append(["portes", "%d unité%s attend%s vos ordres aux portes." % [aux_portes,
+				"s" if aux_portes > 1 else "", "ent" if aux_portes > 1 else ""]])
+	if alertes.size() != avant or not alertes.is_empty():
+		queue_redraw()
 
 
 ## Un habitant quitte la colonie : il sort comme simple colon (avec sa spécialité).
@@ -752,3 +918,28 @@ func _draw() -> void:
 		elif bonus < 0:
 			couleur_pop = Color(1, 0.4, 0.35)
 	draw_string(police, Vector2(x, 9), pop, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE, couleur_pop)
+	_dessiner_alertes()
+
+
+## Les alertes : de petites pastilles qui clignotent doucement en bas à gauche de la
+## colonie (le détail s'affiche dans le panneau de droite, souris sur la colonie).
+func _dessiner_alertes() -> void:
+	if alertes.is_empty() or proprietaire != "":
+		return
+	var eclat := 0.65 + 0.35 * sin(Time.get_ticks_msec() / 250.0)
+	for i in alertes.size():
+		var coin := Vector2(-4 + i * 11, TAILLE - 10)
+		draw_rect(Rect2(coin - Vector2(1, 1), Vector2(12, 12)), Color(0.75, 0.1, 0.05, eclat))
+		draw_rect(Rect2(coin, Vector2(10, 10)), Color(0.98, 0.93, 0.8))
+		var cle: String = alertes[i][0]
+		if cle == "portes":
+			var dessin := Unite.sprite("colon", "")
+			draw_texture_rect_region(dessin.atlas, Rect2(coin, Vector2(10, 10)), dessin.region)
+		else:
+			if _icones_biens == null:
+				_icones_biens = load("res://assets/tuiles/marchandises.png")
+			draw_texture_rect_region(_icones_biens, Rect2(coin + Vector2(1, 1), Vector2(8, 8)),
+					Rect2(Regles.indice_icone(cle) * 16, 0, 16, 16))
+
+
+static var _icones_biens: Texture2D

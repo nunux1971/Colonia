@@ -22,6 +22,8 @@ func _init(le_jeu: Jeu) -> void:
 
 ## Ouvre la fenêtre de la route d'un chariot ou d'un navire.
 func ouvrir(u: Unite) -> void:
+	if jeu._pas_encore("deuxieme", "les routes commerciales"):
+		return
 	if not (u.est_navire() or u.type == "chariot"):
 		jeu.afficher_message("Seuls les chariots et les navires suivent des routes commerciales.")
 		return

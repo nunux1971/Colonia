@@ -12,6 +12,61 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.13.0 — 14 décembre 2026 — un jeu qui s'explique
+
+### Nouveautés
+- **Apprendre à jouer** (écran de titre) : une partie d'initiation, sans rien à choisir —
+  un petit Nouveau Monde, le niveau Initiation, conseils et objectifs remis à zéro, et un
+  navire qui emporte d'emblée un soldat, un pionnier, un fermier et un éclaireur. Ce
+  qui ne sert pas encore l'objectif en cours (l'Europe, une deuxième colonie, le
+  Congrès, la diplomatie, les routes commerciales) est refusé, avec une explication.
+- **Niveau « Initiation »**, plus facile que Découvreur : pas de raids ni de tributs
+  amérindiens, une colère qui monte à peine, pas de tories, pas de hausse d'impôt, des
+  rivaux paisibles, 2 000 or au départ. (Les anciennes sauvegardes gardent leur niveau.)
+- **Objectifs guidés** : un cadre, en haut à gauche de la carte, montre l'objectif en
+  cours et comment l'atteindre, étape par étape (où cliquer, quoi faire glisser), avec
+  le compte quand il y en a un — 18 objectifs, de la première colonie à la victoire.
+  Un nouvel objectif fait briller le cadre ; chacun atteint rapporte de l'or. Le cadre
+  est une fenêtre flottante, visible aussi dans les écrans de colonie et d'Europe, qu'on
+  déplace en la faisant glisser. Clic : replier ; menu Jeu : « Objectifs oui / non ».
+- **Placer au mieux** (bouton de l'écran de colonie) : les colons se répartissent tout
+  seuls — experts à leur métier, assez de nourriture, du bois et un charpentier pour le
+  chantier, des cloches. Clic droit sur le bouton : revenir à la répartition d'avant.
+- **Alertes sur la carte** : de petites pastilles clignotent sous une colonie en cas de
+  famine, d'entrepôt plein au prochain tour, de chantier bloqué ou à l'arrêt, d'unités
+  qui attendent aux portes ; le détail s'affiche dans le panneau (souris dessus).
+- **Bons endroits pour fonder** : avec un colon hors d'une colonie, les trois meilleures
+  cases des environs sont entourées d'un anneau (doré pour la meilleure).
+- **Où lâcher ?** Pendant un glisser (colon, marchandise, cale), les zones qui
+  l'acceptent s'entourent de vert.
+- **Grand texte** (menu Jeu) : infobulles, fenêtres, menus, objectifs et panneau en
+  plus gros caractères.
+- **Premiers pas** (menu Colonizopédie) : le guide du débutant, en 12 étapes, des
+  premiers colons à l'indépendance. L'aide (H) et le premier conseil y renvoient.
+- **« Que faire ? »** : sous l'unité active, dans le panneau de droite, une ligne dit ce
+  qu'elle peut faire là où elle est, et avec quelles touches (elle disparaît si l'on
+  coupe les conseils).
+- **Plus de conseils** : chariot, soldats, artillerie, trésor, rencontre d'autres
+  Européens, famine, premier père fondateur, école, tories, deuxième colonie, faire
+  grandir la colonie, raid amérindien, guerre d'indépendance, portes de la colonie,
+  premier converti.
+- **Bulle des villages amérindiens** (une nouveauté par rapport à l'original) : la
+  souris immobile sur le village d'une tribu rencontrée montre ses relations (humeur,
+  prix des terres, mission, guerriers armés ou montés), son enseignement, son commerce
+  (désirs, ce qu'il vend et à quel prix, son or) et ce qu'on peut y faire.
+- **Infobulles qui expliquent** : dans la colonie, la souris immobile sur une unité aux
+  portes ou sur un habitant dit où il est le plus utile et tout ce qu'on peut en faire
+  (glisser vers un poste, embarquer, clic pour l'équiper, clic droit pour ses ordres,
+  touches du pionnier…). Les cases (forêt, ressource, centre de la colonie) et
+  l'entrepôt (capacité, naissances, famine) s'expliquent aussi ; un clic sur un colon
+  aux champs change ce qu'il produit.
+
+### Corrections
+- Un converti venu d'une mission (ou un cadeau d'une tribu amie) apparaissait sans
+  prévenir : il est maintenant annoncé dans les nouvelles de la colonie qui l'accueille.
+
+---
+
 ## 0.12.0 — 14 décembre 2026 — conseils et port d'Europe
 
 ### Nouveautés
@@ -29,10 +84,6 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
   (mouvements, cales, attaque / défense, prix en Europe), son utilité et où la placer —
   navires, unités de terre, colons, experts des champs, maîtres artisans — et une
   section sur l'équipement (outils, mousquets, chevaux).
-- **Infobulles qui expliquent** : dans la colonie, la souris immobile sur une unité aux
-  portes ou sur un habitant dit où il est le plus utile et tout ce qu'on peut en faire
-  (glisser vers un poste, embarquer, clic pour l'équiper, clic droit pour ses ordres,
-  touches du pionnier…). Un conseil présente les portes de la colonie.
 - **La molette fait défiler** les fenêtres trop longues pour l'écran (aide, annonces,
   rapports…) : le texte passe dans une zone à barre de défilement.
 
@@ -41,9 +92,6 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
   coupés à droite ; la fenêtre prend maintenant la taille de son contenu.
 - Règles du jeu : les titres des paragraphes, jaune pâle sur le parchemin, sont
   maintenant lisibles.
-- Un converti venu d'une mission (ou un cadeau d'une tribu amie) apparaissait sans
-  prévenir : il est maintenant annoncé dans les nouvelles de la colonie qui l'accueille,
-  avec un conseil la première fois.
 
 ### Règles
 - **La première colonie doit être au bord de la mer**, pour que les navires puissent y

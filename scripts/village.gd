@@ -98,6 +98,55 @@ func description() -> String:
 	return texte
 
 
+## L'infobulle du village sur la carte (souris immobile dessus, tribu rencontrée) :
+## ses relations, son enseignement, son commerce, et ce qu'on peut y faire.
+## « prix_produit » : le prix de 100 de ce qu'il vend (calculé par Amerindiens).
+func infobulle(prix_produit: int) -> String:
+	var l := PackedStringArray()
+	l.append(titre())
+	# --- les relations
+	l.append("Relations : ils sont %s (colère %d / 100)." % [Regles.humeur(alarme), int(alarme)])
+	if Congres.a("minuit"):
+		l.append("Leurs terres : cédées sans paiement (Peter Minuit).")
+	else:
+		l.append("Leurs terres : %d or la case autour du village." % prix_terre())
+	if mission:
+		l.append("Une mission y est établie : ils s'apaisent, et des convertis vous rejoignent.")
+	var armes := PackedStringArray()
+	if mousquets >= Brave.EQUIPEMENT:
+		armes.append("armés de mousquets")
+	if chevaux >= Brave.EQUIPEMENT:
+		armes.append("à cheval")
+	if not armes.is_empty():
+		l.append("Leurs guerriers sont %s." % " et ".join(armes))
+	# --- l'enseignement
+	l.append("")
+	if not visite:
+		l.append("Enseignement et commerce : encore inconnus. Envoyez-y un éclaireur ou un colon.")
+	else:
+		var metier := String(Regles.SPECIALITES[competence]["nom"]).to_lower()
+		if instruit:
+			l.append("Enseignement : %s (ils ont déjà formé un colon)." % metier)
+		else:
+			l.append("Enseignement : %s. Un colon libre ou un serviteur peut l'apprendre :" % metier)
+			l.append("    faites-le entrer dans le village.")
+		# --- le commerce
+		var envies := PackedStringArray()
+		for d in desirs:
+			envies.append(d.to_lower())
+		l.append("Ils désirent : %s (ils les paient mieux)." % ", ".join(envies))
+		l.append("Ils vendent : %s (100 pour %d or)." % [produit.to_lower(), prix_produit])
+		l.append("Leur or : %s." % ("%d pièces" % tresor if tresor > 0 else "aucun, ils ne peuvent rien acheter"))
+	# --- ce qu'on peut y faire
+	l.append("")
+	if not parle:
+		l.append("• Éclaireur : parler au chef (cadeau, renseignements).")
+	l.append("• Chariot ou navire chargé : vendre, acheter, offrir un cadeau.")
+	if not mission:
+		l.append("• Prédicateur : fonder une mission.")
+	return "\n".join(l)
+
+
 func _draw() -> void:
 	# Même principe que les toits des colonies : les peintures et fanions sont gris dans
 	# la planche, et prennent ici la couleur de la tribu.

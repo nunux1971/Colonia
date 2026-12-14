@@ -85,7 +85,7 @@ func explorer(u: Unite) -> String:
 		# Le joueur CHOISIT les immigrants parmi les candidats d'Europe : le jeu lui propose
 		# le choix juste après le récit (voir Jeu.choisir_jouvence). Leur nombre dépend
 		# du niveau : 8 en Découvreur, puis un de moins par niveau (4 en Vice-roi).
-		var nombre := 8 - Regles.difficulte
+		var nombre := mini(8, 9 - Regles.difficulte)     # (Initiation : 8 aussi)
 		jeu.jouvence_a_choisir += nombre
 		return "Vous découvrez la Fontaine de Jouvence ! La nouvelle se répand en Europe : " \
 				+ "%d immigrants vont partir pour %s. À vous de les choisir." % [nombre, Europe.port()]

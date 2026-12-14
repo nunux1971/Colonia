@@ -20,7 +20,7 @@ var _menu: Control
 var _choix: Control
 ## Pas de nation par défaut : le joueur doit choisir (et entend alors son hymne).
 var _nation := ""
-var _difficulte := 2
+var _difficulte := 3            # Conquistador (0 : Initiation)
 var _taille := 1
 ## La sorte de carte : voir GenerateurCarte (« reelle », « variee », « inconnue »).
 const CARTES := [
@@ -153,6 +153,11 @@ func _construire_menu() -> Control:
 	pile.add_theme_constant_override("separation", 10)
 	pile.custom_minimum_size = Vector2(420, 0)
 	cadre.add_child(pile)
+	# Une nouveauté : la partie d'initiation, pour apprendre en jouant.
+	var apprendre := _bouton("Apprendre à jouer (partie d'initiation)", _commencer_initiation)
+	apprendre.tooltip_text = ("Une petite carte, le niveau Initiation, les conseils et les objectifs guidés.\n"
+			+ "Votre navire emporte tout de suite un soldat, un pionnier, un fermier et un éclaireur.")
+	pile.add_child(apprendre)
 	# Comme dans l'original : trois façons de commencer.
 	pile.add_child(_bouton("Commencer dans un Nouveau Monde inconnu", _commencer_parcours.bind(2, false)))
 	pile.add_child(_bouton("Commencer en Amérique", _commencer_parcours.bind(0, false)))
@@ -480,6 +485,14 @@ func _actualiser_textes() -> void:
 	if _desc_carte:
 		_desc_carte.text = CARTES[_carte]["desc"]
 		_graine.editable = CARTES[_carte]["cle"] != "reelle"
+
+
+## La partie d'initiation : pas de choix à faire, on part tout de suite (France, niveau
+## Initiation, petit Nouveau Monde inconnu). Le jeu remet les conseils et les objectifs.
+func _commencer_initiation() -> void:
+	Jeu.parametres = {"nation": "france", "difficulte": 0, "carte": "inconnue",
+			"taille": Vector2i(56, 42), "graine": 0, "arrivee": null, "initiation": true}
+	get_tree().change_scene_to_file.call_deferred(SCENE_JEU)
 
 
 func _commencer() -> void:

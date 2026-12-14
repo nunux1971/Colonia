@@ -459,9 +459,35 @@ const REGLES_DU_JEU := [
 ]
 
 
+## Le GUIDE DU DÉBUTANT : la partie pas à pas, des premiers colons à l'indépendance.
+const PREMIERS_PAS := [
+	["1. Le but du jeu", "Fonder des colonies dans le Nouveau Monde, les faire grandir et prospérer, puis gagner l'indépendance contre le roi. Sinon, la partie s'arrête en 1850 et on compte les points."],
+	["2. La traversée", "Votre navire porte vos premiers colons. Déplacez-le vers la côte avec les flèches, ou faites-le glisser à la souris. Quand toutes vos unités ont joué, appuyez sur Entrée (ou sur « Fin du tour »)."],
+	["3. Débarquer et fonder", "Contre la côte, glissez le navire sur une case de terre : les colons descendent. Choisissez une case AU BORD DE LA MER, avec des prairies ou des plaines autour (pour manger), et appuyez sur B : votre première colonie est née."],
+	["4. Faire travailler les colons", "Cliquez sur la colonie. Glissez chaque colon sur une case autour (nourriture, bois, fourrures…) ou dans un bâtiment (charpentier, forge…). Surveillez la nourriture : quand il y en a assez, un nouveau colon naît ; s'il en manque, c'est la famine."],
+	["5. Construire", "Dans l'écran de la colonie, choisissez ce que vous voulez construire. Les chantiers avancent avec des marteaux : un bûcheron coupe le bois, un colon chez le charpentier en fait des marteaux. Certains bâtiments demandent aussi des outils."],
+	["6. Explorer", "L'éclaireur (le colon à cheval) va vite : il visite les villages amérindiens et fouille les ruines (trésors, colons, savoirs). Clic droit sur lui → « exploration automatique » : il explore tout seul."],
+	["7. Commercer avec l'Europe", "Dans la colonie, glissez des marchandises de l'entrepôt vers le navire. Envoyez-le en haute mer (l'eau bleu foncé) : il part pour l'Europe (touche E pour y aller). Là, glissez les marchandises vers le marché pour les vendre, et achetez outils, chevaux, mousquets ou de nouveaux colons."],
+	["8. Aménager le terrain", "Un colon qui prend 20 outils ou plus devient pionnier. Sur la carte : P pour défricher une forêt ou labourer un champ (plus de nourriture), R pour tracer une route."],
+	["9. Les Amérindiens", "Restez en bons termes : achetez leurs terres plutôt que de les prendre, faites du commerce. Un colon peut apprendre un métier dans un village ; un prédicateur peut y fonder une mission. En colère, ils attaquent."],
+	["10. Se défendre", "Un colon avec 50 mousquets devient soldat (avec 50 chevaux en plus : dragon). Laissez-le dans la colonie et appuyez sur F pour le fortifier. Construisez une palissade."],
+	["11. Vers l'indépendance", "Un homme d'État à l'hôtel de ville produit des cloches : elles attirent des pères fondateurs (de puissants avantages) et donnent envie de liberté. À 50 % de soutien, déclarez l'indépendance (touche D), puis battez l'armée du roi."],
+	["12. Si vous êtes bloqué", "Laissez la souris immobile sur un élément : une infobulle explique ce que c'est et ce qu'on peut en faire. Sous l'unité active, à droite, quelques lignes disent quoi faire. H : toutes les touches. Menu Jeu → « Revoir tous les conseils »."],
+]
+
+
+func premiers_pas() -> void:
+	_page_texte("Premiers pas : le guide du débutant", PREMIERS_PAS)
+
+
 func encyclopedie_regles() -> void:
+	_page_texte("Colonizopédie : règles du jeu", REGLES_DU_JEU)
+
+
+## Une page de texte : des paragraphes [titre, texte], dans une fenêtre qui défile.
+func _page_texte(titre_page: String, paragraphes: Array) -> void:
 	var f := AcceptDialog.new()
-	f.title = "Colonizopédie : règles du jeu"
+	f.title = titre_page
 	f.ok_button_text = "Fermer"
 	var defile := ScrollContainer.new()
 	var ecran := jeu.get_viewport_rect().size
@@ -471,7 +497,7 @@ func encyclopedie_regles() -> void:
 	pile.add_theme_constant_override("separation", 10)
 	pile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	defile.add_child(pile)
-	for r in REGLES_DU_JEU:
+	for r in paragraphes:
 		var titre := Label.new()
 		titre.text = r[0]
 		titre.add_theme_color_override("font_color", Color(0.55, 0.25, 0.05))   # comme les en-têtes

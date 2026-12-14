@@ -239,6 +239,12 @@ const NATIONS := {
 ## Les NIVEAUX DE DIFFICULTÉ de l'original. « or » : trésor de départ ; les autres sont
 ## des multiplicateurs : armée du roi, colère des Amérindiens, tension avec les rivaux.
 const DIFFICULTES := [
+	# INITIATION (une nouveauté) : pour apprendre sans être puni. Pas de raids ni de
+	# tributs exigés, une colère qui monte à peine, pas de tories, pas de hausse d'impôt,
+	# des rivaux paisibles, plus d'or au départ.
+	{"nom": "Initiation", "eclaireur": true, "guerres_du_roi": false, "experts": 3.0, "or": 2000, "armee": 0.4,
+			"colere": 0.25, "tension": 0.3, "tories": 99, "raids": false, "hausse_impot": false,
+			"desc": "Pour apprendre à jouer : pas d'attaques amérindiennes, pas de tories, pas de hausse d'impôt, plus d'or au départ. Les objectifs guidés montrent le chemin."},
 	{"nom": "Découvreur", "eclaireur": true, "guerres_du_roi": false, "experts": 2.5, "or": 1000, "armee": 0.6, "colere": 0.6, "tension": 0.6, "tories": 10,
 			"desc": "Pour découvrir le jeu : tout est plus facile, un éclaireur vous attend sur les quais d'Europe, et le roi ne vous entraîne pas dans ses guerres."},
 	{"nom": "Explorateur", "experts": 1.5, "or": 800, "armee": 0.8, "colere": 0.8, "tension": 0.8, "tories": 8,
@@ -254,7 +260,10 @@ const DIFFICULTES := [
 ## La partie en cours : la nation du joueur et le niveau de difficulté (indice dans
 ## DIFFICULTES). Ce sont des « static var » : une seule valeur, lisible partout.
 static var joueur := "france"
-static var difficulte := 2
+static var difficulte := 3      # Conquistador (0 = Initiation)
+## Version de la liste DIFFICULTES : en ajoutant « Initiation » en tête, les numéros ont
+## tous avancé d'un cran. Une sauvegarde plus ancienne est corrigée en la chargeant.
+const VERSION_DIFFICULTES := 2
 
 
 ## Les trois nations rivales du joueur.

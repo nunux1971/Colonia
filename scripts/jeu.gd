@@ -30,7 +30,9 @@ extends Node2D
 var couleur_joueur := Color8(40, 78, 190)
 
 ## Le texte de l'aide (touche H).
-const AIDE := """Flèches / pavé numérique : déplacer l'unité active
+const AIDE := """Débutant ? Menu Colonizopédie → « Premiers pas » : le jeu expliqué pas à pas.
+
+Flèches / pavé numérique : déplacer l'unité active
 Espace : passer   ·   Entrée : fin du tour   ·   C : centrer
 B : fonder une colonie (ou y entrer)
 F : fortifier (un navire : au port)   ·   S : sentinelle
@@ -111,6 +113,8 @@ var tour := 0
 var _glisse_depuis := Vector2i(-1, -1)
 ## Le trajet affiché en pointillés pendant le glisser (voir la classe Trajet en bas).
 var trajet: Trajet
+## Les bons endroits pour fonder, éclairés pour les débutants (voir sites_fondation.gd).
+var sites_fondation: SitesFondation
 ## La graine de la carte de cette partie (0 si elle vient d'un fichier ou d'une sauvegarde).
 var graine_partie := 0
 
@@ -118,6 +122,12 @@ var graine_partie := 0
 ## _ready est appelé une fois, quand la scène est chargée et que tous les nœuds existent.
 ## L'aide contextuelle : les conseils de votre secrétaire (voir conseils.gd).
 var conseils := Conseils.new(self)
+## Les objectifs guidés (voir objectifs.gd) et leur cadre, en haut à gauche de la carte.
+var objectifs := Objectifs.new(self)
+## Une partie d'initiation (bouton « Apprendre à jouer ») : ce qui ne sert pas encore
+## l'objectif en cours est refusé, avec une explication (voir _pas_encore).
+var initiation := false
+var _cadre_objectif: Objectifs.Cadre
 
 
 func _ready() -> void:
@@ -127,7 +137,10 @@ func _ready() -> void:
 	# La nation et la difficulté : celles de la sauvegarde, ou celles choisies au titre.
 	var source: Dictionary = sauvegarde if not sauvegarde.is_empty() else parametres
 	Regles.joueur = source.get("nation", "france")
-	Regles.difficulte = int(source.get("difficulte", 2))
+	Regles.difficulte = int(source.get("difficulte", 3))
+	# Une sauvegarde d'avant le niveau Initiation : ses numéros de difficulté avancent d'un cran.
+	if not sauvegarde.is_empty() and int(sauvegarde.get("version_difficultes", 1)) < Regles.VERSION_DIFFICULTES:
+		Regles.difficulte += 1
 	couleur_joueur = Regles.NATIONS[Regles.joueur]["couleur"]
 	if sauvegarde.is_empty() and parametres.has("taille"):
 		taille_carte = parametres["taille"]
@@ -196,6 +209,9 @@ func _ready() -> void:
 	trajet = Trajet.new()
 	trajet.z_index = 20
 	add_child(trajet)
+	sites_fondation = SitesFondation.new()
+	sites_fondation.z_index = 19
+	add_child(sites_fondation)
 
 	# --- l'écran de colonie, sur sa propre couche (CanvasLayer) au-dessus de tout le reste
 	var couche := CanvasLayer.new()
@@ -289,6 +305,13 @@ func _construire_interface() -> void:
 
 	# La barre de menus en haut (Jeu, Vue, Ordres, Rapports, Commerce, Colonizopédie).
 	couche_interface.add_child(MenuJeu.new(self))
+	# La fenêtre flottante de l'objectif : sur sa propre couche, AU-DESSUS des écrans de
+	# colonie et d'Europe (couche 10), pour rester visible partout.
+	var couche_objectif := CanvasLayer.new()
+	couche_objectif.layer = 15
+	add_child(couche_objectif)
+	_cadre_objectif = Objectifs.Cadre.new()
+	couche_objectif.add_child(_cadre_objectif)
 
 
 ## Ordres du menu (et touche W) : l'unité active passe en fin de file ; on propose la suivante.
@@ -374,9 +397,15 @@ func nouvelle_partie() -> void:
 	for role in independance.armee:
 		independance.armee[role] = maxi(1, roundi(Independance.DEPART[role] * Regles.reglage("armee")))
 
+	# --- la PARTIE D'INITIATION (bouton de l'écran de titre) : tous les conseils et les
+	# objectifs reviennent, et un navire plus grand emporte aussi un fermier et un éclaireur.
+	initiation = parametres.get("initiation", false)
+	if initiation:
+		Conseils.revoir_tout()
+		ThemeJeu.enregistrer_reglage("objectifs", true)
 	# --- les premières unités : la caravelle (un navire marchand pour les Hollandais),
 	# avec un soldat et un pionnier à bord
-	var caravelle := creer_unite("marchand" if Regles.joueur == "hollande" else "caravelle", carte.depart)
+	var caravelle := creer_unite("marchand" if Regles.joueur == "hollande" or initiation else "caravelle", carte.depart)
 	# Comme dans l'original : le soldat du départ est un VÉTÉRAN (habit bleu).
 	caravelle.embarquer(creer_unite("soldat", carte.depart, "veteran"))
 	# Comme dans l'original : le pionnier du départ est un pionnier EXPERT.
@@ -384,6 +413,10 @@ func nouvelle_partie() -> void:
 	# Au niveau le plus facile (Découvreur), un ÉCLAIREUR expert est offert. La caravelle
 	# n'a que 2 places : il attend sur les quais d'Europe qu'elle revienne le chercher.
 	var eclaireur_offert := Regles.reglage_ou("eclaireur", false) as bool
+	if initiation:
+		caravelle.embarquer(creer_unite("colon", carte.depart, "fermier"))
+		caravelle.embarquer(creer_unite("eclaireur", carte.depart, "eclaireur"))
+		eclaireur_offert = false              # (il est déjà à bord)
 	if eclaireur_offert:
 		europe.quais.append(fabriquer_unite("eclaireur", "eclaireur"))
 	selectionner(caravelle)
@@ -394,6 +427,8 @@ func nouvelle_partie() -> void:
 	if eclaireur_offert:
 		texte += "   Un éclaireur vous attend sur les quais d'Europe."
 	conseils.montrer("debut")         # (il passera après l'annonce de l'arrivée)
+	if initiation:
+		texte = "%d : partie d'initiation. Suivez l'objectif en haut à gauche : il dit toujours quoi faire ensuite." % annee()
 	if graine_partie != 0:
 		# La graine permet de rejouer exactement la même carte (réglage « graine » de Jeu).
 		texte += "   (Carte n° %d)" % graine_partie
@@ -440,6 +475,10 @@ func restaurer_partie(d: Dictionary) -> void:
 		rumeurs.generer()
 	if d.has("congres"):
 		Sauvegarde.congres_depuis(d["congres"], congres)
+	# Les objectifs : là où le joueur en était. (Une sauvegarde d'avant les objectifs :
+	# on le rattrapera, sans récompense, une fois la partie reconstruite.)
+	objectifs.courant = int(d.get("objectif", -1))
+	initiation = d.get("initiation", false)
 	if d.has("independance"):
 		Sauvegarde.independance_depuis(d["independance"], independance)
 	# Une sauvegarde d'avant les Amérindiens n'a pas de villages : on les crée.
@@ -465,6 +504,9 @@ func restaurer_partie(d: Dictionary) -> void:
 				unites_rivales.append(v)
 	camera.position = Vector2(float(d["camera"][0]), float(d["camera"][1]))
 	camera.limiter()
+	if objectifs.courant < 0:
+		objectifs.courant = 0
+		objectifs.verifier(true)
 	selectionner(unite_suivante())
 	afficher_message("Partie chargée : nous sommes en %d." % annee())
 
@@ -537,10 +579,10 @@ func selectionner(u: Unite) -> void:
 		unite_active.z_index = 0
 	unite_active = u
 	if u:
-		if u.type == "pionnier":
-			conseils.montrer("pionnier")
-		elif u.type == "eclaireur":
-			conseils.montrer("eclaireur")
+		if u.type in ["pionnier", "eclaireur", "chariot", "artillerie", "tresor"]:
+			conseils.montrer(u.type)
+		elif u.type in ["soldat", "dragon"]:
+			conseils.montrer("soldat")
 		u.selectionnee = true
 		# z_index : ordre d'affichage. L'unité active passe devant les autres de sa case.
 		u.z_index = 1
@@ -1016,6 +1058,8 @@ func _proposer_haute_mer(navire: Unite, case: Vector2i) -> void:
 ## Fenêtre « Faire voile vers l'Europe ? » (ConfirmationDialog : deux boutons).
 func _proposer_europe(navire: Unite) -> void:
 	if independance.etat != "":
+		return
+	if _pas_encore("vendre", "partir pour l'Europe"):
 		return
 	var fenetre := ConfirmationDialog.new()
 	fenetre.title = "Haute mer"
@@ -1653,6 +1697,8 @@ func ouvrir_europe() -> void:
 	if independance.etat != "":
 		afficher_message("Depuis la déclaration d'indépendance, les ports d'Europe nous sont fermés.")
 		return
+	if _pas_encore("vendre", "aller en Europe"):
+		return
 	ecran_europe.ouvrir(europe, fabriquer_unite, _jeter_a_la_mer)
 	conseils.montrer("europe", ecran_europe)
 
@@ -1736,6 +1782,8 @@ func partir_vers_europe(navire: Unite = null) -> void:
 	if navire == null:
 		navire = unite_active
 	if navire == null or not navire.est_navire() or not navire in unites:
+		return
+	if _pas_encore("vendre", "partir pour l'Europe"):
 		return
 	if carte.terrain_en(navire.case.x, navire.case.y) != "haute_mer":
 		afficher_message("Il faut être en haute mer (le bleu le plus sombre) pour partir vers l'Europe.")
@@ -1862,31 +1910,37 @@ func raison_refus_fondation(u: Unite) -> String:
 		return "Un %s ne peut ni fonder ni rejoindre une colonie." % u.nom().to_lower()
 	if u.est_a_bord():
 		return "Débarquez d'abord."
-	if carte.terrain_en(u.case.x, u.case.y) == "arctique":
+	return raison_refus_site(u.case)
+
+
+## Ce qui interdit de fonder une colonie sur cette case (« » : rien). Sert aussi à
+## éclairer les bons endroits sur la carte (voir sites_fondation.gd).
+func raison_refus_site(case: Vector2i) -> String:
+	if carte.terrain_en(case.x, case.y) == "arctique":
 		return "Impossible de fonder une colonie sur la banquise."
-	if carte.relief_en(u.case.x, u.case.y) == 2:
+	if carte.relief_en(case.x, case.y) == 2:
 		return "Impossible de fonder une colonie dans les montagnes."
 	for c in colonies:
 		# Distance « de roi » (comme aux échecs) : le plus grand des deux écarts.
-		var distance := maxi(absi(c.case.x - u.case.x), absi(c.case.y - u.case.y))
+		var distance := maxi(absi(c.case.x - case.x), absi(c.case.y - case.y))
 		if distance == 1:
 			return "Trop près de %s : éloignez-vous d'au moins une case." % c.nom
 	# La PREMIÈRE colonie doit être au bord de la mer : sans port, impossible de
 	# commercer avec l'Europe ni d'accueillir les navires (il n'y aurait plus d'issue).
-	if colonies.is_empty() and not existe_colonie_en(u.case):
+	if colonies.is_empty() and not existe_colonie_en(case):
 		var cotiere := false
 		for d in Colonie.VOISINES:
-			var v: Vector2i = u.case + d
+			var v: Vector2i = case + d
 			if carte.dans_la_carte(v.x, v.y) and carte.est_eau(v.x, v.y):
 				cotiere = true
 				break
 		if not cotiere:
 			return "Votre première colonie doit être au bord de la mer, pour que vos navires puissent y accoster."
-	var voisin := amerindiens.village_proche(u.case, 1)
+	var voisin := amerindiens.village_proche(case, 1)
 	if voisin:
 		return "Trop près du %s : éloignez-vous d'une case." % voisin.titre().to_lower()
 	for c in colonies_rivales:
-		if maxi(absi(c.case.x - u.case.x), absi(c.case.y - u.case.y)) < 2:
+		if maxi(absi(c.case.x - case.x), absi(c.case.y - case.y)) < 2:
 			return "Trop près de la colonie %s de %s." % [Regles.nation(c.proprietaire)["adjectif"], c.nom]
 	return ""
 
@@ -1903,6 +1957,8 @@ func fonder_colonie() -> void:
 	var refus := raison_refus_fondation(u)
 	if refus != "":
 		afficher_message(refus)
+		return
+	if not colonies.is_empty() and colonie_en(u.case) == null and _pas_encore("deuxieme", "fonder une autre colonie"):
 		return
 
 	var existante := colonie_en(u.case)
@@ -1990,7 +2046,19 @@ var _nouvelles_en_attente: Array = []
 
 ## Chaque image : s'il y a des nouvelles en attente et que plus rien n'est ouvert (écran
 ## de colonie, d'Europe, du Congrès, ni aucune fenêtre d'annonce), on les montre.
-func _process(_delta: float) -> void:
+## Pendant qu'un écran (colonie, Europe) est ouvert, la carte ne se met pas à jour :
+## on vérifie quand même l'objectif deux fois par seconde (la fenêtre flottante suit).
+var _attente_objectif := 0.0
+
+
+func _process(delta: float) -> void:
+	_attente_objectif -= delta
+	if _attente_objectif <= 0.0:
+		_attente_objectif = 0.5
+		_suivre_objectifs()
+	# Une fenêtre s'ouvre, un écran, une unité qui bouge : la bulle du village s'efface.
+	if _bulle_village and _bulle_village.visible and not carte_libre():
+		_bulle_village.hide()
 	if _nouvelles_en_attente.is_empty() and _annonces_en_attente.is_empty() and _actions_carte.is_empty():
 		return
 	if not carte_libre():
@@ -2439,7 +2507,24 @@ func fin_du_tour() -> void:
 	for n in nouvelles:
 		if "plein :" in n:
 			conseils.montrer("entrepot")
+		elif "amine" in n:
+			conseils.montrer("famine")
+		elif "rejoint le Congrès" in n:
+			conseils.montrer("pere")
+		elif "a terminé : École" in n:
+			conseils.montrer("ecole")
+	for c in colonies:
+		if c.bonus_liberte() < 0:
+			conseils.montrer("tories")
 			break
+	if colonies.size() >= 2:
+		conseils.montrer("deux_colonies")
+	if tour >= 8 and colonies.size() == 1 and colonies[0].habitants.size() >= 4:
+		conseils.montrer("grandir")
+	if not amerindiens.alertes.is_empty():
+		conseils.montrer("raid")
+	if not alertes_guerre.is_empty():
+		conseils.montrer("guerre")
 	if unites.size() >= 10:
 		conseils.montrer("registre")
 	for c in colonies:
@@ -2475,6 +2560,8 @@ func fin_du_tour() -> void:
 func annoncer_rencontres() -> void:
 	if not rivaux.rencontres_a_annoncer.is_empty() or not amerindiens.contacts_a_annoncer.is_empty():
 		Sons.jouer("tambour", -4.0)
+	if not rivaux.rencontres_a_annoncer.is_empty():
+		conseils.montrer("rivaux")
 	while not rivaux.rencontres_a_annoncer.is_empty():
 		var nation: String = rivaux.rencontres_a_annoncer.pop_front()
 		var noms := PackedStringArray()
@@ -2504,6 +2591,8 @@ func annoncer_rencontres() -> void:
 ## Touche D : le rapport diplomatique, avec un bouton par nation rencontrée
 ## (déclarer la guerre, ou proposer la paix).
 func ouvrir_diplomatie() -> void:
+	if _pas_encore("soldat", "la diplomatie"):
+		return
 	var fenetre := AcceptDialog.new()
 	fenetre.title = "Rapport diplomatique"
 	fenetre.dialog_text = rivaux.rapport()
@@ -2621,6 +2710,8 @@ func _sur_congres_ferme() -> void:
 
 ## Touche K : les activités du Congrès (cloches, sentiment, armée du roi, pères fondateurs).
 func ouvrir_activites_congres() -> void:
+	if _pas_encore("cloches", "le Congrès"):
+		return
 	ecran_congres.ouvrir_activites()
 	conseils.montrer("congres", ecran_congres)
 
@@ -2892,6 +2983,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# --- la souris bouge : le panneau décrit la case survolée
 	if event is InputEventMouseMotion and panneau:
 		panneau.survoler(case_sous_souris())
+		_survoler_village(case_sous_souris())
+	elif event is InputEventMouseButton and _bulle_village:
+		_bulle_village.hide()             # un clic : la bulle laisse la place
 	# --- clavier (event.echo = touche maintenue enfoncée : on l'ignore)
 	if event is InputEventKey and event.pressed and not event.echo:
 		if DIRECTIONS_TOUCHES.has(event.keycode):
@@ -3057,6 +3151,66 @@ func _trajet_prevu(u: Unite, case: Vector2i) -> Array[Vector2i]:
 
 
 ## La case de la carte sous le pointeur de la souris.
+# ------------------------------------------------------------------ bulle des villages
+
+## Une nouveauté par rapport à l'original : la souris immobile sur un village d'une tribu
+## rencontrée fait apparaître une bulle — relations, enseignement, commerce, et ce qu'on
+## peut y faire. (La carte n'est pas faite de « Control » : pas d'infobulle Godot toute
+## prête, on dessine la nôtre.)
+var _bulle_village: PanelContainer
+var _bulle_texte: Label
+## La case survolée en ce moment (la bulle n'apparaît qu'après un court arrêt dessus).
+var _case_survolee := Vector2i(-1, -1)
+const ATTENTE_BULLE := 0.45      # secondes
+
+
+func _survoler_village(case: Vector2i) -> void:
+	if case == _case_survolee:
+		if _bulle_village and _bulle_village.visible:
+			_placer_bulle()
+		return
+	_case_survolee = case
+	if _bulle_village:
+		_bulle_village.hide()
+	var v := amerindiens.village_en(case)
+	if v == null or not v.tribu in amerindiens.rencontrees or not brouillard.est_explore(case):
+		return
+	# La souris doit rester un instant sur le village (comme une infobulle ordinaire).
+	get_tree().create_timer(ATTENTE_BULLE).timeout.connect(func() -> void:
+		if _case_survolee == case and carte_libre() and is_instance_valid(v):
+			_montrer_bulle(v))
+
+
+func _montrer_bulle(v: Village) -> void:
+	if _bulle_village == null:
+		_bulle_village = PanelContainer.new()
+		_bulle_village.add_theme_stylebox_override("panel", ThemeJeu.style_cadre(10))
+		_bulle_village.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bulle_texte = Label.new()
+		_bulle_texte.add_theme_color_override("font_color", ThemeJeu.ENCRE)
+		_bulle_texte.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bulle_village.add_child(_bulle_texte)
+		couche_interface.add_child(_bulle_village)
+	_bulle_texte.text = v.infobulle(amerindiens.prix_produit(v))
+	_bulle_village.reset_size()
+	_bulle_village.show()
+	_placer_bulle()
+
+
+## À côté de la souris, sans sortir de l'écran ni passer sous le panneau de droite.
+func _placer_bulle() -> void:
+	var ecran := get_viewport().get_visible_rect().size
+	var souris := get_viewport().get_mouse_position()
+	var taille := _bulle_village.get_combined_minimum_size()
+	var p := souris + Vector2(24, 24)
+	var droite := ecran.x - PanneauLateral.LARGEUR - 8
+	if p.x + taille.x > droite:
+		p.x = souris.x - taille.x - 16
+	if p.y + taille.y > ecran.y - 8:
+		p.y = ecran.y - 8 - taille.y
+	_bulle_village.position = Vector2(maxf(8, p.x), maxf(8, p.y))
+
+
 func case_sous_souris() -> Vector2i:
 	# get_global_mouse_position : position de la souris en coordonnées de carte (zoom compris).
 	return Vector2i((get_global_mouse_position() / RenduCarte.TAILLE).floor())
@@ -3189,9 +3343,94 @@ func clic_sur_case(case: Vector2i) -> void:
 # ------------------------------------------------------------------ interface
 
 ## Tout ce qui est affiché dans le panneau latéral (date, trésor, unité active…).
+## « Que faire ? » : deux ou trois lignes, dans le panneau de droite, qui disent ce que
+## l'unité active peut faire là où elle est, et avec quelles touches. Pour les débutants ;
+## elles disparaissent si l'on coupe les conseils (menu Jeu).
+func que_faire(u: Unite) -> String:
+	if u == null:
+		return "Entrée : passer au tour suivant."
+	var dans_colonie := colonie_en(u.case) != null
+	if u.est_navire():
+		if colonies.is_empty() and not u.cargaison.is_empty():
+			return "Allez vers la côte, puis glissez le navire sur la terre : les colons débarquent."
+		if dans_colonie:
+			return "Clic sur la colonie : charger.  Haute mer (bleu foncé) : vers l'Europe."
+		return "Flèches ou glisser : naviguer.  Haute mer (bleu foncé) : vers l'Europe."
+	match u.type:
+		"colon":
+			if colonies.is_empty():
+				return "B : fonder votre colonie (au bord de la mer)."
+			if dans_colonie:
+				return "Clic sur la colonie, puis glissez-le sur une case ou un bâtiment."
+			return "Glissez-le vers une colonie, ou B : fonder une colonie ici."
+		"pionnier":
+			return "P : défricher ou labourer.  R : tracer une route."
+		"eclaireur":
+			return "Visitez villages et ruines.  Clic droit : exploration auto."
+		"soldat", "dragon", "artillerie":
+			return "F : se fortifier.  Glisser sur un ennemi : attaquer."
+		"chariot":
+			return "Chargez-le dans une colonie.  T : route commerciale."
+		"tresor":
+			return "Amenez-le dans une colonie au bord de la mer."
+	return ""
+
+
 func mettre_a_jour_infos() -> void:
 	if panneau:
 		panneau.actualiser()
+	_suivre_objectifs()
+	if sites_fondation:
+		sites_fondation.calculer(self)
+	# Les alertes au-dessus des colonies (famine, entrepôt plein, chantier bloqué…).
+	for c in colonies:
+		var en_attente := unites_en(c.case).filter(func(u: Unite) -> bool:
+				return not u.est_navire() and not u.type in ["chariot", "artillerie", "tresor"] \
+						and not u.fortifie and not u.sentinelle)
+		c.actualiser_alertes(carte, en_attente.size())
+
+
+## Vérifie l'objectif en cours ; atteint, il rapporte son or et le suivant s'affiche.
+func _suivre_objectifs() -> void:
+	if _cadre_objectif == null:
+		return
+	for o in objectifs.verifier():
+		Sons.jouer("fanfare")
+		var texte := "Bravo ! Objectif atteint : %s." % o[0]
+		if o[1] > 0:
+			texte += "\nLe roi vous récompense : %d pièces d'or." % o[1]
+		if not objectifs.fini():
+			texte += "\n\nProchain objectif : %s.\n%s" % [objectifs.titre(), objectifs.consigne()]
+		else:
+			texte += "\n\nVous avez atteint tous les objectifs. Vive la liberté !"
+		_annoncer("Objectif atteint !", texte, "En avant !")
+		if panneau:
+			panneau.actualiser()          # le trésor a changé
+	_cadre_objectif.visible = Objectifs.actifs() and not objectifs.fini()
+	if _cadre_objectif.visible:
+		_cadre_objectif.montrer(objectifs.courant + 1, Objectifs.LISTE.size(), objectifs.titre(),
+				objectifs.consigne(), objectifs.progres())
+
+
+## Partie d'initiation : cette action n'est pas encore permise ? On explique pourquoi,
+## et on rappelle l'objectif en cours. « cle » : l'objectif à partir duquel elle l'est.
+func _pas_encore(cle: String, action: String) -> bool:
+	if not initiation or objectifs.fini():
+		return false
+	var i := Objectifs.index_de(cle)
+	if i < 0 or objectifs.courant >= i:
+		return false
+	_annoncer("Pas encore !", ("Partie d'initiation : %s, ce sera pour l'objectif « %s ».\n\n" +
+			"Pour l'instant : %s.\n%s") % [action, Objectifs.LISTE[i][1], objectifs.titre(),
+			objectifs.consigne()], "D'accord")
+	return true
+
+
+func basculer_objectifs() -> void:
+	var oui: bool = not Objectifs.actifs()
+	ThemeJeu.enregistrer_reglage("objectifs", oui)
+	afficher_message("Objectifs : %s." % ("oui" if oui else "non"))
+	_suivre_objectifs()
 
 
 ## Le JOURNAL des messages du tour (vidé au début de chaque nouveau tour).

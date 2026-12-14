@@ -447,6 +447,29 @@ static func zone_parente(noeud: Node) -> Control:
 	return null
 
 
+## PENDANT UN GLISSER, les zones qui acceptent ce qu'on tient s'entourent de vert : on
+## voit tout de suite où l'on peut lâcher. Godot prévient chaque Control quand un glisser
+## commence (NOTIFICATION_DRAG_BEGIN) et finit (NOTIFICATION_DRAG_END) ; la zone regarde
+## alors si elle accepterait les données, et pose (ou retire) un cadre par-dessus elle.
+static func eclairer_si_accepte(zone: Control, quoi: int, accepte: Callable) -> void:
+	var cadre: Node = zone.get_node_or_null("EclairageDepot")
+	if quoi == Control.NOTIFICATION_DRAG_END:
+		if cadre:
+			cadre.queue_free()
+		return
+	var data: Variant = zone.get_viewport().gui_get_drag_data()
+	if cadre != null or not (data is Dictionary) or not accepte.is_valid() or not accepte.call(data):
+		return
+	var r := ReferenceRect.new()
+	r.name = "EclairageDepot"
+	r.editor_only = false
+	r.border_color = Color(0.35, 1.0, 0.35, 0.9)
+	r.border_width = 3.0
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	zone.add_child(r)
+
+
 ## Une zone de dépôt en forme de panneau.
 class ZonePanneau extends PanelContainer:
 	var accepte := Callable()
@@ -466,12 +489,24 @@ class ZonePanneau extends PanelContainer:
 	func _drop_data(_position: Vector2, data: Variant) -> void:
 		recoit.call(data)
 
+	func _notification(quoi: int) -> void:
+		if quoi == NOTIFICATION_DRAG_BEGIN or quoi == NOTIFICATION_DRAG_END:
+			EcranBase.eclairer_si_accepte(self, quoi, accepte)
+
 
 ## Une zone de dépôt « libre » (enfants placés à la main), qui peut aussi réagir à un clic.
 class ZoneLibre extends Control:
 	var accepte := Callable()
 	var recoit := Callable()
 	var clic := Callable()
+	## Facultatif : pour l'éclairage pendant un glisser, une règle plus stricte que
+	## « accepte » (une case acceptée mais indisponible : le dépôt explique pourquoi,
+	## mais on ne l'éclaire pas).
+	var eclairable := Callable()
+
+	func _notification(quoi: int) -> void:
+		if quoi == NOTIFICATION_DRAG_BEGIN or quoi == NOTIFICATION_DRAG_END:
+			EcranBase.eclairer_si_accepte(self, quoi, eclairable if eclairable.is_valid() else accepte)
 
 	func _can_drop_data(_position: Vector2, data: Variant) -> bool:
 		return data is Dictionary and accepte.is_valid() and accepte.call(data)

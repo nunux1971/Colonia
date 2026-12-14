@@ -363,7 +363,8 @@ func tour() -> Array[String]:
 				nouvelles.append(cadeau)
 				nouvelles_colonies.append([amie, cadeau])
 		# Hostiles : des guerriers partent sur le sentier de la guerre vers nos colonies.
-		elif v.alarme >= 75 and _hasard.randf() < 0.1 and _colonie_la_plus_proche(v.case, 8) != null:
+		elif v.alarme >= 75 and Regles.reglage_ou("raids", true) and _hasard.randf() < 0.1 \
+				and _colonie_la_plus_proche(v.case, 8) != null:
 			var guerriers := 0
 			for i in _hasard.randi_range(1, 2 if v.genre == "camp" else 3):
 				var depart := _case_libre_autour(v.case, v)
@@ -379,7 +380,8 @@ func tour() -> Array[String]:
 				alertes.append(texte)
 		# Inquiets (sans être encore sur le sentier de la guerre) : le chef vient exiger
 		# un tribut d'une de nos colonies voisines. Une seule exigence par tour.
-		if v.alarme >= 40 and v.alarme < 75 and exigence.is_empty() and _hasard.randf() < 0.02:
+		if v.alarme >= 40 and v.alarme < 75 and exigence.is_empty() and Regles.reglage_ou("raids", true) \
+				and _hasard.randf() < 0.02:
 			var visee := _colonie_la_plus_proche(v.case, 6)
 			if visee:
 				exigence = _preparer_exigence(v, visee)
@@ -821,7 +823,7 @@ func repondre_exigence(accepte: bool) -> String:
 		return "Les %s repartent satisfaits. Leur colère retombe." % v.nom_tribu()
 	# Un refus : la colère monte ; parfois, les guerriers se vengent aussitôt.
 	ajouter_alarme(v, 20, 5)
-	if v.alarme >= 75 and _hasard.randf() < 0.5:
+	if v.alarme >= 75 and Regles.reglage_ou("raids", true) and _hasard.randf() < 0.5:
 		var depart := _case_libre_autour(v.case, v)
 		if depart != Vector2i(-1, -1):
 			var b := Brave.new(v, depart)

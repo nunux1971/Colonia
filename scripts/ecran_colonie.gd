@@ -64,6 +64,7 @@ var _onglet := "production"
 func ouvrir(c: Colonie, carte_: DonneesCarte, brouillard_: Brouillard, occupees_: Dictionary,
 		texture_carte_: Texture2D, unites_dehors: Callable, navires_au_port: Callable) -> void:
 	colonie = c
+	_avant_placement.clear()         # (« annuler » ne vaut que pour la colonie ouverte)
 	carte = carte_
 	brouillard = brouillard_
 	occupees = occupees_
@@ -269,6 +270,8 @@ func _aide_habitant(h: Habitant) -> String:
 	if poste != "":
 		l.append(poste)
 	l.append("")
+	if h.poste == "case":
+		l.append("• Clic : changer ce qu'il produit sur cette case (nourriture, bois…).")
 	l.append("• Glissez-le sur une autre case ou un autre bâtiment : il change de travail.")
 	l.append("• Glissez-le sur les portes (en bas) pour qu'il sorte, équipé ou non.")
 	l.append("• Clic droit : le faire sortir%s." % (", oublier sa spécialité" if h.specialite not in
@@ -609,6 +612,17 @@ func _accepte_case(data: Dictionary, d: Vector2i) -> bool:
 	return d != Vector2i.ZERO and _accepte_colon(data)
 
 
+## Pour l'éclairage pendant un glisser : une case où ce colon pourrait vraiment aller.
+func _case_utilisable(data: Dictionary, d: Vector2i) -> bool:
+	if not _accepte_case(data, d):
+		return false
+	var c: Vector2i = colonie.case + d
+	if colonie.statut_case(d, carte, brouillard, occupees) != "" and not terres_indiennes.has(c):
+		return false
+	var deja := colonie.habitant_sur(d)
+	return deja == null or deja == data.get("habitant")
+
+
 func _accepte_bien(data: Dictionary) -> bool:
 	return data.has("bien")
 
@@ -905,6 +919,7 @@ func _case(d: Vector2i, r: Dictionary) -> Control:
 	# bind(d) « attache » la case d à la fonction : la zone appellera par exemple
 	# _accepte_case(data, d) et deposer_sur_case(data, d).
 	var zone := _zone_libre(_accepte_case.bind(d), deposer_sur_case.bind(d), clic_case.bind(d))
+	(zone as ZoneLibre).eclairable = _case_utilisable.bind(d)
 	zone.custom_minimum_size = Vector2(TAILLE_CASE, TAILLE_CASE)
 	var c: Vector2i = colonie.case + d
 
@@ -925,6 +940,12 @@ func _case(d: Vector2i, r: Dictionary) -> Control:
 		details.append("%d %s" % [rendement[bien], bien.to_lower()])
 	var nom_terrain: String = Regles.TERRAINS[carte.terrain_en(c.x, c.y)]["nom"]
 	zone.tooltip_text = "%s : %s" % [nom_terrain, ", ".join(details) if not details.is_empty() else "rien"]
+	if carte.foret_en(c.x, c.y):
+		zone.tooltip_text += "\nForêt : du bois et des fourrures. Un pionnier peut la défricher pour cultiver."
+	if carte.ressource_en(c.x, c.y) > 0:
+		zone.tooltip_text += "\nRessource : %s (production doublée)." % Regles.RESSOURCES[carte.ressource_en(c.x, c.y)]["nom"]
+	if d != Vector2i.ZERO and colonie.habitant_sur(d) == null:
+		zone.tooltip_text += "\nGlissez un colon ici pour qu'il travaille cette case."
 
 	if d == Vector2i.ZERO:
 		# Le centre : la colonie elle-même, qui produit toute seule.
@@ -937,7 +958,11 @@ func _case(d: Vector2i, r: Dictionary) -> Control:
 		prod.position = Vector2(4, TAILLE_CASE - 20)
 		prod.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		zone.add_child(prod)
-		zone.tooltip_text = "Centre de la colonie : il produit sans travailleur."
+		var produits := PackedStringArray()
+		for bien in centre:
+			produits.append("%d %s" % [centre[bien], String(bien).to_lower()])
+		zone.tooltip_text = ("Centre de la colonie : il produit tout seul, sans travailleur (%s).\n" +
+				"Labourer cette case (pionnier) augmente la nourriture.") % ", ".join(produits)
 		return zone
 
 	var h := colonie.habitant_sur(d)
@@ -1439,12 +1464,18 @@ func _entrepot(_r: Dictionary) -> Control:
 		fond.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var stock: int = colonie.entrepot[bien]
 		var plein: bool = bien != "Nourriture" and stock >= colonie.capacite()
-		var info := "%s : %d. Glissez vers un navire pour charger" % [bien, stock]
+		var info := "%s : %d. Glissez vers un navire ou un chariot pour charger" % [bien, stock]
 		if vendue:
 			info = "%s : %d. VENDU par la douane au-delà de %d.\nGlissez vers un navire pour charger" % [
 					bien, stock, colonie.douane_garder]
 		if bien in ["Mousquets", "Outils", "Chevaux"]:
 			info += ", ou sur une unité aux portes pour l'équiper"
+		if bien == "Nourriture":
+			info += ".\nÀ %d de nourriture, un nouveau colon naît. Sous zéro : famine." % Regles.NOURRITURE_CROISSANCE
+		elif plein:
+			info += ".\nPLEIN : au-delà de %d, le surplus est perdu en fin de tour." % colonie.capacite()
+		else:
+			info += ".\nCapacité : %d (au-delà, perdu en fin de tour)." % colonie.capacite()
 		# Jaune quand c'est plein (le surplus sera perdu), comme dans l'original.
 		fond.add_child(_glissable(bien, str(stock), {"bien": bien} if stock > 0 else {}, info,
 				Color(1, 0.85, 0.3) if plein else Color.WHITE))
@@ -1494,7 +1525,50 @@ func _panneau_droite(r: Dictionary) -> Control:
 			_onglet = cle
 			_apres(""))
 		boutons.add_child(bouton)
+	# « Placer au mieux » : la colonie répartit ses colons toute seule (clic droit : annuler).
+	var auto := Button.new()
+	auto.icon = Unite.sprite("colon", "fermier")
+	auto.expand_icon = true
+	auto.custom_minimum_size = Vector2(58, 58)
+	auto.focus_mode = Control.FOCUS_NONE
+	auto.tooltip_text = "Placer au mieux : les colons se répartissent tout seuls\n(experts à leur métier, assez de nourriture, du bois et des marteaux pour le chantier, des cloches)."
+	if not _avant_placement.is_empty():
+		auto.tooltip_text += "\nClic droit : revenir à la répartition d'avant."
+	auto.pressed.connect(_placer_au_mieux)
+	auto.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
+			_annuler_placement())
+	boutons.add_child(auto)
 	return cadre
+
+
+## La répartition d'avant « Placer au mieux », pour pouvoir y revenir :
+## [habitant, poste, dx, dy, bien, bâtiment]…
+var _avant_placement: Array = []
+
+
+func _placer_au_mieux() -> void:
+	_avant_placement.clear()
+	for h in colonie.habitants:
+		_avant_placement.append([h, h.poste, h.dx, h.dy, h.bien, h.batiment])
+	var interdites := occupees.duplicate()
+	interdites.merge(terres_indiennes)
+	_apres(colonie.placer_au_mieux(carte, brouillard, interdites) + "  (Clic droit sur le bouton : annuler.)")
+
+
+func _annuler_placement() -> void:
+	if _avant_placement.is_empty():
+		return
+	for e in _avant_placement:
+		var h: Habitant = e[0]
+		if h in colonie.habitants:
+			h.poste = e[1]
+			h.dx = e[2]
+			h.dy = e[3]
+			h.bien = e[4]
+			h.batiment = e[5]
+	_avant_placement.clear()
+	_apres("Retour à la répartition d'avant.")
 
 
 ## Le titre d'un onglet, en blanc cerné de noir (lisible sur le ciel).

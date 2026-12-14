@@ -31,6 +31,8 @@ var _tresor: Label
 var _portrait: TextureRect
 var _unite_nom: Label
 var _unite_details: Label
+## « Que faire ? » : les actions possibles de l'unité active (voir Jeu.que_faire).
+var _que_faire: Label
 var _case_texte: Label
 var _navires: Label
 var _bloc_navires: Control
@@ -99,6 +101,12 @@ func _init() -> void:
 	_unite_nom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_unite_nom.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_unite_details = _texte(bloc_unite)
+	_que_faire = _texte(bloc_unite, 14)
+	_que_faire.add_theme_color_override("font_color", Color(0.45, 0.25, 0.1))
+	# Deux lignes au plus : le panneau n'a pas de place à perdre (les boutons du bas
+	# doivent rester visibles, même sur un petit écran).
+	_que_faire.max_lines_visible = 2
+	_que_faire.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 	# --- la case sous la souris
 	_case_texte = _texte(_bloc(pile))
@@ -113,7 +121,7 @@ func _init() -> void:
 	_titre_messages = _texte(bloc_messages)
 	_titre_messages.add_theme_color_override("font_color", Color(0.45, 0.25, 0.1))
 	_messages = _texte(bloc_messages, 14)
-	_messages.max_lines_visible = 6
+	_messages.max_lines_visible = 3       # (un clic ouvre tous les messages)
 	_messages.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var cadre_messages := bloc_messages.get_parent() as Control
 	cadre_messages.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -208,6 +216,14 @@ func actualiser() -> void:
 		_portrait.texture = null
 		_unite_nom.text = "Aucune unité"
 		_unite_details.text = "Toutes les unités ont joué.\nEntrée : fin du tour."
+	# Les conseils coupés (menu Jeu) : les joueurs aguerris n'ont plus besoin de ces lignes.
+	_que_faire.visible = Conseils.actifs()
+	_que_faire.add_theme_font_size_override("font_size", ThemeJeu.taille_lecture(14))
+	_messages.add_theme_font_size_override("font_size", ThemeJeu.taille_lecture(14))
+	_messages.max_lines_visible = 2 if ThemeJeu.grand_texte() else 3   # (la place est comptée)
+	if _que_faire.visible:
+		_que_faire.text = jeu.que_faire(u) if u else ""
+		_que_faire.visible = _que_faire.text != ""
 
 	var lignes := PackedStringArray()
 	for v in jeu.europe.voyages:
@@ -275,9 +291,14 @@ func survoler(case: Vector2i) -> void:
 	if not produits.is_empty():
 		lignes.append(", ".join(produits))
 	# Qui est là ?
+	if jeu.sites_fondation and case in jeu.sites_fondation.sites:
+		lignes.append("Bon endroit pour fonder une colonie%s (B, avec un colon)." % (
+				" — le meilleur des environs" if jeu.sites_fondation.sites[0] == case else ""))
 	var c := jeu.colonie_quelconque_en(case)
 	if c:
 		lignes.append("Colonie : %s" % c.nom)
+		for a in c.alertes:
+			lignes.append("! " + String(a[1]))
 	var village := jeu.amerindiens.village_en(case)
 	if village:
 		lignes.append(village.titre())

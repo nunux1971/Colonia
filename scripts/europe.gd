@@ -67,6 +67,7 @@ var boycotts: Array[String] = []
 ## Les trois candidats proposés au recrutement (spécialités).
 var candidats: Array[String] = []
 var recrues := 0                    # nombre de recrutements : le prix augmente
+var ventes := 0                     # or gagné en tout au marché (pour les objectifs guidés)
 
 var _hasard := RandomNumberGenerator.new()
 
@@ -125,13 +126,14 @@ func vendre(navire: Unite, i: int, quantite := -1) -> String:
 	var brut := n * prix_vente(bien)
 	var net := brut - brut * impot / 100
 	tresor += net
+	ventes += net
 	var message := "Vente de %d %s : %d pièces d'or" % [n, bien.to_lower(), net]
 	if impot > 0:
 		message += " (impôt %d %%)" % impot
 	message += ". " + _mouvement_marche(bien, n)
 	# Après une grosse vente, le roi a parfois besoin d'argent… (l'écran demandera au
 	# joueur s'il accepte : voir EcranEurope._demander_hausse).
-	if brut >= 300 and impot < 70 and _hasard.randf() < 0.08:
+	if brut >= 300 and impot < 70 and Regles.reglage_ou("hausse_impot", true) and _hasard.randf() < 0.08:
 		hausse_proposee = {"nouveau": mini(70, impot + _hasard.randi_range(2, 5)), "bien": bien}
 	navire.queue_redraw()
 	return message

@@ -42,7 +42,8 @@ func _ready() -> void:
 		["Musique oui / non", "M", KEY_M], ["Bruitages oui / non", "N", KEY_N],
 		["Plein écran oui / non", "F11", KEY_F11],
 		["Nouvelles des colonies oui / non", "", "rapport_colonies"],
-		["Conseils oui / non", "", "conseils"], ["Revoir tous les conseils", "", "revoir_conseils"], [],
+		["Conseils oui / non", "", "conseils"], ["Revoir tous les conseils", "", "revoir_conseils"],
+		["Objectifs oui / non", "", "objectifs"], ["Grand texte oui / non", "", "grand_texte"], [],
 		["Déclarer l'indépendance…", "", "independance"], [],
 		["Se retirer (fin de partie et score)", "", "retirer"],
 		["Écran de titre", "F2", KEY_F2], ["Quitter le jeu", "", "quitter"],
@@ -73,6 +74,7 @@ func _ready() -> void:
 		["Prix du marché européen", "", rapports.prix],
 	])
 	_menu(barre, "Colonizopédie", [
+		["Premiers pas (guide du débutant)", "", rapports.premiers_pas], [],
 		["Unités", "", rapports.encyclopedie_unites], ["Terrains", "", rapports.encyclopedie_terrains],
 		["Ressources", "", rapports.encyclopedie_ressources], ["Constructions", "", rapports.encyclopedie_batiments],
 		["Pères fondateurs", "", rapports.encyclopedie_peres], [],
@@ -126,6 +128,12 @@ func _executer(action: Variant) -> void:
 				jeu.basculer_rapport_colonies()
 			"conseils":
 				jeu.basculer_conseils()
+			"objectifs":
+				jeu.basculer_objectifs()
+			"grand_texte":
+				ThemeJeu.basculer_grand_texte()
+				jeu.afficher_message("Grand texte : %s." % ("oui" if ThemeJeu.grand_texte() else "non"))
+				jeu.mettre_a_jour_infos()
 			"revoir_conseils":
 				jeu.revoir_conseils()
 			"quitter":
