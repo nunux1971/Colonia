@@ -32,6 +32,11 @@ var couleur_joueur := Color8(40, 78, 190)
 ## Le texte de l'aide (touche H).
 const AIDE := """Débutant ? Menu Colonizopédie → « Premiers pas » : le jeu expliqué pas à pas.
 
+MANETTE (Steam Deck…) : stick gauche = curseur, A ou R2 = clic (maintenu : glisser),
+L2 = clic droit, B = Échap, X = fonder (B), Y = passer, Start = fin du tour, Select = aide,
+croix = déplacer l'unité, stick droit = carte, LB / RB = zoom, L3 = labourer, R3 = route.
+ÉCRAN TACTILE : toucher = clic, glisser le doigt = faire glisser, appui long = clic droit.
+
 Flèches / pavé numérique : déplacer l'unité active
 Espace : passer   ·   Entrée : fin du tour   ·   C : centrer
 B : fonder une colonie (ou y entrer)
@@ -370,8 +375,11 @@ func _fin_de_retraite() -> void:
 		detail.append("%s : %d" % [l[0], l[1]])
 	var fenetre := AcceptDialog.new()
 	fenetre.title = "Retraite"
-	fenetre.dialog_text = "Vous vous retirez en %d.\n\n%s\n\nScore final : %d points.\n\nMerci d'avoir joué à Colonia !" % [
-			annee(), "\n".join(detail), _score_final]
+	var rang := Pantheon.inscrire(_score_final, annee(),
+			"retraite, nation libre" if independance.etat == "gagnee" else "retraite")
+	fenetre.dialog_text = "Vous vous retirez en %d.\n\n%s\n\nScore final : %d points.%s\n\nMerci d'avoir joué à Colonia !" % [
+			annee(), "\n".join(detail), _score_final,
+			"\nVous entrez au Panthéon, à la place n° %d !" % rang if rang > 0 else ""]
 	fenetre.ok_button_text = "Écran de titre"
 	fenetre.add_button("Quitter le jeu", true, "quitter")
 	fenetre.custom_action.connect(func(_action: StringName) -> void: get_tree().quit())
@@ -400,9 +408,9 @@ func nouvelle_partie() -> void:
 	# --- la PARTIE D'INITIATION (bouton de l'écran de titre) : tous les conseils et les
 	# objectifs reviennent, et un navire plus grand emporte aussi un fermier et un éclaireur.
 	initiation = parametres.get("initiation", false)
+	Objectifs.forces = initiation
 	if initiation:
 		Conseils.revoir_tout()
-		ThemeJeu.enregistrer_reglage("objectifs", true)
 	# --- les premières unités : la caravelle (un navire marchand pour les Hollandais),
 	# avec un soldat et un pionnier à bord
 	var caravelle := creer_unite("marchand" if Regles.joueur == "hollande" or initiation else "caravelle", carte.depart)
@@ -479,6 +487,7 @@ func restaurer_partie(d: Dictionary) -> void:
 	# on le rattrapera, sans récompense, une fois la partie reconstruite.)
 	objectifs.courant = int(d.get("objectif", -1))
 	initiation = d.get("initiation", false)
+	Objectifs.forces = initiation
 	if d.has("independance"):
 		Sauvegarde.independance_depuis(d["independance"], independance)
 	# Une sauvegarde d'avant les Amérindiens n'a pas de villages : on les crée.
@@ -1079,7 +1088,9 @@ func _proposer_europe(navire: Unite) -> void:
 func cout_deplacement(u: Unite, depuis: Vector2i, vers: Vector2i) -> int:
 	if u.est_navire():
 		return Unite.MP
-	if carte.route_en(depuis.x, depuis.y) and carte.route_en(vers.x, vers.y):
+	# Une route, ou un fleuve, d'une case à l'autre : trois fois plus vite.
+	if (carte.route_en(depuis.x, depuis.y) or carte.fleuve_en(depuis.x, depuis.y) > 0) \
+			and (carte.route_en(vers.x, vers.y) or carte.fleuve_en(vers.x, vers.y) > 0):
 		return 1
 	if colonie_quelconque_en(vers):
 		return Unite.MP
@@ -1985,6 +1996,10 @@ func _fonder_ici(u: Unite) -> void:
 	var c := Colonie.new(nom, u.case, couleur_joueur, tour)
 	conteneur_colonies.add_child(c)
 	colonies.append(c)
+	if colonies.size() == 1:
+		Sons.jouer("fanfare")
+		SceneAnimee.jouer(self, "%s est née !" % nom, "%d — La première colonie %s du Nouveau Monde." % [
+				annee(), Regles.NATIONS[Regles.joueur]["adjectif"]])
 	c.accueillir(u, carte, brouillard, cases_occupees(c))
 	retirer_unite(u)
 	# Loin de l'eau, le premier chantier ne peut pas être des docks.
@@ -2002,7 +2017,7 @@ func _fonder_ici(u: Unite) -> void:
 	afficher_message("Fondation de %s en %d !" % [nom, annee()])
 	Sons.jouer("cloche")
 	_annoncer("Fondation de %s" % nom,
-			"Les colons dressent une palissade et bâtissent leurs premières maisons.\n%s est née !\n\nCliquez sur la colonie pour la gérer." % nom)
+			"Les colons défrichent la place et bâtissent leurs premières maisons.\n%s est née !\n\nCliquez sur la colonie pour la gérer." % nom)
 	mettre_a_jour_infos()
 
 
@@ -2083,6 +2098,8 @@ func _process(delta: float) -> void:
 ## Congrès…), ni fenêtre (annonce, question, menu de test…).
 func carte_libre() -> bool:
 	if ecran_colonie.visible or ecran_europe.visible or ecran_congres.visible:
+		return false
+	if SceneAnimee.en_cours:             # une scène animée : les annonces attendent
 		return false
 	# Une unité encore en mouvement à l'écran : l'annonce attend qu'elle soit arrivée
 	# (on ne raconte pas la fouille des ruines avant que l'éclaireur y soit).
@@ -2401,6 +2418,9 @@ func fin_du_tour() -> void:
 	var cloches_du_tour := 0
 	for c in colonies:
 		var bilan := c.tour(carte)
+		for case_changee in c.cases_a_redessiner:
+			redessiner_case(case_changee)
+		c.cases_a_redessiner.clear()
 		for texte in bilan["evenements"]:
 			if "a terminé" in texte or "a fabriqué" in texte:
 				Sons.jouer("marteau")
@@ -2467,6 +2487,12 @@ func fin_du_tour() -> void:
 	var alertes_guerre: Array[String] = []
 	for texte in independance.tour(alertes_guerre):
 		nouvelles.append(texte)
+	# Nos forts et forteresses tirent sur les navires ennemis qui passent à côté.
+	for tir in Combat.tirs_des_forts(self):
+		nouvelles.append(tir[1])
+		nouvelles_colonies.append(tir)
+		(tir[0] as Colonie).nouvelles.append(tir[1])
+		Sons.jouer("canon")
 	tour += 1
 	for u in unites:
 		u.nouveau_tour()
@@ -2645,6 +2671,14 @@ func _fouiller(u: Unite) -> void:
 	if recit != "":
 		conseils.montrer("ruine")
 		Sons.jouer("or" if "or !" in recit else "decouverte")
+		# Les grandes découvertes ont leur scène (quand l'unité est arrivée sur les ruines).
+		if "cité oubliée" in recit:
+			u.quand_arrive(func() -> void: SceneAnimee.jouer(self, "Une cité oubliée !",
+					"Ses ruines cachaient un trésor d'or. Ramenez le convoi au bord de la mer."))
+		elif "Fontaine de Jouvence" in recit:
+			u.quand_arrive(func() -> void: SceneAnimee.jouer(self, "La Fontaine de Jouvence !",
+					"La nouvelle se répand en Europe : des immigrants vont partir vous rejoindre.",
+					Color(0.5, 0.8, 1.0)))
 		afficher_message(recit)
 		if jouvence_a_choisir > 0:
 			u.quand_arrive(func() -> void: sur_la_carte(choisir_jouvence))   # le choix remplace le récit
@@ -2806,6 +2840,8 @@ func _proposer_independance() -> void:
 func _proclamer_independance() -> void:
 	var texte := independance.declarer()
 	Sons.jouer("fanfare")
+	SceneAnimee.jouer(self, "Déclaration d'indépendance", "%d — Les colonies se proclament libres et indépendantes." % annee(),
+			Color(0.95, 0.35, 0.3))
 	_musique_du_moment()
 	if ecran_europe.visible:
 		ecran_europe.fermer()
@@ -2869,6 +2905,8 @@ func _verifier_annee_butoir() -> void:
 	if _score_final >= 0 or annee() < ANNEE_FIN:
 		return
 	_score_final = score()[1]
+	var rang := Pantheon.inscrire(_score_final, ANNEE_FIN,
+			"nation libre" if independance.etat == "gagnee" else "rappelé par le roi")
 	Sons.jouer("fanfare" if independance.etat == "gagnee" else "defaite")
 	var texte := ""
 	if independance.etat == "gagnee":
@@ -2876,8 +2914,8 @@ func _verifier_annee_butoir() -> void:
 	else:
 		texte = ("En %d, les colonies n'ont toujours pas conquis leur indépendance. Le roi vous rappelle\n" +
 				"en Europe : votre carrière de gouverneur s'achève ici.") % ANNEE_FIN
-	_annoncer("Fin de la partie", "%s\n\nScore final : %d points (touche J pour le détail).\n\nVous pouvez continuer à jouer pour le plaisir." % [
-			texte, _score_final], "Fermer")
+	_annoncer("Fin de la partie", "%s\n\nScore final : %d points (touche J pour le détail).%s\n\nVous pouvez continuer à jouer pour le plaisir." % [
+			texte, _score_final, "\nVous entrez au Panthéon, à la place n° %d !" % rang if rang > 0 else ""], "Fermer")
 
 
 ## Victoire ou défaite dans la guerre d'indépendance : une fenêtre, une seule fois.
@@ -2891,6 +2929,7 @@ func _verifier_fin_de_guerre() -> void:
 		_fin_annoncee = true
 		Sons.jouer("fanfare")
 		_musique_du_moment()
+		SceneAnimee.jouer(self, "Vive l'indépendance !", "%d — L'armée du roi capitule. Une nation libre est née." % annee())
 		var habitants := 0
 		for c in colonies:
 			habitants += c.population()
@@ -3347,6 +3386,11 @@ func clic_sur_case(case: Vector2i) -> void:
 ## l'unité active peut faire là où elle est, et avec quelles touches. Pour les débutants ;
 ## elles disparaissent si l'on coupe les conseils (menu Jeu).
 func que_faire(u: Unite) -> String:
+	# (À la manette, les touches deviennent des boutons : voir Manette.traduire.)
+	return Manette.traduire(_que_faire(u))
+
+
+func _que_faire(u: Unite) -> String:
 	if u == null:
 		return "Entrée : passer au tour suivant."
 	var dans_colonie := colonie_en(u.case) != null
@@ -3409,7 +3453,7 @@ func _suivre_objectifs() -> void:
 	_cadre_objectif.visible = Objectifs.actifs() and not objectifs.fini()
 	if _cadre_objectif.visible:
 		_cadre_objectif.montrer(objectifs.courant + 1, Objectifs.LISTE.size(), objectifs.titre(),
-				objectifs.consigne(), objectifs.progres())
+				Manette.traduire(objectifs.consigne()), objectifs.progres())
 
 
 ## Partie d'initiation : cette action n'est pas encore permise ? On explique pourquoi,
@@ -3428,7 +3472,8 @@ func _pas_encore(cle: String, action: String) -> bool:
 
 func basculer_objectifs() -> void:
 	var oui: bool = not Objectifs.actifs()
-	ThemeJeu.enregistrer_reglage("objectifs", oui)
+	Objectifs.forces = false
+	ThemeJeu.enregistrer_reglage("objectifs_choix", oui)
 	afficher_message("Objectifs : %s." % ("oui" if oui else "non"))
 	_suivre_objectifs()
 

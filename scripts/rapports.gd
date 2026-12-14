@@ -101,6 +101,9 @@ func terrain() -> void:
 	if r > 0:
 		lignes.append("Ressource : %s (production de %s doublée)." % [Regles.RESSOURCES[r]["nom"],
 				String(Regles.RESSOURCES[r]["bien"]).to_lower()])
+	match c.fleuve_en(case.x, case.y):
+		1: lignes.append("Rivière : déplacement trois fois plus rapide le long de l'eau ; +1 nourriture et +1 aux autres productions.")
+		2: lignes.append("Grand fleuve : déplacement trois fois plus rapide le long de l'eau ; +2 nourriture et +1 aux autres productions.")
 	if c.route_en(case.x, case.y):
 		lignes.append("Route : déplacement trois fois plus rapide, et +1 à la production hors nourriture (+2 si la case est labourée ou porte une ressource).")
 	if c.laboure_en(case.x, case.y):
@@ -197,6 +200,70 @@ func colonies() -> void:
 
 
 ## F7 : le conseiller naval (où sont nos navires, et ce qu'ils transportent).
+## Le CONSEILLER MILITAIRE, comme dans l'original : pour chaque colonie, ses défenses, ses
+## soldats et ce qui la menace ; en tête, les guerres en cours.
+func militaire() -> void:
+	var intro := PackedStringArray()
+	var guerres := PackedStringArray()
+	for nation in Regles.nations_rivales():
+		var e: Dictionary = jeu.rivaux.etat[nation]
+		if e["rencontre"] and not e["elimine"] and e["posture"] == "guerre":
+			guerres.append(jeu.rivaux.nom_peuple(nation))
+	intro.append("En guerre contre : %s." % (", ".join(guerres) if not guerres.is_empty() else "personne"))
+	if jeu.independance.en_guerre():
+		intro.append("Guerre d'indépendance : armée royale encore en Europe : %s." % jeu.independance.texte_armee())
+	var en_campagne := 0
+	for u in jeu.unites:
+		if u.est_militaire() and jeu.colonie_en(u.case) == null:
+			en_campagne += 1
+	intro.append("Unités militaires hors des colonies : %d." % en_campagne)
+	var lignes := []
+	for col in jeu.colonies:
+		var soldats := 0
+		var artillerie := 0
+		var fortifies := 0
+		for u in jeu.unites_en(col.case):
+			if u.type == "artillerie":
+				artillerie += 1
+			elif u.est_militaire():
+				soldats += 1
+			if u.est_militaire() and u.fortifie:
+				fortifies += 1
+		lignes.append([col.nom, col.nom_defense() if col.nom_defense() != "" else "aucune",
+				soldats, artillerie, fortifies, _menaces(col)])
+	fenetre("Conseiller militaire", "\n".join(intro),
+			["Colonie", "Défense", "Soldats", "Artillerie", "Fortifiés", "Menaces"], lignes)
+
+
+## Ce qui menace une colonie : guerriers sur le sentier de la guerre, troupes ennemies
+## proches, tribus en colère dans les environs.
+func _menaces(col: Colonie) -> String:
+	var m := PackedStringArray()
+	var guerriers := 0
+	for b in jeu.amerindiens.braves:
+		if b.hostile and maxi(absi(b.case.x - col.case.x), absi(b.case.y - col.case.y)) <= 5:
+			guerriers += 1
+	if guerriers > 0:
+		m.append("%d guerrier%s" % [guerriers, "s" if guerriers > 1 else ""])
+	var ennemis := 0
+	for u in jeu.unites_rivales:
+		var hostile: bool = u.proprietaire == "roi" or (jeu.rivaux.etat.has(u.proprietaire)
+				and jeu.rivaux.etat[u.proprietaire]["posture"] == "guerre")
+		if hostile and maxi(absi(u.case.x - col.case.x), absi(u.case.y - col.case.y)) <= 4:
+			ennemis += 1
+	if ennemis > 0:
+		m.append("%d unité%s ennemie%s" % [ennemis, "s" if ennemis > 1 else "", "s" if ennemis > 1 else ""])
+	for v in jeu.amerindiens.villages:
+		if v.alarme >= 50 and maxi(absi(v.case.x - col.case.x), absi(v.case.y - col.case.y)) <= 6:
+			m.append("%s %s" % [v.nom_tribu(), Regles.humeur(v.alarme)])
+			break
+	return ", ".join(m) if not m.is_empty() else "—"
+
+
+func pantheon() -> void:
+	Pantheon.ouvrir(jeu)
+
+
 func naval() -> void:
 	var lignes := []
 	var e: Europe = jeu.europe
@@ -446,6 +513,11 @@ const REGLES_DU_JEU := [
 	["Le calendrier", "Un tour par an jusqu'en 1600, puis deux (printemps et automne). La partie s'arrête en 1850."],
 	["Fils de la Liberté", "Les cloches (hôtel de ville, imprimerie, journal, hommes d'État) font grandir le soutien à l'indépendance. À 50 % de soutien, chaque travailleur produit +1 ; à 100 %, +2."],
 	["Tories", "Les colons fidèles au roi. Au-delà d'un seuil (6 en Conquistador, de 10 à 4 selon la difficulté), chaque travailleur produit 1 de moins ; au-delà du double, 2 de moins. Il faut des cloches !"],
+	["Filons d'argent", "Un filon d'argent (la ressource) finit par s'épuiser : après 60 tours d'exploitation, il disparaît. La montagne donne encore un peu d'argent, sans le bonus du filon."],
+	["Embuscade", "Une unité qui attaque depuis une forêt ou des collines frappe 25 % plus fort ; depuis une montagne, 50 %. Pas contre une colonie ni un village, protégés par leurs murs. (Le défenseur, lui, profite toujours du terrain où il se trouve.)"],
+	["Forts et forteresses", "Leurs canons tirent, à la fin de chaque tour, sur un navire ennemi voisin : navire d'une nation en guerre avec vous, corsaire, flotte du roi. Chaque artillerie de la colonie renforce le tir. Touché, le navire coule ou s'enfuit."],
+	["Capitales amérindiennes", "Chaque tribu a une capitale (un panache de plumes rouge et or) : plus de guerriers, une défense ×1,5, plus d'or et plus de terres. Si elle tombe, toute la tribu se soumet : sa colère retombe et chaque village vous verse un tribut."],
+	["Fleuves", "Une rivière ou un grand fleuve se suit trois fois plus vite qu'une case ordinaire, comme une route. Une rivière donne +1 nourriture et +1 à chaque autre production de la case ; un grand fleuve, +2 nourriture et +1 au reste. Une colonie au bord d'un fleuve en profite."],
 	["Routes", "Une route rend les déplacements trois fois plus rapides, et ajoute +1 à tout ce que la case produit sauf la nourriture ; +2 si la case est aussi labourée ou porte une ressource (coton, tabac, bois…)."],
 	["Élevage", "À partir de 2 chevaux, le troupeau grandit quand la colonie a de la nourriture en trop : au plus 1 poulain par tranche de 10 chevaux (+1), chacun mange 1 de nourriture, jamais plus de la moitié du surplus."],
 	["Enseignement", "École : fermier, pêcheur, bûcheron, mineur, charpentier. Collège : planteurs, trappeur, mineur d'argent, artisans, éclaireur, pionnier, vétéran. Université : homme d'État, prédicateur, armée continentale. Un élève tous les 6 tours : criminel → serviteur → colon libre → expert."],

@@ -89,8 +89,16 @@ func _init(le_jeu: Jeu) -> void:
 	jeu = le_jeu
 
 
+## Par défaut, les objectifs guident les débutants (Initiation, Découvreur) et se taisent
+## aux niveaux plus durs ; le menu Jeu les montre ou les cache, et ce choix est retenu.
+## (« objectifs_choix » : le choix du joueur, s'il en a fait un. Une partie d'initiation
+## les montre toujours : voir « forces ».)
 static func actifs() -> bool:
-	return ThemeJeu.reglage("objectifs", true)
+	return forces or ThemeJeu.reglage("objectifs_choix", Regles.difficulte <= 1)
+
+
+## Vrai pendant une partie d'initiation : les objectifs sont son fil conducteur.
+static var forces := false
 
 
 ## Le numéro d'un objectif dans LISTE (-1 s'il n'existe pas).
@@ -235,7 +243,7 @@ class Cadre extends PanelContainer:
 	var _deplace := false
 
 	func _init() -> void:
-		add_theme_stylebox_override("panel", ThemeJeu.style_cadre(10))
+		add_theme_stylebox_override("panel", ThemeJeu.style_cadre(18))   # (le texte ne colle pas au bord)
 		var place: Array = ThemeJeu.reglage("objectif_place", [10, MenuJeu.HAUTEUR + 8])
 		position = Vector2(float(place[0]), float(place[1]))
 		mouse_filter = Control.MOUSE_FILTER_STOP

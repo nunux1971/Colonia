@@ -12,6 +12,53 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.14.0 — 14 décembre 2026 — le Steam Deck et l'original
+
+### Nouveautés
+- **Jouer à la manette** (Steam Deck, manette Xbox…) : le stick gauche déplace un
+  curseur, A (ou R2) clique — maintenu, il fait glisser —, L2 fait un clic droit ; B ferme,
+  X fonde, Y passe l'unité, Start finit le tour, Select ouvre l'aide ; la croix déplace
+  l'unité, le stick droit la carte, LB / RB zooment, L3 laboure, R3 trace une route. À la
+  manette, les conseils, les objectifs et « Que faire ? » nomment les boutons au lieu
+  des touches, et un conseil présente la manette la première fois.
+- **Écran tactile** : un toucher = un clic, glisser le doigt = faire glisser, un appui
+  long = un clic droit.
+- **Petit écran** : le grand texte est activé d'office (on peut toujours le couper).
+
+### Comme dans l'original
+- **Les fleuves** : rivières et grands fleuves descendent des collines vers la mer. On y
+  circule trois fois plus vite, comme sur une route, et la case produit davantage
+  (rivière : +1 nourriture et +1 au reste ; grand fleuve : +2 nourriture et +1). Les
+  anciennes parties en reçoivent au chargement.
+- **Les forts tirent** : à la fin de chaque tour, un fort ou une forteresse bombarde un
+  navire ennemi voisin (nation en guerre, corsaire, flotte du roi) ; chaque artillerie de
+  la colonie renforce le tir.
+- **Les capitales amérindiennes** : une par tribu (un panache de plumes rouge et or),
+  mieux défendue, plus riche, avec plus de terres. Si elle tombe, toute la tribu se
+  soumet et paie un tribut.
+- **Les filons d'argent s'épuisent** au bout de 60 tours d'exploitation (l'infobulle de
+  la case dit ce qu'il reste).
+- **L'embuscade** : une unité qui attaque depuis une forêt ou des collines frappe 25 %
+  plus fort, depuis une montagne 50 % (pas contre une colonie ni un village).
+- **Le conseiller militaire** (menu Rapports) : par colonie, ses défenses, ses soldats,
+  son artillerie, et ce qui la menace ; les guerres en cours.
+- **Le Panthéon des gouverneurs** (écran de titre, menu Rapports) : les dix meilleures
+  parties, inscrites quand le score est figé (retraite ou 1850).
+- **Des scènes animées** pour les grands moments : la première colonie, une cité
+  oubliée, la Fontaine de Jouvence, la déclaration d'indépendance, la victoire.
+
+### Changements
+- Les objectifs guidés s'affichent d'office en Initiation et en Découvreur, plus aux
+  niveaux supérieurs (le menu Jeu les montre ou les cache, et retient le choix).
+
+### Corrections
+- Europe : deux navires au même point de la traversée étaient dessinés l'un sur
+  l'autre ; ils voguent maintenant en escadre, côte à côte.
+- Le cadre des objectifs : le texte ne colle plus au bord.
+- La fenêtre de fondation ne prétend plus que les colons dressent une palissade.
+
+---
+
 ## 0.13.0 — 14 décembre 2026 — un jeu qui s'explique
 
 ### Nouveautés

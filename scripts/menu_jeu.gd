@@ -64,9 +64,10 @@ func _ready() -> void:
 		["Informations terrain", "", rapports.terrain], [],
 		["Conseiller religieux", "", rapports.religieux], ["Congrès continental", "K", KEY_K],
 		["Conseiller du travail", "", rapports.travail], ["Conseiller économique", "", rapports.economie], [],
-		["Conseiller des colonies", "", rapports.colonies], ["Conseiller naval", "", rapports.naval],
+		["Conseiller des colonies", "", rapports.colonies], ["Conseiller militaire", "", rapports.militaire],
+		["Conseiller naval", "", rapports.naval],
 		["Affaires étrangères", "D", KEY_D], ["Affaires indiennes", "I", KEY_I], [],
-		["Score (bilan)", "J", KEY_J], [],
+		["Score (bilan)", "J", KEY_J], ["Panthéon (meilleures parties)", "", rapports.pantheon], [],
 		["Registre des unités", "U", KEY_U],
 	])
 	_menu(barre, "Commerce", [

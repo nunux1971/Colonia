@@ -274,6 +274,9 @@ func survoler(case: Vector2i) -> void:
 		1: nom += ", collines"
 		2: nom += ", montagnes"
 	lignes.append(nom)
+	match carte.fleuve_en(case.x, case.y):
+		1: lignes.append("Rivière : on y circule vite, et la case produit plus.")
+		2: lignes.append("Grand fleuve : on y circule vite, et la case produit plus.")
 	var amenagements := PackedStringArray()
 	if carte.route_en(case.x, case.y):
 		amenagements.append("route")

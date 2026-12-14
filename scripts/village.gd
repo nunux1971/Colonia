@@ -44,6 +44,9 @@ var parle := false         # un éclaireur a déjà parlé au chef
 var instruit := false      # le village a déjà formé un colon
 var visite := false        # on sait ce qu'il enseigne et ce qu'il désire
 var mission := false       # un prédicateur y a fondé une mission
+## La CAPITALE de la tribu (une par tribu, comme dans l'original) : plus de guerriers,
+## mieux défendue, plus riche, plus de terres. Si elle tombe, toute la tribu se soumet.
+var capitale := false
 var chevaux := 0           # chevaux et mousquets acquis (voir Brave : 25 pour équiper)
 var mousquets := 0
 ## Les cases qui appartiennent au village (autour de lui). Pour y travailler, une colonie
@@ -72,7 +75,12 @@ func prix_terre() -> int:
 
 ## « Village des Iroquois », « Cité des Incas »…
 func titre() -> String:
-	return "%s des %s" % [String(GENRES[genre]["nom"]).capitalize(), nom_tribu()]
+	return "%s des %s%s" % [String(GENRES[genre]["nom"]).capitalize(), nom_tribu(), " (capitale)" if capitale else ""]
+
+
+## La défense du village (multipliée par ce que valent l'attaquant et le terrain).
+func defense() -> float:
+	return float(GENRES[genre]["defense"]) * (1.5 if capitale else 1.0)
 
 
 ## Ce qu'on sait du village, en une ligne (rien de précis avant la première visite).
@@ -110,6 +118,8 @@ func infobulle(prix_produit: int) -> String:
 		l.append("Leurs terres : cédées sans paiement (Peter Minuit).")
 	else:
 		l.append("Leurs terres : %d or la case autour du village." % prix_terre())
+	if capitale:
+		l.append("La capitale de la tribu : mieux défendue. Si elle tombe, toute la tribu se soumet.")
 	if mission:
 		l.append("Une mission y est établie : ils s'apaisent, et des convertis vous rejoignent.")
 	var armes := PackedStringArray()
@@ -151,6 +161,13 @@ func _draw() -> void:
 	# Même principe que les toits des colonies : les peintures et fanions sont gris dans
 	# la planche, et prennent ici la couleur de la tribu.
 	Habitats.dessiner(self, Habitats.CAMPEMENT + GENRES[genre]["colonne"], Regles.TRIBUS[tribu]["couleur"])
+	if capitale:
+		# La capitale : un grand panache de plumes, en haut à droite (rouge et or).
+		var p := Vector2(TAILLE - 8, 1)
+		draw_rect(Rect2(p + Vector2(-1, 0), Vector2(8, 11)), Color(0.06, 0.05, 0.04))
+		draw_rect(Rect2(p, Vector2(2, 9)), Color(0.85, 0.15, 0.1))
+		draw_rect(Rect2(p + Vector2(2, 0), Vector2(2, 9)), Color(1, 0.82, 0.2))
+		draw_rect(Rect2(p + Vector2(4, 0), Vector2(2, 9)), Color(0.85, 0.15, 0.1))
 	if mission:
 		# Une petite croix blanche cerclée de noir, en haut à gauche.
 		draw_rect(Rect2(2, 0, 5, 11), Color(0.06, 0.05, 0.04))

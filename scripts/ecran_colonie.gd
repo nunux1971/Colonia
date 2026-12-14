@@ -940,10 +940,15 @@ func _case(d: Vector2i, r: Dictionary) -> Control:
 		details.append("%d %s" % [rendement[bien], bien.to_lower()])
 	var nom_terrain: String = Regles.TERRAINS[carte.terrain_en(c.x, c.y)]["nom"]
 	zone.tooltip_text = "%s : %s" % [nom_terrain, ", ".join(details) if not details.is_empty() else "rien"]
+	match carte.fleuve_en(c.x, c.y):
+		1: zone.tooltip_text += "\nRivière : +1 nourriture et +1 aux autres productions."
+		2: zone.tooltip_text += "\nGrand fleuve : +2 nourriture et +1 aux autres productions."
 	if carte.foret_en(c.x, c.y):
 		zone.tooltip_text += "\nForêt : du bois et des fourrures. Un pionnier peut la défricher pour cultiver."
 	if carte.ressource_en(c.x, c.y) > 0:
 		zone.tooltip_text += "\nRessource : %s (production doublée)." % Regles.RESSOURCES[carte.ressource_en(c.x, c.y)]["nom"]
+		if Regles.RESSOURCES[carte.ressource_en(c.x, c.y)]["bien"] == "Argent":
+			zone.tooltip_text += "\nLe filon s'épuise : encore %d tours d'exploitation." % carte.reserve_filon(c.x, c.y)
 	if d != Vector2i.ZERO and colonie.habitant_sur(d) == null:
 		zone.tooltip_text += "\nGlissez un colon ici pour qu'il travaille cette case."
 

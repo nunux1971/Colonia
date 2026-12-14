@@ -4,6 +4,8 @@
 ##   - force de base : (attaque, défense) selon le type d'unité (Regles.COMBAT) ;
 ##   - vétéran : ×1,5 ; l'attaquant : ×1,5 ; défenseur fortifié : ×1,5 ;
 ##   - le défenseur profite du terrain : forêt ou colline ×1,5, montagne ×2 ;
+##   - EMBUSCADE (comme dans l'original) : l'attaquant posté en forêt ou sur une colline
+##     frappe ×1,25, depuis une montagne ×1,5 — sauf contre une colonie ou un village ;
 ##     dans une colonie : palissade ×2 pour les militaires ;
 ##   - on gagne avec la probabilité  attaque / (attaque + défense) ;
 ##   - le perdant RECULE d'un cran (dragon → soldat → colon) ; une unité désarmée meurt ;
@@ -45,6 +47,19 @@ static func puissance(jeu: Jeu, u: Unite, attaque: bool, case: Vector2i) -> floa
 	elif jeu.carte.relief_en(case.x, case.y) == 1 or jeu.carte.foret_en(case.x, case.y):
 		p *= 1.5
 	return p
+
+
+## L'EMBUSCADE : l'attaquant tire parti du terrain d'où il frappe (forêt, collines,
+## montagne), sauf contre une colonie ou un village, qui ont leurs murs.
+static func embuscade(jeu: Jeu, attaquant: Unite, cible: Vector2i) -> float:
+	if attaquant.est_navire() or jeu.colonie_quelconque_en(cible) != null or jeu.amerindiens.village_en(cible) != null:
+		return 1.0
+	var c := attaquant.case
+	if jeu.carte.relief_en(c.x, c.y) == 2:
+		return 1.5
+	if jeu.carte.relief_en(c.x, c.y) == 1 or jeu.carte.foret_en(c.x, c.y):
+		return 1.25
+	return 1.0
 
 
 ## Les unités d'un camp sur une case ("" = le joueur ; à terre seulement).
@@ -102,7 +117,7 @@ static func combattre(jeu: Jeu, attaquant: Unite, cible: Vector2i) -> String:
 	else:
 		return "Il n'y a rien à attaquer ici."
 
-	var a := puissance(jeu, attaquant, true, attaquant.case)
+	var a := puissance(jeu, attaquant, true, attaquant.case) * embuscade(jeu, attaquant, cible)
 	if a <= 0.0:
 		return "%s ne peut pas attaquer." % attaquant.nom()
 	attaquant.mouvements_restants = 0
@@ -218,6 +233,62 @@ static func navire_vaincu(jeu: Jeu, s: Unite) -> String:
 	var nom := s.nom()
 	jeu.retirer_unite(s)
 	return "%s sombre corps et biens." % nom
+
+
+# ================================================================== les forts tirent
+
+## Force des canons d'une colonie contre un navire, comme dans l'original : un fort ou une
+## forteresse bombarde les navires ennemis qui passent à côté. Chaque artillerie de la
+## colonie ajoute sa force. 0 : la colonie n'a pas de quoi tirer.
+static func force_des_canons(jeu: Jeu, c: Colonie) -> float:
+	var force := 0.0
+	if "forteresse" in c.construits:
+		force = 8.0
+	elif "fort" in c.construits:
+		force = 5.0
+	else:
+		return 0.0
+	for u in jeu.unites_en(c.case):
+		if u.type == "artillerie":
+			force += 2.0 if u.endommagee else 3.0
+	return force
+
+
+## Un navire est-il un ennemi sur lequel nos forts peuvent tirer ? Les navires d'une
+## nation en guerre contre nous, la flotte du roi, et les corsaires (qui attaquent même
+## en temps de paix).
+static func navire_ennemi(jeu: Jeu, s: Unite) -> bool:
+	if not s.est_navire() or s.proprietaire == "":
+		return false
+	if s.proprietaire == "roi" or s.type == "corsaire":
+		return true
+	return jeu.rivaux.etat.has(s.proprietaire) and jeu.rivaux.etat[s.proprietaire]["posture"] == "guerre"
+
+
+## Fin de tour : chacune de nos colonies fortifiées tire UNE fois sur un navire ennemi
+## voisin (le plus faible : le plus facile à toucher). Touché, il coule ou s'enfuit.
+## Renvoie les nouvelles : [colonie, texte]…
+static func tirs_des_forts(jeu: Jeu) -> Array:
+	var recits := []
+	for c in jeu.colonies:
+		var force := force_des_canons(jeu, c)
+		if force <= 0.0:
+			continue
+		var cible: Unite = null
+		for u in jeu.unites_rivales:
+			if navire_ennemi(jeu, u) and maxi(absi(u.case.x - c.case.x), absi(u.case.y - c.case.y)) == 1:
+				if cible == null or Regles.COMBAT_NAVAL.get(u.type, [0, 1])[1] < Regles.COMBAT_NAVAL.get(cible.type, [0, 1])[1]:
+					cible = u
+		if cible == null:
+			continue
+		var d := float(Regles.COMBAT_NAVAL.get(cible.type, [0, 1])[1])
+		EffetCombat.jouer(jeu, cible.case, true)
+		var debut := "Les canons de %s (%.0f) tirent sur %s (%.0f) : " % [c.nom, force, _nom_navire(cible), d]
+		if randf() < force / (force + d):
+			recits.append([c, debut + "touché ! " + navire_vaincu(jeu, cible)])
+		else:
+			recits.append([c, debut + "manqué."])
+	return recits
 
 
 ## Chance que la paix soit acceptée quand le joueur la propose.

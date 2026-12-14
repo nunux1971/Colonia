@@ -128,9 +128,9 @@ const PROJETS := {
 	"palissade":  {"nom": "Palissade", "marteaux": 64, "outils": 0, "pop": 3,
 			"desc": "Défense de la colonie ×2."},
 	"fort":       {"nom": "Fort", "marteaux": 120, "outils": 100, "pop": 4, "requis": "palissade",
-			"desc": "Défense de la colonie ×2,5."},
+			"desc": "Défense de la colonie ×2,5. Ses canons tirent sur les navires ennemis voisins."},
 	"forteresse": {"nom": "Forteresse", "marteaux": 320, "outils": 100, "pop": 8, "requis": "fort",
-			"desc": "Défense de la colonie ×3."},
+			"desc": "Défense de la colonie ×3. Ses canons, plus puissants, tirent sur les navires ennemis voisins."},
 	# --- cloches et croix
 	"imprimerie": {"nom": "Presse à imprimer", "marteaux": 52, "outils": 20, "pop": 1,
 			"desc": "+50 % de cloches à l'hôtel de ville."},
@@ -460,6 +460,13 @@ static func rendement_case(carte: DonneesCarte, x: int, y: int) -> Dictionary:
 		var bien: String = RESSOURCES[r]["bien"]
 		if res.has(bien):
 			res[bien] = maxi(res[bien] * 2, 4 if bien == "Argent" else 0)
+	# Un FLEUVE arrose et transporte : une rivière donne +1 nourriture et +1 à chaque autre
+	# production de la case ; un grand fleuve, +2 nourriture et +1 au reste.
+	var f := carte.fleuve_en(x, y)
+	if f > 0:
+		for bien in res:
+			if res[bien] > 0:
+				res[bien] += f if bien == "Nourriture" else 1
 	# Une ROUTE facilite le transport : +1 à tout ce que la case produit, sauf la
 	# nourriture ; +2 si la case est aussi cultivée (labourée) ou porte une ressource.
 	if carte.route_en(x, y):

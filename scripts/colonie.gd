@@ -34,6 +34,9 @@ var nouvelles := PackedStringArray()
 ## Les ALERTES montrées sur la carte, au-dessus de la colonie : [icône, texte]…
 ## L'icône est un bien (« Nourriture », « Outils »…) ou « portes ». Voir actualiser_alertes.
 var alertes: Array = []
+## Les cases dont le dessin a changé pendant le tour (un filon épuisé) : le jeu les
+## redessine, puis vide la liste.
+var cases_a_redessiner: Array[Vector2i] = []
 ## Les réglages de la DOUANE (si elle est construite) : les marchandises qu'elle ne vend
 ## PAS, et la quantité à garder dans l'entrepôt (elle vend ce qui dépasse).
 var douane_exclus: Array[String] = ["Nourriture", "Outils", "Mousquets", "Chevaux"]
@@ -713,6 +716,14 @@ func tour(carte: DonneesCarte) -> Dictionary:
 	var r := rapport(carte)
 	for bien in Regles.MARCHANDISES:
 		entrepot[bien] += r["net"][bien]
+	# Les filons d'argent s'épuisent à force d'être exploités.
+	for h in habitants:
+		if h.poste == "case" and h.bien == "Argent":
+			var c: Vector2i = case + Vector2i(h.dx, h.dy)
+			var res := carte.ressource_en(c.x, c.y)
+			if res > 0 and Regles.RESSOURCES[res]["bien"] == "Argent" and carte.exploiter_filon(c.x, c.y):
+				evenements.append("Le filon d'argent de %s est épuisé !" % nom)
+				cases_a_redessiner.append(c)
 	marteaux += r["prod"]["Marteaux"]
 	cloches += r["prod"]["Cloches"]
 

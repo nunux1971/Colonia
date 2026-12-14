@@ -26,6 +26,13 @@ var laboure: PackedByteArray = PackedByteArray()
 var route: PackedByteArray = PackedByteArray()
 ## Les ressources (numéro dans Regles.RESSOURCES, 0 = aucune).
 var ressource: PackedByteArray = PackedByteArray()
+## Les FLEUVES, comme dans l'original : 0 = aucun, 1 = rivière, 2 = grand fleuve.
+## On y circule aussi vite que sur une route, et la case produit davantage.
+var fleuve: PackedByteArray = PackedByteArray()
+## Les FILONS D'ARGENT s'épuisent, comme dans l'original : { indice de case : tours
+## d'exploitation qui restent }. Un filon pas encore entamé n'y figure pas.
+var filons := {}
+const RESERVE_FILON := 60
 var depart: Vector2i = Vector2i.ZERO                # case d'arrivée de la caravelle
 ## Pour chaque nation rivale, la région où elle s'installe : { "angleterre": Vector2i, … }
 var cibles_rivaux := {}
@@ -48,6 +55,8 @@ static func creer(largeur_carte: int, hauteur_carte: int) -> DonneesCarte:
 	c.route.resize(n)
 	c.ressource.resize(n)
 	c.ressource.fill(0)
+	c.fleuve.resize(n)
+	c.fleuve.fill(0)
 	c.foret.fill(0)
 	c.relief.fill(0)
 	c.laboure.fill(0)
@@ -88,6 +97,7 @@ static func charger(chemin: String) -> DonneesCarte:
 	c.route.resize(c.largeur * c.hauteur)
 	c.laboure.fill(0)
 	c.route.fill(0)
+	c.tracer_fleuves(c.largeur * 7919 + c.hauteur)
 	return c
 
 
@@ -134,6 +144,125 @@ func poser_route(x: int, y: int) -> void:
 
 func relief_en(x: int, y: int) -> int:
 	return relief[indice(x, y)]
+
+
+func fleuve_en(x: int, y: int) -> int:
+	if fleuve.size() != largeur * hauteur or not dans_la_carte(x, y):
+		return 0
+	return fleuve[indice(x, y)]
+
+
+## Les quatre voisins « en croix » : les fleuves ne coulent qu'en ligne droite ou en
+## tournant à angle droit (c'est plus simple à dessiner, case par case).
+const CROIX := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+
+
+## TRACE LES FLEUVES (une fois, à la création de la carte). Chaque fleuve naît dans les
+## collines (ou loin à l'intérieur des terres) et descend vers la mer : à chaque pas,
+## il va vers une case plus proche de la côte. Au bout de quelques cases, la rivière
+## devient un grand fleuve. Deux fleuves qui se rencontrent se rejoignent.
+func tracer_fleuves(graine: int) -> void:
+	fleuve.resize(largeur * hauteur)
+	fleuve.fill(0)
+	var hasard := RandomNumberGenerator.new()
+	hasard.seed = graine + 77
+	# 1. La distance de chaque case de terre à la mer (en pas « en croix »).
+	var distance := PackedInt32Array()
+	distance.resize(largeur * hauteur)
+	distance.fill(9999)
+	var file: Array[Vector2i] = []
+	for y in hauteur:
+		for x in largeur:
+			if est_eau(x, y):
+				distance[indice(x, y)] = 0
+				file.append(Vector2i(x, y))
+	var lecture := 0
+	var terres := 0
+	while lecture < file.size():
+		var c := file[lecture]
+		lecture += 1
+		for d in CROIX:
+			var v: Vector2i = c + d
+			if dans_la_carte(v.x, v.y) and distance[indice(v.x, v.y)] > distance[indice(c.x, c.y)] + 1:
+				distance[indice(v.x, v.y)] = distance[indice(c.x, c.y)] + 1
+				file.append(v)
+	# 2. Les sources possibles : dans les collines, ou loin de la côte.
+	var sources: Array[Vector2i] = []
+	for y in range(1, hauteur - 1):
+		for x in largeur:
+			if est_eau(x, y) or terrain_en(x, y) == "arctique":
+				continue
+			terres += 1
+			var loin := distance[indice(x, y)]
+			if loin >= 4 and relief_en(x, y) < 2 and (relief_en(x, y) == 1 or loin >= 6):
+				sources.append(Vector2i(x, y))
+	# (On mélange avec notre propre hasard : la même graine donne les mêmes fleuves.)
+	for i in range(sources.size() - 1, 0, -1):
+		var j := hasard.randi_range(0, i)
+		var t := sources[i]
+		sources[i] = sources[j]
+		sources[j] = t
+	var nombre_max := maxi(2, terres / 150)
+	var nombre := 0
+	for s in sources:
+		if nombre >= nombre_max:
+			break
+		if _fleuve_proche(s, 3):
+			continue
+		var trajet: Array[Vector2i] = [s]
+		var c := s
+		var rejoint := false
+		while distance[indice(c.x, c.y)] > 1 and trajet.size() < 80:
+			var choix: Array[Vector2i] = []
+			for d in CROIX:
+				var v: Vector2i = c + d
+				if not dans_la_carte(v.x, v.y) or est_eau(v.x, v.y) or v in trajet:
+					continue
+				if distance[indice(v.x, v.y)] >= distance[indice(c.x, c.y)] or relief_en(v.x, v.y) == 2:
+					continue
+				choix.append(v)
+			if choix.is_empty():
+				break
+			var suivante: Vector2i = choix[hasard.randi_range(0, choix.size() - 1)]
+			trajet.append(suivante)
+			c = suivante
+			if fleuve_en(c.x, c.y) > 0:
+				rejoint = true             # il se jette dans un autre fleuve
+				break
+		# Une rivière qui n'atteint ni la mer ni un autre fleuve, ou trop courte : non.
+		if trajet.size() < 4 or (distance[indice(c.x, c.y)] > 1 and not rejoint):
+			continue
+		for k in trajet.size():
+			var p: Vector2i = trajet[k]
+			var niveau := 2 if k >= 7 or (rejoint and k == trajet.size() - 1) else 1
+			fleuve[indice(p.x, p.y)] = maxi(fleuve[indice(p.x, p.y)], niveau)
+		nombre += 1
+
+
+func _fleuve_proche(c: Vector2i, rayon: int) -> bool:
+	for dy in range(-rayon, rayon + 1):
+		for dx in range(-rayon, rayon + 1):
+			if fleuve_en(c.x + dx, c.y + dy) > 0:
+				return true
+	return false
+
+
+## Un tour d'exploitation du filon d'argent de cette case. Rend vrai s'il est épuisé
+## (la ressource disparaît alors de la carte).
+func exploiter_filon(x: int, y: int) -> bool:
+	var k := indice(x, y)
+	var reste: int = filons.get(k, RESERVE_FILON) - 1
+	if reste > 0:
+		filons[k] = reste
+		return false
+	filons.erase(k)
+	ressource[k] = 0
+	return true
+
+
+## Tours d'exploitation qui restent au filon de cette case.
+func reserve_filon(x: int, y: int) -> int:
+	return filons.get(indice(x, y), RESERVE_FILON)
 
 
 func ressource_en(x: int, y: int) -> int:

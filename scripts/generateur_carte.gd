@@ -54,6 +54,7 @@ static func generer(graine: int, largeur_carte := 80, hauteur_carte := 60, natio
 	g.mode = mode
 	g.arrivee = arrivee
 	var carte := g._fabriquer_inconnue() if mode == "inconnue" else g._fabriquer()
+	carte.tracer_fleuves(graine)
 	carte.placer_ressources(graine)
 	return carte
 

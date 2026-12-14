@@ -51,7 +51,7 @@ static func chemin(carte: DonneesCarte, navire: bool, ports: Array[Vector2i],
 
 ## Poids d'une case de terre (1 = case dégagée).
 static func _poids_terre(carte: DonneesCarte, c: Vector2i, ports: Array[Vector2i]) -> float:
-	if carte.route_en(c.x, c.y) or c in ports:
+	if carte.route_en(c.x, c.y) or carte.fleuve_en(c.x, c.y) > 0 or c in ports:
 		return 1.0 / 3.0
 	if carte.relief_en(c.x, c.y) == 2:
 		return 3.0

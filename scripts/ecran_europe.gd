@@ -421,6 +421,9 @@ func _mer(titre: String, vers: String) -> Control:
 	zone.add_child(pile)
 	var duree := maxi(1, Europe.duree_traversee())
 	var rang := 0
+	# Les navires qui en sont au même point de la traversée voguent en escadre, côte à
+	# côte (avant, ils étaient dessinés l'un sur l'autre) ; « 3 tours » s'écrit une fois.
+	var escadres := {}                 # tours restants → nombre de navires déjà placés
 	for v in europe.voyages:
 		if v["vers"] != vers:
 			continue
@@ -428,15 +431,23 @@ func _mer(titre: String, vers: String) -> Control:
 		var tours: int = v["tours"]
 		var avance := clampf(1.0 - float(tours) / duree, 0.0, 1.0)
 		var x := 640.0 - avance * 600.0 if vers == "amerique" else 20.0 + avance * 600.0
+		var k: int = escadres.get(tours, 0)
+		escadres[tours] = k + 1
+		# Chaque navire de l'escadre, un peu plus loin derrière le précédent (en restant
+		# dans la mer dessinée).
+		var decale := x + (k * 70.0 if vers == "amerique" else -k * 70.0)
+		if decale < 0.0 or decale > 680.0:
+			decale = x + (-k * 70.0 if vers == "amerique" else k * 70.0)
 		var image := _image(Unite.sprite(navire.type, navire.specialite), 96, TextureRect.STRETCH_SCALE)
 		image.flip_h = vers == "amerique"
-		image.position = Vector2(x, (rang % 2) * 14.0)
+		image.position = Vector2(clampf(decale, 0.0, 680.0), (k % 2) * 10.0)
 		image.tooltip_text = "%s : encore %d tour%s." % [navire.nom(), tours, "s" if tours > 1 else ""]
 		image.mouse_filter = Control.MOUSE_FILTER_PASS
 		plan.add_child(image)
-		var texte := _label("%d tour%s" % [tours, "s" if tours > 1 else ""], 13, Color.WHITE, true)
-		texte.position = Vector2(x + 20, 92 + (rang % 2) * 14.0)
-		plan.add_child(texte)
+		if k == 0:
+			var texte := _label("%d tour%s" % [tours, "s" if tours > 1 else ""], 13, Color.WHITE, true)
+			texte.position = Vector2(x + 20, 100)
+			plan.add_child(texte)
 		rang += 1
 	if rang == 0:
 		var vide := _label("Aucun navire." if vers == "europe" else "Aucun navire — glissez-en un ici pour le faire partir.",

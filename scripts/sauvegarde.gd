@@ -182,6 +182,8 @@ static func carte_vers(carte: DonneesCarte) -> Dictionary:
 		"laboure": Marshalls.raw_to_base64(carte.laboure),
 		"route": Marshalls.raw_to_base64(carte.route),
 		"ressource": Marshalls.raw_to_base64(carte.ressource),
+		"fleuve": Marshalls.raw_to_base64(carte.fleuve),
+		"filons": carte.filons,
 		"depart": case_vers(carte.depart),
 		"cibles_rivaux": cibles,
 		# Vector2 → [x, y] (JSON ne connaît pas les vecteurs).
@@ -261,7 +263,7 @@ static func amerindiens_vers(a: Amerindiens) -> Dictionary:
 			"case": case_vers(v.case), "tribu": v.tribu, "genre": v.genre, "competence": v.competence,
 			"produit": v.produit, "desirs": v.desirs, "alarme": v.alarme, "tresor": v.tresor,
 			"tresor_max": v.tresor_max, "braves": v.braves, "parle": v.parle, "instruit": v.instruit,
-			"visite": v.visite, "mission": v.mission, "terres": terres,
+			"visite": v.visite, "mission": v.mission, "capitale": v.capitale, "terres": terres,
 			"chevaux": v.chevaux, "mousquets": v.mousquets,
 		})
 	# Un brave est rattaché à son village par le NUMÉRO du village dans la liste.
@@ -323,6 +325,15 @@ static func carte_depuis(d: Dictionary) -> DonneesCarte:
 		c.nettoyer_ressources()
 	else:
 		c.placer_ressources(c.largeur * 7919 + c.hauteur)
+	# (Les sauvegardes d'avant les fleuves n'en ont pas : on les trace, toujours les mêmes.)
+	# (En JSON, les clés d'un dictionnaire deviennent du texte : on les remet en nombres.)
+	var filons: Dictionary = d.get("filons", {})
+	for k in filons:
+		c.filons[int(k)] = int(filons[k])
+	if d.has("fleuve"):
+		c.fleuve = Marshalls.base64_to_raw(d["fleuve"])
+	else:
+		c.tracer_fleuves(c.largeur * 7919 + c.hauteur)
 	c.depart = case_depuis(d["depart"])
 	for nation in d["cibles_rivaux"]:
 		c.cibles_rivaux[nation] = case_depuis(d["cibles_rivaux"][nation])
@@ -459,11 +470,14 @@ static func amerindiens_depuis(d: Dictionary, a: Amerindiens) -> void:
 		v.instruit = vd["instruit"]
 		v.visite = vd["visite"]
 		v.mission = vd.get("mission", false)
+		v.capitale = vd.get("capitale", false)
 		v.chevaux = int(vd.get("chevaux", 0))
 		v.mousquets = int(vd.get("mousquets", 0))
 		for w in vd.get("terres", []):
 			v.terres.append(case_depuis(w))
 		a.ajouter_village(v)
+	# Sauvegarde d'avant les capitales : on les désigne maintenant.
+	a.designer_capitales()
 	# Sauvegarde d'avant les terres indiennes : on les attribue maintenant.
 	if not d["villages"].is_empty() and not d["villages"][0].has("terres"):
 		a.attribuer_terres()

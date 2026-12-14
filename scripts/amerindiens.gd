@@ -82,7 +82,30 @@ func generer() -> void:
 		var v := Village.new(places[i], tribu)
 		_preparer(v)
 		ajouter_village(v)
+	designer_capitales()
 	attribuer_terres()
+
+
+## Une CAPITALE par tribu : le village le plus proche du cœur de sa région (à défaut, le
+## premier). Elle a deux guerriers de plus et un trésor plus gros. (Aussi appelée au
+## chargement d'une partie d'avant les capitales.)
+func designer_capitales() -> void:
+	var regions := jeu.carte.regions_tribus
+	for tribu in Regles.TRIBUS:
+		var siens := villages.filter(func(v: Village) -> bool: return v.tribu == tribu)
+		if siens.is_empty() or siens.any(func(v: Village) -> bool: return v.capitale):
+			continue
+		var choisi: Village = siens[0]
+		if regions.has(tribu):
+			var coeur: Vector2 = regions[tribu]
+			for v in siens:
+				if Vector2(v.case).distance_to(coeur) < Vector2(choisi.case).distance_to(coeur):
+					choisi = v
+		choisi.capitale = true
+		choisi.braves += 2
+		choisi.tresor = choisi.tresor * 3 / 2
+		choisi.tresor_max = choisi.tresor_max * 3 / 2
+		choisi.queue_redraw()
 
 
 ## Les terres de chaque village : les cases de terre ferme dans son rayon (1, ou 2 pour
@@ -101,7 +124,7 @@ func attribuer_terres() -> void:
 	par_rayon.sort_custom(func(a: Village, b: Village) -> bool: return Village.GENRES[a.genre]["terres"] < Village.GENRES[b.genre]["terres"])
 	for v in par_rayon:
 		v.terres.clear()
-		var r: int = Village.GENRES[v.genre]["terres"]
+		var r: int = Village.GENRES[v.genre]["terres"] + (1 if v.capitale else 0)
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
 				var w: Vector2i = v.case + Vector2i(dx, dy)
@@ -520,7 +543,7 @@ func exiger_tribut(_u: Unite, v: Village) -> String:
 func attaquer(u: Unite, v: Village) -> String:
 	EffetCombat.jouer(jeu, v.case, u.type == "artillerie")
 	var a := Combat.puissance(jeu, u, true, u.case) * _bonus_conquete()
-	var d: float = Village.GENRES[v.genre]["defense"] * (1.25 if v.alarme >= 50 else 1.0)
+	var d: float = v.defense() * (1.25 if v.alarme >= 50 else 1.0)
 	# Des braves armés et montés défendent bien mieux leur village.
 	if v.mousquets >= Brave.EQUIPEMENT:
 		d *= 1.5
@@ -556,6 +579,24 @@ func attaquer(u: Unite, v: Village) -> String:
 	if Congres.a("cortes"):
 		butin = butin * 3 / 2
 	retirer_village(v)
+	# La CAPITALE tombe : le reste de la tribu, terrifié, se soumet (sa colère retombe),
+	# et chaque village paie un tribut. Ailleurs, la tribu crie vengeance (plus bas).
+	if v.capitale:
+		var tribut := 0
+		for autre in villages:
+			if autre.tribu == v.tribu:
+				autre.alarme = maxf(0.0, autre.alarme - 50.0)
+				var part := autre.tresor / 2
+				autre.tresor -= part
+				tribut += part
+		jeu.europe.tresor += tribut
+		if v.genre == "ville":
+			jeu.creer_tresor(v.case, butin)
+			return texte + ("La capitale des %s tombe ! Un convoi de trésor de %d pièces d'or est à vous. " +
+					"Terrifiée, toute la tribu se soumet et vous verse %d pièces d'or.") % [v.nom_tribu(), butin, tribut]
+		jeu.europe.tresor += butin
+		return texte + ("La capitale des %s tombe : %d pièces d'or dans les ruines. Terrifiée, toute la tribu " +
+				"se soumet et vous verse %d pièces d'or de tribut.") % [v.nom_tribu(), butin, tribut]
 	if v.genre == "ville":
 		# Une grande cité (Aztèques, Incas) : son or part en convoi de trésor.
 		jeu.creer_tresor(v.case, butin)
@@ -750,7 +791,7 @@ func _tour_guerrier(b: Brave) -> String:
 ## Défense du guerrier : 1, ×1,5 en forêt ou sur une colline, ×2 en montagne.
 func combattre_brave(u: Unite, b: Brave) -> String:
 	EffetCombat.jouer(jeu, b.case, u.type == "artillerie")
-	var a := Combat.puissance(jeu, u, true, u.case) * _bonus_conquete()
+	var a := Combat.puissance(jeu, u, true, u.case) * _bonus_conquete() * Combat.embuscade(jeu, u, b.case)
 	var d := b.force()
 	var carte := jeu.carte
 	if carte.relief_en(b.case.x, b.case.y) == 2:

@@ -165,6 +165,7 @@ func _construire_menu() -> Control:
 	var charger := _bouton("Charger une partie", _charger)
 	charger.disabled = not Sauvegarde.existe_une()
 	pile.add_child(charger)
+	pile.add_child(_bouton("Panthéon des gouverneurs", func() -> void: Pantheon.ouvrir(self)))
 	pile.add_child(_bouton("Plein écran / fenêtre  (F11)", ThemeJeu.basculer_plein_ecran))
 	pile.add_child(_bouton("Quitter", get_tree().quit))
 	return cadre

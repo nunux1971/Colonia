@@ -246,10 +246,57 @@ func _superposer(cible: Image, pos: Vector2i, coins: Array[String], presents: Ar
 func _amenagements(cible: Image, pos: Vector2i, carte: DonneesCarte, x: int, y: int) -> void:
 	if carte.est_eau(x, y):
 		return
+	if carte.fleuve_en(x, y) > 0:
+		_riviere(cible, pos, carte, x, y)
 	if carte.laboure_en(x, y) and _sol(carte, x, y) == carte.terrain_en(x, y):
 		cible.blend_rect(_labours[h32([x, y, 11]) % 2], RECT, pos)
 	if carte.route_en(x, y) and carte.relief_en(x, y) == 0:
 		_routes_de_la_case(cible, pos, carte, x, y)
+
+
+## Les couleurs d'un fleuve : la berge (terre mouillée), l'eau, et un reflet clair.
+const BERGE := Color(0.33, 0.29, 0.17)
+const EAU_FLEUVE := Color(0.20, 0.42, 0.74)
+const REFLET_FLEUVE := Color(0.50, 0.72, 0.95)
+
+
+## Un fleuve sur une case : un bras d'eau vers chaque voisin « en croix » qui est lui
+## aussi un fleuve, ou la mer (l'embouchure). On peint des rectangles : la berge un peu
+## plus large d'abord, l'eau ensuite, puis un mince reflet au milieu. Un grand fleuve
+## est plus large qu'une rivière. (Le cours serpente grâce aux coudes de son tracé.)
+func _riviere(cible: Image, pos: Vector2i, carte: DonneesCarte, x: int, y: int) -> void:
+	var largeur := 10 if carte.fleuve_en(x, y) == 2 else 6
+	var centre := Vector2i(DEMI, DEMI)
+	var bras: Array[Vector2i] = []
+	for d in DonneesCarte.CROIX:
+		var v: Vector2i = Vector2i(x, y) + d
+		if carte.dans_la_carte(v.x, v.y) and (carte.fleuve_en(v.x, v.y) > 0 or carte.est_eau(v.x, v.y)):
+			bras.append(d)
+	var case_rect := Rect2i(pos, Vector2i(TAILLE, TAILLE))
+	for couche in 3:
+		var e: int = [largeur + 4, largeur, 2][couche]          # épaisseur du trait
+		var couleur: Color = [BERGE, EAU_FLEUVE, REFLET_FLEUVE][couche]
+		var m := e / 2
+		var morceaux: Array[Rect2i] = [Rect2i(centre.x - m, centre.y - m, e, e)]    # le cœur
+		for d in bras:
+			# Chaque bras fait un coude : du centre (décalé) jusqu'à l'axe du milieu de la
+			# case, puis tout droit jusqu'au bord, où le bras du voisin reprend.
+			if d.x != 0:
+				morceaux.append(Rect2i(centre.x - m, mini(centre.y, DEMI) - m, e, absi(centre.y - DEMI) + e))
+				if d.x > 0:
+					morceaux.append(Rect2i(centre.x - m, DEMI - m, TAILLE - (centre.x - m), e))
+				else:
+					morceaux.append(Rect2i(0, DEMI - m, centre.x - m + e, e))
+			else:
+				morceaux.append(Rect2i(mini(centre.x, DEMI) - m, centre.y - m, absi(centre.x - DEMI) + e, e))
+				if d.y > 0:
+					morceaux.append(Rect2i(DEMI - m, centre.y - m, e, TAILLE - (centre.y - m)))
+				else:
+					morceaux.append(Rect2i(DEMI - m, 0, e, centre.y - m + e))
+		for r in morceaux:
+			var ici := Rect2i(r.position + pos, r.size).intersection(case_rect)
+			if ici.has_area():
+				cible.fill_rect(ici, couleur)
 
 
 ## Un tronçon de route vers chaque voisin qui a lui aussi une route, puis le carrefour.
@@ -290,7 +337,7 @@ func _decors_de_la_case(liste: PackedInt64Array, carte: DonneesCarte, x: int, y:
 		var ligne: int = LIGNE_ARBRE[genre]
 		var clairsemee := genre in ["palmiers", "broussailles"]
 		# Une route traverse la forêt : on laisse libre la croix centrale (la route y passe).
-		var route := carte.route_en(x, y)
+		var route := carte.route_en(x, y) or carte.fleuve_en(x, y) > 0
 		# Une grille de 3 × 3 emplacements, chacun un peu décalé au hasard ; quelques-uns
 		# restent vides pour que la forêt ne soit pas trop régulière.
 		for a in 3:

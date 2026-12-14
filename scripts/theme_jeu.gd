@@ -174,7 +174,10 @@ static func appliquer() -> void:
 static func grand_texte() -> bool:
 	# (Gardé en mémoire : on le demande souvent, inutile de relire le fichier à chaque fois.)
 	if _grand_texte < 0:
-		_grand_texte = 1 if reglage("grand_texte", false) else 0
+		# Par défaut : oui sur un petit écran (le Steam Deck : 1280 × 800), où le texte,
+		# réduit avec toute l'image, deviendrait difficile à lire.
+		var petit := DisplayServer.screen_get_size().y <= 820
+		_grand_texte = 1 if reglage("grand_texte", petit) else 0
 	return _grand_texte == 1
 
 

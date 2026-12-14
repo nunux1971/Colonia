@@ -60,6 +60,8 @@ const TEXTES := {
 		"Une tribu en colère a attaqué. Pour éviter que ça recommence : achetez leurs terres plutôt que de les prendre, offrez des marchandises (un chariot ou un navire chargé, au village), ne vous installez pas trop près.\n\nPour vous défendre : une palissade (défense ×2) et un soldat fortifié (F) dans chaque colonie exposée."],
 	"guerre": ["La guerre d'indépendance",
 		"L'armée du roi débarque par vagues près de vos colonies. Gardez vos soldats fortifiés derrière les murs (fort, forteresse) : les colonies acquises à la liberté se défendent mieux.\n\nAttaquez les troupes royales juste après leur débarquement, quand elles sont à découvert. Les cloches continuent de compter : une puissance étrangère peut venir vous aider."],
+	"manette": ["La manette",
+		"Le stick gauche déplace le curseur ; A (ou R2) clique — maintenu, avec le stick, il fait glisser. L2 fait un clic droit (ordres, menus).\n\nB : fermer / annuler.  X : fonder ou entrer.  Y : passer l'unité.  Start : fin du tour.  Select : l'aide.\nCroix : déplacer l'unité.  Stick droit : déplacer la carte.  LB / RB : zoom.  L3 : labourer.  R3 : route.\n\nSur l'écran tactile : un toucher = un clic, un appui long = un clic droit."],
 	"converti": ["Un converti",
 		"Votre mission porte ses fruits : un Amérindien converti a rejoint la colonie la plus proche du village (jusqu'à 10 cases). Il attend aux portes.\n\nUn converti connaît la terre : +1 aux champs, à la pêche, aux fourrures et aux plantations. Dans un atelier, il ne fait pas mieux qu'un serviteur."],
 	"independance": ["Vers l'indépendance",
@@ -112,7 +114,8 @@ func _fenetre(cle: String, parent: Node) -> void:
 		return
 	var fenetre := AcceptDialog.new()
 	fenetre.title = "Conseil — " + TEXTES[cle][0]
-	fenetre.dialog_text = TEXTES[cle][1]
+	# (Le conseil de la manette nomme déjà ses boutons : on ne le traduit pas.)
+	fenetre.dialog_text = TEXTES[cle][1] if cle == "manette" else Manette.traduire(TEXTES[cle][1])
 	fenetre.dialog_autowrap = true          # le texte va à la ligne tout seul
 	fenetre.ok_button_text = "Compris"
 	fenetre.add_button("Ne plus afficher les conseils", true, "couper")
