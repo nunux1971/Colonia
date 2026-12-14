@@ -1333,6 +1333,11 @@ func ouvrir_colonie(c: Colonie) -> void:
 	ecran_colonie.terres_indiennes = amerindiens.terres_indiennes()
 	ecran_colonie.ouvrir(c, carte, brouillard, cases_occupees(c), texture_carte,
 			unites_en.bind(c.case), transports_en.bind(c.case))
+	# Des unités attendent aux portes : comment les faire entrer, les équiper… (pas en même
+	# temps que le conseil de la première colonie : un seul conseil à la fois).
+	if Conseils.deja_vu("colonie") and unites_en(c.case).any(func(u: Unite) -> bool:
+			return not u.est_navire() and not u.type in ["chariot", "artillerie", "tresor"]):
+		conseils.montrer("portes", ecran_colonie)
 	conseils.montrer("colonie", ecran_colonie)
 
 
@@ -2383,6 +2388,13 @@ func fin_du_tour() -> void:
 	# Les Amérindiens : cadeaux, colère, raids.
 	for texte in amerindiens.tour():
 		nouvelles.append(texte)
+	# Un converti, un cadeau : la colonie qui les reçoit en parle dans ses nouvelles.
+	for n in amerindiens.nouvelles_colonies:
+		var c: Colonie = n[0]
+		nouvelles_colonies.append([c, n[1]])
+		c.nouvelles.append(n[1])
+		if "converti" in n[1]:
+			conseils.montrer("converti")
 	# Le roi : renforts, puis (après la déclaration) débarquements et attaques.
 	var alertes_guerre: Array[String] = []
 	for texte in independance.tour(alertes_guerre):

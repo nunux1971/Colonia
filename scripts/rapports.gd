@@ -257,15 +257,15 @@ func routes() -> void:
 ## « guerrier » le dessin d'un guerrier amérindien.
 const PAGES_UNITES := [
 	["Les navires", [
-		["caravelle", "", "Le navire du début : 2 cales (marchandises ou passagers). Lent et sans canon : évitez les corsaires."],
-		["marchand", "", "4 cales. Le cheval de trait du commerce entre l'Europe et vos colonies côtières."],
-		["galion", "", "6 cales, et le seul navire qui peut embarquer un convoi de trésor."],
-		["corsaire", "", "Rapide et armé : il attaque les navires étrangers sans déclarer la guerre. 2 cales."],
-		["fregate", "", "Le navire de guerre : forte attaque et défense, 4 cales. Protège vos routes maritimes."],
+		["caravelle", "", "Le navire du début : ses cales prennent marchandises ou passagers. Lent et sans canon : évitez les corsaires."],
+		["marchand", "", "Le cheval de trait du commerce entre l'Europe et vos colonies côtières."],
+		["galion", "", "Le plus grand navire de commerce, et le seul qui peut embarquer un convoi de trésor."],
+		["corsaire", "", "Rapide et armé : il attaque les navires étrangers sans déclarer la guerre."],
+		["fregate", "", "Le navire de guerre : forte attaque et défense. Elle protège vos routes maritimes."],
 		["vaisseau", "", "Le vaisseau de ligne de la marine royale : il arrive avec l'armée du roi pendant la guerre d'indépendance. On ne peut pas l'acheter."],
 	]],
 	["Les unités de terre", [
-		["chariot", "", "Transporte 2 lots de marchandises par la terre, entre les colonies (touche T : route commerciale automatique). Se construit dans une colonie (40 marteaux)."],
+		["chariot", "", "Transporte des marchandises par la terre, entre les colonies (touche T : route commerciale automatique). Se construit dans une colonie (40 marteaux)."],
 		["soldat", "", "Un colon armé de 50 mousquets. Fortifiez-le (F) dans une colonie pour la défendre, ou attaquez avec. Vaincu, il redevient colon."],
 		["dragon", "", "Un soldat à cheval (50 mousquets + 50 chevaux) : 4 mouvements, la meilleure unité terrestre. Vaincu, il redevient soldat."],
 		["artillerie", "", "Très forte en attaque et pour défendre une colonie, mais fragile en rase campagne. Se construit dans une colonie qui a une armurerie (192 marteaux, 40 outils) ou s'achète en Europe."],
@@ -403,6 +403,9 @@ func _fiche_unite(type: String, specialite: String, texte: String) -> Control:
 	explication.text = texte
 	explication.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	explication.custom_minimum_size.x = 680
+	# Le texte prend toute la largeur de la fiche (comme la ligne du nom au-dessus).
+	explication.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	colonne.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	colonne.add_child(explication)
 	ligne.add_child(colonne)
 	return ligne

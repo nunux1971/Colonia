@@ -29,6 +29,10 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
   (mouvements, cales, attaque / défense, prix en Europe), son utilité et où la placer —
   navires, unités de terre, colons, experts des champs, maîtres artisans — et une
   section sur l'équipement (outils, mousquets, chevaux).
+- **Infobulles qui expliquent** : dans la colonie, la souris immobile sur une unité aux
+  portes ou sur un habitant dit où il est le plus utile et tout ce qu'on peut en faire
+  (glisser vers un poste, embarquer, clic pour l'équiper, clic droit pour ses ordres,
+  touches du pionnier…). Un conseil présente les portes de la colonie.
 - **La molette fait défiler** les fenêtres trop longues pour l'écran (aide, annonces,
   rapports…) : le texte passe dans une zone à barre de défilement.
 
@@ -37,6 +41,9 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
   coupés à droite ; la fenêtre prend maintenant la taille de son contenu.
 - Règles du jeu : les titres des paragraphes, jaune pâle sur le parchemin, sont
   maintenant lisibles.
+- Un converti venu d'une mission (ou un cadeau d'une tribu amie) apparaissait sans
+  prévenir : il est maintenant annoncé dans les nouvelles de la colonie qui l'accueille,
+  avec un conseil la première fois.
 
 ### Règles
 - **La première colonie doit être au bord de la mer**, pour que les navires puissent y

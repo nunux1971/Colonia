@@ -322,9 +322,16 @@ func nombre_de_villages(tribu: String) -> int:
 
 # ================================================================== tour des Amérindiens
 
+## Ce qui arrive à une de nos colonies pendant le tour des Amérindiens (un converti, un
+## cadeau) : [colonie, texte]. Le jeu les met dans la fenêtre « Nouvelles des colonies »,
+## pour qu'elles ne passent pas inaperçues.
+var nouvelles_colonies: Array = []
+
+
 ## Un tour de jeu. Renvoie les nouvelles à afficher ; les raids vont aussi dans « alertes ».
 func tour() -> Array[String]:
 	var nouvelles: Array[String] = []
+	nouvelles_colonies.clear()
 	for v in villages.duplicate():
 		# Nos colonies à 3 cases ou moins les inquiètent ; le temps les apaise.
 		var proches := 0
@@ -352,7 +359,9 @@ func tour() -> Array[String]:
 				var bien: String = _au_hasard(["Nourriture", "Nourriture", v.produit])
 				var n := _hasard.randi_range(2, 6) * 10
 				amie.entrepot[bien] += n
-				nouvelles.append("Les %s offrent %d %s à %s en signe d'amitié." % [v.nom_tribu(), n, bien.to_lower(), amie.nom])
+				var cadeau := "Les %s offrent %d %s à %s en signe d'amitié." % [v.nom_tribu(), n, bien.to_lower(), amie.nom]
+				nouvelles.append(cadeau)
+				nouvelles_colonies.append([amie, cadeau])
 		# Hostiles : des guerriers partent sur le sentier de la guerre vers nos colonies.
 		elif v.alarme >= 75 and _hasard.randf() < 0.1 and _colonie_la_plus_proche(v.case, 8) != null:
 			var guerriers := 0
@@ -379,7 +388,10 @@ func tour() -> Array[String]:
 			var accueil := _colonie_la_plus_proche(v.case, 10)
 			if accueil:
 				jeu.creer_unite("colon", accueil.case, "converti")
-				nouvelles.append("Un converti de la mission des %s rejoint %s." % [v.nom_tribu(), accueil.nom])
+				var arrivee := ("Un converti de la mission des %s arrive aux portes de %s : mettez-le aux champs " +
+						"(+1 nourriture, fourrures, sucre, tabac, coton).") % [v.nom_tribu(), accueil.nom]
+				nouvelles.append(arrivee)
+				nouvelles_colonies.append([accueil, arrivee])
 	nouvelles.append_array(_tour_des_braves())
 	return nouvelles
 

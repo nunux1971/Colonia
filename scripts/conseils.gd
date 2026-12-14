@@ -32,6 +32,10 @@ const TEXTES := {
 		"Au-delà de sa capacité (100, puis 200 et 300 avec l'entrepôt et son agrandissement), la marchandise est perdue en fin de tour.\n\nVendez le surplus en Europe, chargez-le dans un chariot, ou construisez une douane, qui vend toute seule."],
 	"registre": ["Où sont mes unités ?",
 		"Avec le temps, les unités s'éparpillent. Touche U : le registre des unités — leur lieu, leur état, un filtre par sorte, et « Voir » pour y aller.\n\nLe filtre « Unités qui ne font rien » montre ce qui attend vos ordres."],
+	"portes": ["Les portes de la colonie",
+		"En bas à gauche, les unités qui attendent aux portes. Laissez la souris immobile sur l'une d'elles : son infobulle dit ce qu'elle sait faire et comment.\n\nGlisser sur une case ou un bâtiment : elle entre travailler.  Clic : l'équiper (mousquets, chevaux, outils) ou lui reprendre son équipement.  Clic droit : ses ordres.  Glisser un habitant sur les portes : il sort."],
+	"converti": ["Un converti",
+		"Votre mission porte ses fruits : un Amérindien converti a rejoint la colonie la plus proche du village (jusqu'à 10 cases). Il attend aux portes.\n\nUn converti connaît la terre : +1 aux champs, à la pêche, aux fourrures et aux plantations. Dans un atelier, il ne fait pas mieux qu'un serviteur."],
 	"independance": ["Vers l'indépendance",
 		"Une de vos colonies compte plus de 50 % de rebelles. Quand l'ensemble de vos colonies le permet, vous pourrez déclarer l'indépendance (menu Diplomatie, touche D).\n\nPréparez-vous : le roi enverra son armée. Fortifiez vos colonies et armez vos colons."],
 }

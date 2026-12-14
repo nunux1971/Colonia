@@ -191,6 +191,91 @@ func _oublier_habitant(h: Habitant) -> void:
 	fenetre.popup_centered()
 
 
+# ------------------------------------------------------------------ aide (infobulles)
+
+## Où un spécialiste donne le meilleur de lui-même (« » : nulle part en particulier).
+func _meilleur_poste(specialite: String) -> String:
+	match specialite:
+		"fermier":
+			return "Expert : sur une case de terre, il donne +2 de nourriture (prairie, plaine, labourée si possible)."
+		"pecheur":
+			return "Expert : sur une case d'eau, il donne +2 de nourriture (il faut des docks)."
+		"converti":
+			return "Converti : +1 aux champs, à la pêche, aux fourrures et aux plantations. Plutôt sur une case."
+		"serviteur":
+			return "Serviteur : bon aux champs, moins bon dans un atelier (2/3)."
+		"criminel":
+			return "Petit criminel : à mettre aux champs ; dans un atelier, il ne produit qu'un tiers."
+		"pionnier":
+			return "Expert : défriche, laboure et trace les routes deux fois plus vite. Il travaille sur la carte."
+		"eclaireur":
+			return "Expert : tire le meilleur des rumeurs et des ruines, parle aux chefs amérindiens."
+		"veteran", "continental":
+			return "Soldat d'élite : armé et fortifié, il défend la colonie."
+	for bien in Regles.METIERS_CASES:
+		if Regles.METIERS_CASES[bien] == specialite:
+			return "Expert : sur une case qui produit du %s, il en donne le double." % String(bien).to_lower()
+	for cle in Regles.METIERS_BATIMENTS:
+		if Regles.METIERS_BATIMENTS[cle] == specialite:
+			return "Expert : dans le bâtiment « %s », il produit le double." % colonie.nom_batiment(cle)
+	return ""
+
+
+## L'infobulle d'une unité aux portes : ce qu'elle est, et tout ce qu'on peut en faire.
+func _aide_portes(u: Unite) -> String:
+	var l := PackedStringArray()
+	var titre := u.nom()
+	if u.type == "pionnier":
+		titre += " (%d outils)" % u.outils
+	l.append(titre)
+	var poste := _meilleur_poste(u.specialite)
+	if poste != "":
+		l.append(poste)
+	l.append("")
+	l.append("• Glissez-le sur une case ou un bâtiment : il entre dans la colonie et y travaille.")
+	if (_navires_au_port.call() as Array).any(func(n: Unite) -> bool: return n.est_navire()):
+		l.append("• Glissez-le sur un navire au port : il embarque.")
+	var equipement := PackedStringArray()
+	if u.type in ["colon", "eclaireur"]:
+		equipement.append("armer (%d mousquets)" % Colonie.EQUIPEMENT_SOLDAT)
+	if u.type in ["colon", "soldat"]:
+		equipement.append("monter à cheval (%d chevaux)" % Colonie.EQUIPEMENT_DRAGON)
+	if u.type == "colon" or (u.type == "pionnier" and u.outils < Colonie.OUTILS_PIONNIER_MAX):
+		equipement.append("prendre des outils (%d à %d)" % [Colonie.OUTILS_PIONNIER_MIN, Colonie.OUTILS_PIONNIER_MAX])
+	if u.type in ["soldat", "dragon", "eclaireur", "pionnier"]:
+		equipement.append("rendre son équipement")
+	if u.peut_oublier_specialite():
+		equipement.append("oublier sa spécialité")
+	if not equipement.is_empty():
+		l.append("• Clic : " + ", ".join(equipement) + ".")
+		l.append("  (ou glissez des mousquets, chevaux ou outils de l'entrepôt sur lui)")
+	l.append("• Clic droit : ses ordres (fortifier, sentinelle, activer…).")
+	match u.type:
+		"pionnier":
+			l.append("• Sur la carte : P ou L pour défricher ou labourer, R pour une route (%d outils par travail)." \
+					% Unite.OUTILS_PAR_TRAVAIL)
+		"eclaireur":
+			l.append("• Sur la carte : visitez villages et ruines ; clic droit → exploration automatique.")
+		"soldat", "dragon":
+			l.append("• Fortifié (F) dans la colonie, il la défend ; sinon, il peut attaquer.")
+	return "\n".join(l)
+
+
+## L'infobulle d'un habitant (sur une case ou dans un bâtiment).
+func _aide_habitant(h: Habitant) -> String:
+	var l := PackedStringArray()
+	l.append(h.nom())
+	var poste := _meilleur_poste(h.specialite)
+	if poste != "":
+		l.append(poste)
+	l.append("")
+	l.append("• Glissez-le sur une autre case ou un autre bâtiment : il change de travail.")
+	l.append("• Glissez-le sur les portes (en bas) pour qu'il sorte, équipé ou non.")
+	l.append("• Clic droit : le faire sortir%s." % (", oublier sa spécialité" if h.specialite not in
+			["", "serviteur", "criminel", "converti"] and Regles.SPECIALITES.has(h.specialite) else ""))
+	return "\n".join(l)
+
+
 ## Le menu « que devient-il en sortant ? ». abandon : c'est le dernier colon.
 func _menu_sortie(h: Habitant, abandon: bool) -> void:
 	var stock: Dictionary = colonie.entrepot
@@ -870,8 +955,7 @@ func _case(d: Vector2i, r: Dictionary) -> Control:
 		pastille.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		zone.add_child(pastille)
 
-		var jeton := _jeton(Unite.sprite(h.type, h.specialite), {"habitant": h}, zone,
-				"%s : faites-le glisser vers un autre poste" % h.nom())
+		var jeton := _jeton(Unite.sprite(h.type, h.specialite), {"habitant": h}, zone, _aide_habitant(h))
 		jeton.position = Vector2((TAILLE_CASE - TAILLE_JETON) / 2.0, 4)
 		jeton.clic_droit = _menu_habitant.bind(h)
 		zone.add_child(jeton)
@@ -945,7 +1029,7 @@ func _portes() -> Control:
 		# Navires, chariots et canons ne deviennent pas des habitants : pas aux portes.
 		if u.est_navire() or u.type in ["chariot", "artillerie", "tresor"]:
 			continue
-		var j := _jeton_unite(u, portes, "%s : glissez-le vers un poste pour qu'il s'installe" % u.nom())
+		var j := _jeton_unite(u, portes, _aide_portes(u))
 		# Le jeton accepte lui-même les marchandises : c'est ainsi qu'on équipe une unité.
 		j.accepte = _accepte_bien
 		j.recoit = _depot_equipement.bind(u)
@@ -1131,8 +1215,7 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 		var place := Vector2(10 + i * 60, 82)
 		if i < occupants.size():
 			var h := occupants[i]
-			var j := _jeton(Unite.sprite(h.type, h.specialite), {"habitant": h}, zone,
-					"%s : faites-le glisser vers un autre poste" % h.nom())
+			var j := _jeton(Unite.sprite(h.type, h.specialite), {"habitant": h}, zone, _aide_habitant(h))
 			j.position = place
 			j.clic_droit = _menu_habitant.bind(h)
 			zone.add_child(j)
