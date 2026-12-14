@@ -12,6 +12,41 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.12.0 — 14 décembre 2026 — conseils et port d'Europe
+
+### Nouveautés
+- **Aide contextuelle** : votre secrétaire donne un conseil la première fois que quelque
+  chose arrive — début de partie, premier débarquement, première colonie, premier passage
+  en Europe, premier village, première ruine, premier pionnier, premier éclaireur, Congrès,
+  entrepôt plein, registre des unités, cap des 50 % de rebelles. Chaque conseil ne
+  s'affiche qu'une fois (« Compris » / « Ne plus afficher les conseils ») ; menu Jeu :
+  « Conseils oui / non » et « Revoir tous les conseils ».
+- **Le port d'Europe redessiné** en une seule scène : les quais, la taverne, l'arsenal et
+  l'académie, la mer où l'on voit les navires faire la traversée, les cales des navires
+  accostés.
+- **Hymne espagnol** : la Marcha Real, réécrite d'après la partition.
+- **Colonizopédie des unités illustrée** : chaque unité avec son dessin, ses chiffres
+  (mouvements, cales, attaque / défense, prix en Europe), son utilité et où la placer —
+  navires, unités de terre, colons, experts des champs, maîtres artisans — et une
+  section sur l'équipement (outils, mousquets, chevaux).
+- **La molette fait défiler** les fenêtres trop longues pour l'écran (aide, annonces,
+  rapports…) : le texte passe dans une zone à barre de défilement.
+
+### Corrections
+- Colonizopédie : les tableaux (ressources, constructions, pères fondateurs…) étaient
+  coupés à droite ; la fenêtre prend maintenant la taille de son contenu.
+- Règles du jeu : les titres des paragraphes, jaune pâle sur le parchemin, sont
+  maintenant lisibles.
+
+### Règles
+- **La première colonie doit être au bord de la mer**, pour que les navires puissent y
+  accoster.
+
+### Technique
+- Passage à **Godot 4.8**.
+
+---
+
 ## 0.11.0 — 13 décembre 2026 — une ville vivante
 
 ### Nouveautés

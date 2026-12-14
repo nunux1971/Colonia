@@ -116,6 +116,10 @@ var graine_partie := 0
 
 
 ## _ready est appelé une fois, quand la scène est chargée et que tous les nœuds existent.
+## L'aide contextuelle : les conseils de votre secrétaire (voir conseils.gd).
+var conseils := Conseils.new(self)
+
+
 func _ready() -> void:
 	# Partie sauvegardée à reprendre, ou nouvelle partie ?
 	var sauvegarde := partie_a_charger
@@ -389,6 +393,7 @@ func nouvelle_partie() -> void:
 			% [annee(), caravelle.nom().to_lower()]
 	if eclaireur_offert:
 		texte += "   Un éclaireur vous attend sur les quais d'Europe."
+	conseils.montrer("debut")         # (il passera après l'annonce de l'arrivée)
 	if graine_partie != 0:
 		# La graine permet de rejouer exactement la même carte (réglage « graine » de Jeu).
 		texte += "   (Carte n° %d)" % graine_partie
@@ -532,6 +537,10 @@ func selectionner(u: Unite) -> void:
 		unite_active.z_index = 0
 	unite_active = u
 	if u:
+		if u.type == "pionnier":
+			conseils.montrer("pionnier")
+		elif u.type == "eclaireur":
+			conseils.montrer("eclaireur")
 		u.selectionnee = true
 		# z_index : ordre d'affichage. L'unité active passe devant les autres de sa case.
 		u.z_index = 1
@@ -1047,6 +1056,8 @@ func debarquer_tout(navire: Unite, cible: Vector2i) -> void:
 	for p in passagers:
 		navire.debarquer(p, cible)
 		brouillard.reveler(cible, p.portee_vue())
+	if colonies.is_empty() and not passagers.is_empty():
+		conseils.montrer("terre")
 	amerindiens.verifier_contact(cible)
 	afficher_message("Vos hommes débarquent sur le rivage !")
 	if not passagers.is_empty():
@@ -1071,6 +1082,7 @@ func _terre_inconnue_autour(centre: Vector2i, rayon: int) -> bool:
 ## Une unité entre dans un village amérindien : une fenêtre propose ce qu'elle peut y faire.
 ## Le bouton « Partir » ne coûte rien ; toute autre action termine le tour de l'unité.
 func visiter_village(u: Unite, v: Village) -> void:
+	conseils.montrer("village")        # (il attendra la fin de la visite)
 	v.visite = true
 	amerindiens.rencontrer(v.tribu)
 	var texte := v.description() + "\n\n"
@@ -1321,6 +1333,7 @@ func ouvrir_colonie(c: Colonie) -> void:
 	ecran_colonie.terres_indiennes = amerindiens.terres_indiennes()
 	ecran_colonie.ouvrir(c, carte, brouillard, cases_occupees(c), texture_carte,
 			unites_en.bind(c.case), transports_en.bind(c.case))
+	conseils.montrer("colonie", ecran_colonie)
 
 
 ## Les navires du joueur sur une case (au port d'une colonie, par exemple).
@@ -1636,6 +1649,7 @@ func ouvrir_europe() -> void:
 		afficher_message("Depuis la déclaration d'indépendance, les ports d'Europe nous sont fermés.")
 		return
 	ecran_europe.ouvrir(europe, fabriquer_unite, _jeter_a_la_mer)
+	conseils.montrer("europe", ecran_europe)
 
 
 ## Le registre des unités (touche U). Gardé dans une variable : c'est un RefCounted,
@@ -1852,6 +1866,17 @@ func raison_refus_fondation(u: Unite) -> String:
 		var distance := maxi(absi(c.case.x - u.case.x), absi(c.case.y - u.case.y))
 		if distance == 1:
 			return "Trop près de %s : éloignez-vous d'au moins une case." % c.nom
+	# La PREMIÈRE colonie doit être au bord de la mer : sans port, impossible de
+	# commercer avec l'Europe ni d'accueillir les navires (il n'y aurait plus d'issue).
+	if colonies.is_empty() and not existe_colonie_en(u.case):
+		var cotiere := false
+		for d in Colonie.VOISINES:
+			var v: Vector2i = u.case + d
+			if carte.dans_la_carte(v.x, v.y) and carte.est_eau(v.x, v.y):
+				cotiere = true
+				break
+		if not cotiere:
+			return "Votre première colonie doit être au bord de la mer, pour que vos navires puissent y accoster."
 	var voisin := amerindiens.village_proche(u.case, 1)
 	if voisin:
 		return "Trop près du %s : éloignez-vous d'une case." % voisin.titre().to_lower()
@@ -1859,6 +1884,10 @@ func raison_refus_fondation(u: Unite) -> String:
 		if maxi(absi(c.case.x - u.case.x), absi(c.case.y - u.case.y)) < 2:
 			return "Trop près de la colonie %s de %s." % [Regles.nation(c.proprietaire)["adjectif"], c.nom]
 	return ""
+
+
+func existe_colonie_en(case: Vector2i) -> bool:
+	return colonie_en(case) != null
 
 
 ## Touche B : fonder une colonie, ou rejoindre celle qui est sur la case.
@@ -2071,6 +2100,17 @@ func _rapport_colonies(lignes: Array) -> void:
 
 
 ## Menu Jeu : la fenêtre des nouvelles des colonies, oui ou non.
+func basculer_conseils() -> void:
+	var oui: bool = not Conseils.actifs()
+	ThemeJeu.enregistrer_reglage("conseils", oui)
+	afficher_message("Conseils : %s." % ("oui" if oui else "non"))
+
+
+func revoir_conseils() -> void:
+	Conseils.revoir_tout()
+	afficher_message("Les conseils reviendront, chacun au bon moment.")
+
+
 func basculer_rapport_colonies() -> void:
 	var oui: bool = not ThemeJeu.reglage("nouvelles_carte", true)
 	ThemeJeu.enregistrer_reglage("nouvelles_carte", oui)
@@ -2383,6 +2423,17 @@ func fin_du_tour() -> void:
 		_nouvelles_en_attente = nouvelles_colonies
 	annoncer_rencontres()
 	annoncer_diplomatie()
+	# Les conseils liés à la marche de la partie.
+	for n in nouvelles:
+		if "plein :" in n:
+			conseils.montrer("entrepot")
+			break
+	if unites.size() >= 10:
+		conseils.montrer("registre")
+	for c in colonies:
+		if c.soutien() >= 50:
+			conseils.montrer("independance")
+			break
 	# Les raids méritent une fenêtre : on pourrait ne pas voir la ligne de message.
 	if not amerindiens.alertes.is_empty():
 		Sons.jouer("tambour")
@@ -2491,6 +2542,7 @@ func _sur_action_diplomatie(action: StringName, fenetre: AcceptDialog) -> void:
 func _fouiller(u: Unite) -> void:
 	var recit := rumeurs.explorer(u)
 	if recit != "":
+		conseils.montrer("ruine")
 		Sons.jouer("or" if "or !" in recit else "decouverte")
 		afficher_message(recit)
 		if jouvence_a_choisir > 0:
@@ -2558,6 +2610,7 @@ func _sur_congres_ferme() -> void:
 ## Touche K : les activités du Congrès (cloches, sentiment, armée du roi, pères fondateurs).
 func ouvrir_activites_congres() -> void:
 	ecran_congres.ouvrir_activites()
+	conseils.montrer("congres", ecran_congres)
 
 
 func _choisir_pere(cle: String) -> void:

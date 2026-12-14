@@ -157,6 +157,61 @@ static func appliquer() -> void:
 	defaut.merge_with(creer())
 	defaut.default_font = charger_police()
 	defaut.default_font_size = TAILLE
+	# Toutes les fenêtres de dialogue, dès qu'elles entrent dans l'arbre des nœuds : si leur
+	# texte est trop long pour l'écran, il défilera (molette ou barre). Voir plus bas.
+	if not _surveillance:
+		_surveillance = true
+		(Engine.get_main_loop() as SceneTree).node_added.connect(_sur_noeud_ajoute)
+
+
+# ------------------------------------------------------------------ textes longs
+
+## Une seule surveillance, même si appliquer() est appelée à chaque changement de scène.
+static var _surveillance := false
+
+## Au-delà de cette part de la hauteur de l'écran, le texte d'une fenêtre défile.
+const PART_ECRAN := 0.6
+
+
+static func _sur_noeud_ajoute(n: Node) -> void:
+	if n is AcceptDialog:              # (les ConfirmationDialog en sont aussi)
+		rendre_defilable(n)
+		# Un texte changé plus tard, juste avant l'ouverture : on vérifie encore.
+		var verifier := _avant_ouverture.bind(n)
+		if not (n as AcceptDialog).about_to_popup.is_connected(verifier):
+			(n as AcceptDialog).about_to_popup.connect(verifier)
+
+
+static func _avant_ouverture(f: AcceptDialog) -> void:
+	if rendre_defilable(f):
+		# La taille de la fenêtre a déjà été calculée pour le long texte : on la refait.
+		(func() -> void:
+			if is_instance_valid(f):
+				f.reset_size()
+				f.move_to_center()).call_deferred()
+
+
+## Le texte d'une fenêtre trop haut pour l'écran passe dans une zone qui défile : la
+## molette de la souris le fait avancer, une barre apparaît à droite. Rend vrai si on
+## l'a fait.
+static func rendre_defilable(f: AcceptDialog) -> bool:
+	if f.dialog_text == "" or f.dialog_autowrap:
+		return false
+	var haut_max: float = f.get_tree().root.get_visible_rect().size.y * PART_ECRAN
+	if f.get_label().get_minimum_size().y <= haut_max:
+		return false
+	var etiquette := Label.new()
+	etiquette.text = f.dialog_text
+	var defile := ScrollContainer.new()
+	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	defile.add_child(etiquette)
+	f.dialog_text = ""
+	f.get_label().visible = false
+	f.add_child(defile)
+	var taille := etiquette.get_minimum_size()
+	# + 24 : la place de la barre de défilement, pour ne pas couper la fin des lignes.
+	defile.custom_minimum_size = Vector2(taille.x + 24, minf(taille.y, haut_max))
+	return true
 
 
 static func creer() -> Theme:

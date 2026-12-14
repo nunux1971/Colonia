@@ -263,11 +263,15 @@ func rafraichir() -> void:
 		_navire_choisi = europe.navires_au_port[0] if not europe.navires_au_port.is_empty() else null
 	var tableau := _nouveau_tableau()
 	_poser(tableau, _en_tete(), Rect2(0, 0, LARGEUR, 44))
-	_poser(tableau, _boutons_droite(), Rect2(1380, 70, 200, 0))
-	_poser(tableau, _cadre_voyages("En route vers l'Europe", "europe"), Rect2(16, 560, 400, 230))
-	_poser(tableau, _cadre_voyages("Vers le Nouveau Monde", "amerique"), Rect2(428, 560, 400, 230))
-	_poser(tableau, _cadre_port(), Rect2(840, 560, 420, 330))
-	_poser(tableau, _quais(), Rect2(1272, 730, 320, 150))
+	# Comme dans l'original, le port est une SCÈNE : les trois bâtiments du quai sont les
+	# boutons, les colons attendent sur le quai, les navires accostent devant, et ceux en
+	# traversée voguent sur la mer, à gauche (voir generer_port.py pour le décor).
+	_batiments_du_quai(tableau)
+	_poser(tableau, _mer("Vers le Nouveau Monde", "amerique"), Rect2(16, 420, 780, 170))
+	_poser(tableau, _mer("En route vers l'Europe", "europe"), Rect2(16, 610, 780, 170))
+	_poser(tableau, _quais(), Rect2(830, 520, 760, 96))
+	_poser(tableau, _navires_accostes(), Rect2(830, 664, 760, 118))
+	_poser(tableau, _cales_du_navire(), Rect2(830, 786, 760, 104))
 	var message := _label(_texte_message, 15, Color(1, 0.96, 0.82), true)
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_poser(tableau, message, Rect2(20, 892, 1240, 26))
@@ -351,6 +355,187 @@ func _titre_cadre(texte: String) -> Label:
 	var l := _label(texte, 18, Color(1, 0.97, 0.86), true)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return l
+
+
+## ------------------------------------------------------------------ la scène du port
+
+## Les trois bâtiments du quai, dessinés dans le décor : une zone cliquable sur chacun, et
+## une plaque avec son nom. [titre, place à l'écran, fenêtre à ouvrir, infobulle].
+func _batiments_du_quai(tableau: Control) -> void:
+	# [titre, zone cliquable, fenêtre, infobulle, place de la plaque (au-dessus du toit)]
+	for b in [["Taverne · recruter", Rect2(862, 462, 166, 78), _fenetre_recrutement,
+				"La taverne : recrutez parmi les candidats qui veulent partir.", Vector2(846, 410)],
+			["Arsenal · acheter", Rect2(1030, 470, 244, 70), _fenetre_arsenal,
+				"L'arsenal : achetez des navires, de l'artillerie.", Vector2(1066, 448)],
+			["Académie · former", Rect2(1308, 404, 264, 136), _fenetre_formation,
+				"L'académie : faites former des experts (fermier, forgeron, homme d'État…).", Vector2(1352, 360)]]:
+		var zone := Control.new()
+		zone.mouse_filter = Control.MOUSE_FILTER_STOP
+		zone.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		zone.tooltip_text = b[3] + "\nClic : ouvrir."
+		var action: Callable = b[2]
+		zone.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				action.call())
+		_poser(tableau, zone, b[1])
+		# La plaque : un petit panneau de bois au-dessus du bâtiment.
+		var plaque := PanelContainer.new()
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.36, 0.22, 0.12, 0.92)
+		st.border_color = Color(0.85, 0.7, 0.4)
+		st.set_border_width_all(2)
+		st.set_corner_radius_all(4)
+		st.content_margin_left = 8
+		st.content_margin_right = 8
+		plaque.add_theme_stylebox_override("panel", st)
+		plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plaque.add_child(_label(b[0], 15, Color(1, 0.92, 0.7)))
+		var ou: Vector2 = b[4]
+		_poser(tableau, plaque, Rect2(ou, Vector2(0, 26)))
+
+
+## La mer, à gauche : les navires qui traversent, à leur place sur la route (plus ils
+## approchent du but, plus ils avancent). Le dessin a la proue à droite : on le retourne
+## pour ceux qui filent vers l'ouest. La bande « Vers le Nouveau Monde » est aussi une
+## zone de dépôt : y lâcher un navire du port le fait partir.
+func _mer(titre: String, vers: String) -> Control:
+	var zone: Control
+	if vers == "amerique":
+		zone = _zone_panneau(PARCHEMIN, func(data: Dictionary) -> bool:
+				return data.has("unite") and data["unite"] in europe.navires_au_port,
+				func(data: Dictionary) -> void: faire_partir(data["unite"]))
+		zone.add_theme_stylebox_override("panel", StyleBoxEmpty.new())    # la mer elle-même, sans cadre
+		zone.tooltip_text = "Glissez ici un navire du port pour le faire partir vers le Nouveau Monde."
+	else:
+		zone = PanelContainer.new()
+		zone.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	var t := _titre_cadre(("◄  " if vers == "amerique" else "") + titre + ("  ►" if vers == "europe" else ""))
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var plan := Control.new()
+	plan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pile := VBoxContainer.new()
+	pile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pile.add_child(t)
+	plan.custom_minimum_size = Vector2(760, 120)
+	pile.add_child(plan)
+	zone.add_child(pile)
+	var duree := maxi(1, Europe.duree_traversee())
+	var rang := 0
+	for v in europe.voyages:
+		if v["vers"] != vers:
+			continue
+		var navire: Unite = v["navire"]
+		var tours: int = v["tours"]
+		var avance := clampf(1.0 - float(tours) / duree, 0.0, 1.0)
+		var x := 640.0 - avance * 600.0 if vers == "amerique" else 20.0 + avance * 600.0
+		var image := _image(Unite.sprite(navire.type, navire.specialite), 96, TextureRect.STRETCH_SCALE)
+		image.flip_h = vers == "amerique"
+		image.position = Vector2(x, (rang % 2) * 14.0)
+		image.tooltip_text = "%s : encore %d tour%s." % [navire.nom(), tours, "s" if tours > 1 else ""]
+		image.mouse_filter = Control.MOUSE_FILTER_PASS
+		plan.add_child(image)
+		var texte := _label("%d tour%s" % [tours, "s" if tours > 1 else ""], 13, Color.WHITE, true)
+		texte.position = Vector2(x + 20, 92 + (rang % 2) * 14.0)
+		plan.add_child(texte)
+		rang += 1
+	if rang == 0:
+		var vide := _label("Aucun navire." if vers == "europe" else "Aucun navire — glissez-en un ici pour le faire partir.",
+				13, Color(1, 1, 1, 0.8), true)
+		vide.position = Vector2(20, 40)
+		plan.add_child(vide)
+	return zone
+
+
+## Les navires accostés au quai, en grand. Un clic en choisit un (encadré de blanc) :
+## c'est lui qu'on charge, dans la rangée de cales en dessous. On peut aussi lâcher sur
+## un navire une marchandise du marché, ou une unité des quais. Clic droit : tout décharger.
+func _navires_accostes() -> Control:
+	var rangee := HBoxContainer.new()
+	rangee.add_theme_constant_override("separation", 10)
+	if europe.navires_au_port.is_empty():
+		var vide := _titre_cadre("Aucun navire au port.  (En haute mer, la touche V fait voile vers l'Europe.)")
+		rangee.add_child(vide)
+		return rangee
+	for navire in europe.navires_au_port:
+		var zone := _zone_panneau(PARCHEMIN_FONCE, _accepte_navire, _depot_navire.bind(navire))
+		zone.add_theme_stylebox_override("panel", _verre(0.3 if navire == _navire_choisi else 0.0))
+		if navire != _navire_choisi:
+			var st := _verre(0.0)
+			st.border_color = Color(1, 1, 1, 0.0)
+			zone.add_theme_stylebox_override("panel", st)
+		zone.clic_droit = tout_decharger.bind(navire)
+		var j := _jeton(Unite.sprite(navire.type, navire.specialite), {"unite": navire}, zone,
+				"%s\nClic : le charger.  Clic droit : tout décharger.\nGlissez-le sur la mer, à gauche, pour le faire partir." % navire.nom())
+		j.custom_minimum_size = Vector2(96, 96)
+		j.size = Vector2(96, 96)
+		j.clic = func() -> void:
+			_navire_choisi = navire
+			_apres("")
+		zone.add_child(j)
+		rangee.add_child(zone)
+	return rangee
+
+
+## Les cales du navire choisi, comme au port de la colonie : les cales libres noires à
+## flèche, les places que le navire n'a pas en caisses ; et le bouton du départ.
+func _cales_du_navire() -> Control:
+	var cadre := PanelContainer.new()
+	cadre.add_theme_stylebox_override("panel", _verre(0.15))
+	var choisi := _navire_choisi
+	if choisi == null:
+		return cadre
+	var pile := VBoxContainer.new()
+	pile.add_theme_constant_override("separation", 2)
+	cadre.add_child(pile)
+	var haut := HBoxContainer.new()
+	haut.add_child(_titre_cadre("Charger : %s   (%d / %d)" % [choisi.nom(), choisi.capacite() - choisi.places_libres(),
+			choisi.capacite()]))
+	var ressort := Control.new()
+	ressort.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	haut.add_child(ressort)
+	var bouton := Button.new()
+	bouton.text = "Partir pour le Nouveau Monde"
+	bouton.pressed.connect(faire_partir.bind(choisi))
+	haut.add_child(bouton)
+	pile.add_child(haut)
+	var cales_zone := _zone_panneau(PARCHEMIN, _accepte_navire, _depot_navire.bind(choisi))
+	cales_zone.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	cales_zone.clic_droit = tout_decharger.bind(choisi)
+	var cales := HBoxContainer.new()
+	cales.add_theme_constant_override("separation", 2)
+	cales.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cales_zone.add_child(cales)
+	var libre := load(ThemeJeu.DOSSIER + "cale_libre.png") as Texture2D
+	var caisse := load(ThemeJeu.DOSSIER + "caisse.png") as Texture2D
+	for p in choisi.cargaison:
+		cales.add_child(_cale(_jeton_unite(p, cales_zone, "%s : glissez-le vers le quai pour qu'il débarque" % p.nom()), libre))
+	for i in choisi.marchandises.size():
+		var cale: Dictionary = choisi.marchandises[i]
+		cales.add_child(_cale(_glissable(cale["bien"], str(cale["quantite"]), {"cale": i, "navire": choisi},
+				"%d %s : glissez vers le marché pour vendre (%d pièces l'unité)"
+				% [cale["quantite"], String(cale["bien"]).to_lower(), europe.prix_vente(cale["bien"])], Color.WHITE), libre))
+	for i in choisi.places_libres():
+		cales.add_child(_image(libre, 64, TextureRect.STRETCH_SCALE))
+	for i in maxi(0, 6 - choisi.capacite()):
+		cales.add_child(_image(caisse, 64, TextureRect.STRETCH_SCALE))
+	pile.add_child(cales_zone)
+	return cadre
+
+
+## Une cale occupée : le fond noir (assombri), et dessus ce qu'elle contient.
+func _cale(contenu: Control, fond: Texture2D) -> Control:
+	var case := Control.new()
+	case.custom_minimum_size = Vector2(64, 64)
+	case.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var image := _image(fond, 64, TextureRect.STRETCH_SCALE)
+	image.modulate = Color(0.55, 0.55, 0.55)
+	case.add_child(image)
+	contenu.position = Vector2.ZERO
+	contenu.size = Vector2(64, 64)
+	if contenu is BoxContainer:
+		(contenu as BoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+	case.add_child(contenu)
+	return case
 
 
 ## Les navires en pleine traversée, dans un sens ou dans l'autre.
@@ -467,8 +652,10 @@ func _quais() -> Control:
 	pile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pile.alignment = BoxContainer.ALIGNMENT_END          # les colons « posés » sur le ponton
 	zone.add_child(pile)
-	var titre := _titre_cadre("Sur les quais" if not europe.quais.is_empty() else "Quais vides")
-	pile.add_child(titre)
+	# (Sur la scène du port, les colons se tiennent sur le quai : le titre ne s'affiche
+	# que quand il n'y a personne.)
+	if europe.quais.is_empty():
+		pile.add_child(_titre_cadre("Quai vide : les colons recrutés ou formés attendent ici."))
 	var rangee := HFlowContainer.new()
 	rangee.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rangee.add_theme_constant_override("h_separation", 2)

@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://d0tr744qssctk"]
 
-[ext_resource type="Script" path="res://scripts/ecran_titre.gd" id="1_titre"]
+[ext_resource type="Script" uid="uid://bj6iq2o4740xy" path="res://scripts/ecran_titre.gd" id="1_titre"]
 
-[node name="Titre" type="Control"]
+[node name="Titre" type="Control" unique_id=941522409]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

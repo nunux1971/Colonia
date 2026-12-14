@@ -460,18 +460,24 @@ def hymne_hollande():
 
 
 def hymne_espagne():
-    """La Marcha Real (1761), marche de grenadiers, sans paroles."""
-    chant = [
-        ("C5", 2), ("G4", 1.5), ("E4", 0.5),
-        ("C4", 1), ("E4", 1), ("G4", 1), ("C5", 1),
-        ("E5", 2), ("D5", 1.5), ("C5", 0.5),
-        ("B4", 2), ("G4", 2),
-        ("A4", 1.5), ("B4", 0.5), ("C5", 1), ("A4", 1),
-        ("G4", 1.5), ("F4", 0.5), ("E4", 1), ("C4", 1),
-        ("D4", 1), ("E4", 0.5), ("F4", 0.5), ("G4", 1), ("B4", 1),
-        ("C5", 3), (None, 1),
-    ]
-    return hymne(chant, "C", 0.45)
+    """La Marcha Real (Manuel de Espinosa, 1761 : la « Marcha Granadera »), sans paroles.
+    Les 16 mesures de l'hymne (AABB), en si bémol majeur, à 76 noires à la minute.
+    Les notes ont été relevées sur la partition de flûte de flutetunes.com (son fichier
+    MIDI, outils/marcha-real.mid). La mélodie de 1761 est dans le domaine public (seules
+    les harmonisations modernes sont protégées) ; l'accompagnement est le nôtre."""
+    a1 = [("Bb4", 1), ("F4", 1), ("D5", 1), ("Bb4", 0.5), ("F5", 0.5),
+          ("Eb5", 0.5), ("D5", 0.5), ("C5", 0.5), ("Bb4", 0.5), ("Bb4", 0.5), ("A4", 0.5), ("G4", 0.5), ("F4", 0.5),
+          ("Bb4", 1), ("C5", 1), ("D5", 1), (None, 0.5), ("F5", 0.5),
+          ("Eb5", 0.5), ("D5", 0.5), ("C5", 0.5), ("Bb4", 0.5)]
+    # Fin de la première phrase : un fa tenu, puis un petit trait de trois notes (fa sol la).
+    a = a1 + [("F5", 1), (None, 0.75), ("F4", 1 / 12), ("G4", 1 / 12), ("A4", 1 / 12)] \
+        + a1 + [("F5", 2)]
+    b1 = [("F5", 1), ("D5", 0.75), ("F5", 0.25), ("Eb5", 1), ("C5", 0.75), ("Eb5", 0.25),
+          ("D5", 1), ("Bb4", 0.75), ("D5", 0.25), ("C5", 0.5), ("F4", 0.5), ("G4", 0.5), ("A4", 0.5),
+          ("Bb4", 1), ("C5", 1), ("D5", 0.75), ("Eb5", 0.25), ("F5", 0.5), ("Eb5", 0.5),
+          ("D5", 1), ("C5", 1), ("Bb4", 1), (None, 1)]
+    chant = a + b1 + b1
+    return hymne(chant, "A#", 60 / 76)       # 76 noires à la minute, comme la version officielle
 
 
 HYMNES = {"france": hymne_france, "angleterre": hymne_angleterre,

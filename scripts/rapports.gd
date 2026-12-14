@@ -42,13 +42,19 @@ func fenetre(titre: String, intro: String, entetes: Array, lignes: Array) -> voi
 			for c in ligne:
 				grille.add_child(_cellule(c, false))
 		pile.add_child(defile)
-		# Assez grand pour le tableau, mais jamais plus que l'écran.
-		var ecran := jeu.get_viewport_rect().size
-		defile.custom_minimum_size = Vector2(
-				minf(ecran.x - 160, 60 + entetes.size() * 110), minf(ecran.y - 260, 40 + (lignes.size() + 1) * 26))
 	f.confirmed.connect(f.queue_free)
 	f.canceled.connect(f.queue_free)
 	jeu.add_child(f)
+	if not entetes.is_empty():
+		# La fenêtre est dans l'arbre : la police est connue, on peut MESURER le tableau
+		# (plutôt que deviner sa taille). Assez grand pour tout montrer, mais jamais plus
+		# que l'écran : au-delà, la molette (ou les barres) fait défiler.
+		var defile: ScrollContainer = pile.get_child(pile.get_child_count() - 1)
+		var besoin: Vector2 = defile.get_child(0).get_minimum_size()
+		var ecran := jeu.get_viewport_rect().size
+		# + 20 : la place de la barre de défilement verticale (sinon elle cache la fin
+		# des lignes et fait apparaître une barre horizontale inutile).
+		defile.custom_minimum_size = Vector2(minf(ecran.x - 120, besoin.x + 20), minf(ecran.y - 240, besoin.y))
 	f.popup_centered()
 
 
@@ -245,23 +251,166 @@ func routes() -> void:
 
 # ================================================================== Colonizopédie
 
+## La page des unités, illustrée : chaque unité avec son dessin, ce qu'elle sait faire et
+## où la mettre au travail. Les sections : [titre, [entrées]] ; une entrée :
+## [type, spécialité, texte]. Le type « @Outils » désigne une icône de marchandise,
+## « guerrier » le dessin d'un guerrier amérindien.
+const PAGES_UNITES := [
+	["Les navires", [
+		["caravelle", "", "Le navire du début : 2 cales (marchandises ou passagers). Lent et sans canon : évitez les corsaires."],
+		["marchand", "", "4 cales. Le cheval de trait du commerce entre l'Europe et vos colonies côtières."],
+		["galion", "", "6 cales, et le seul navire qui peut embarquer un convoi de trésor."],
+		["corsaire", "", "Rapide et armé : il attaque les navires étrangers sans déclarer la guerre. 2 cales."],
+		["fregate", "", "Le navire de guerre : forte attaque et défense, 4 cales. Protège vos routes maritimes."],
+		["vaisseau", "", "Le vaisseau de ligne de la marine royale : il arrive avec l'armée du roi pendant la guerre d'indépendance. On ne peut pas l'acheter."],
+	]],
+	["Les unités de terre", [
+		["chariot", "", "Transporte 2 lots de marchandises par la terre, entre les colonies (touche T : route commerciale automatique). Se construit dans une colonie (40 marteaux)."],
+		["soldat", "", "Un colon armé de 50 mousquets. Fortifiez-le (F) dans une colonie pour la défendre, ou attaquez avec. Vaincu, il redevient colon."],
+		["dragon", "", "Un soldat à cheval (50 mousquets + 50 chevaux) : 4 mouvements, la meilleure unité terrestre. Vaincu, il redevient soldat."],
+		["artillerie", "", "Très forte en attaque et pour défendre une colonie, mais fragile en rase campagne. Se construit dans une colonie qui a une armurerie (192 marteaux, 40 outils) ou s'achète en Europe."],
+		["tresor", "", "L'or d'une cité oubliée ou conquise. Amenez-le dans une colonie côtière : le roi le transporte (contre une part), ou un galion l'emporte en Europe."],
+		["guerrier", "", "Guerrier amérindien. Avec 25 mousquets, sa tribu a des guerriers armés ; avec 25 chevaux, des guerriers montés. Achetez les terres, respectez les villages : la paix vaut mieux."],
+	]],
+	["Les colons : où les placer", [
+		["colon", "", "Colon libre : il fait tout, sans être expert. Sur une case, aux champs ; dans un bâtiment, il produit le taux normal. Il peut apprendre un métier dans un village amérindien ou à l'école."],
+		["colon", "serviteur", "Serviteur sous contrat : bon aux champs, moins bon dans les ateliers (2/3). À l'école, il devient colon libre."],
+		["colon", "criminel", "Petit criminel : à mettre aux champs ; dans un atelier, il ne produit qu'un tiers. À l'école, il devient serviteur."],
+		["colon", "converti", "Converti (venu d'une mission) : +1 aux champs, à la pêche, aux fourrures et aux plantations. À garder sur les cases, pas dans les ateliers."],
+		["pionnier", "pionnier", "Pionnier expert : défriche, laboure (P ou L) et trace des routes (R) deux fois plus vite. Ne le mettez pas dans la colonie : il travaille sur la carte."],
+		["eclaireur", "eclaireur", "Éclaireur expert : tire le meilleur des rumeurs et des ruines, parle aux chefs. Explorez avec lui (clic droit → exploration automatique)."],
+		["soldat", "veteran", "Soldat vétéran : se bat 50 % mieux. Gardez-le armé, fortifié dans une colonie. Pendant la guerre d'indépendance, il peut devenir armée continentale."],
+		["soldat", "continental", "Armée continentale : se bat deux fois mieux. Elle naît des vétérans fortifiés, après la déclaration d'indépendance."],
+	]],
+	["Les experts des champs (sur les cases autour de la colonie)", [
+		["colon", "fermier", "Fermier : +2 de nourriture sur une case de terre. Prairies et plaines, labourées si possible."],
+		["colon", "pecheur", "Pêcheur : +2 de nourriture sur une case d'eau (il faut des docks). Les bancs de poissons sont idéaux."],
+		["colon", "bucheron", "Bûcheron : double le bois d'une case de forêt. Le bois devient marteaux chez le charpentier."],
+		["colon", "trappeur", "Trappeur : double les fourrures d’une case de forêt (encore mieux sur du gibier abondant)."],
+		["colon", "mineur", "Mineur : double le minerai des collines et des montagnes. Le minerai devient outils à la forge."],
+		["colon", "argentier", "Mineur d'argent : double l'argent d'une montagne ; sur un filon d'argent, c'est la fortune."],
+		["colon", "sucrier", "Planteur de canne : double le sucre (savanes et marécages)."],
+		["colon", "tabaculteur", "Planteur de tabac : double le tabac (herbages)."],
+		["colon", "cotonnier", "Planteur de coton : double le coton (plaines et prairies)."],
+	]],
+	["Les maîtres artisans (dans les bâtiments de la colonie)", [
+		["colon", "charpentier", "Maître charpentier : chez le charpentier, bois → marteaux, deux fois plus vite. Il fait avancer les constructions."],
+		["colon", "forgeron", "Maître forgeron : à la forge, minerai → outils, deux fois plus vite."],
+		["colon", "armurier", "Maître armurier : à l'armurerie, outils → mousquets, deux fois plus vite."],
+		["colon", "distillateur", "Maître distillateur : à la distillerie, sucre → rhum."],
+		["colon", "tabagiste", "Maître tabagiste : chez le tabagiste, tabac → cigares."],
+		["colon", "tisserand", "Maître tisserand : à l'atelier de tissage, coton → tissu."],
+		["colon", "pelletier", "Maître fourreur : chez le fourreur, fourrures → manteaux."],
+		["colon", "homme_etat", "Homme d'État : à l'hôtel de ville, il produit des cloches (pères fondateurs, soutien à l'indépendance)."],
+		["colon", "predicateur", "Prédicateur : à la chapelle ou l'église, des croix (plus d'immigrants). Envoyé dans un village, il y fonde une mission."],
+	]],
+	["L'équipement (aux portes d'une colonie, cliquez sur l'unité)", [
+		["@Outils", "", "Outils : de 20 à 100 font d'un colon un pionnier. Chaque travail (défricher, labourer, route) en consomme 20."],
+		["@Mousquets", "", "Mousquets : 50 font d'un colon un soldat, d'un éclaireur un dragon."],
+		["@Chevaux", "", "Chevaux : 50 font d'un colon un éclaireur, d'un soldat un dragon. Avec 2 chevaux et de la nourriture en trop, le troupeau grandit."],
+		["colon", "", "Rendre l'équipement : l'unité redevient colon, et outils, mousquets ou chevaux retournent à l'entrepôt de la colonie."],
+	]],
+]
+
+
 func encyclopedie_unites() -> void:
-	var lignes := []
-	for type in Unite.TYPES:
+	var f := AcceptDialog.new()
+	f.title = "Colonizopédie : unités"
+	f.ok_button_text = "Fermer"
+	var pile := VBoxContainer.new()
+	pile.add_theme_constant_override("separation", 6)
+	var intro := Label.new()
+	intro.text = ("Attaque / défense entre parenthèses. Un vétéran se bat 50 % mieux, l'armée continentale deux fois mieux.\n" +
+			"Un expert produit le double dans son métier ; à défaut, un colon libre fait l'affaire.")
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.custom_minimum_size.x = 760
+	pile.add_child(intro)
+	for section in PAGES_UNITES:
+		var titre := Label.new()
+		titre.text = section[0]
+		titre.add_theme_color_override("font_color", Color(0.55, 0.25, 0.05))
+		pile.add_child(HSeparator.new())
+		pile.add_child(titre)
+		for entree in section[1]:
+			pile.add_child(_fiche_unite(entree[0], entree[1], entree[2]))
+	var defile := ScrollContainer.new()
+	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	defile.add_child(pile)
+	f.add_child(defile)
+	f.confirmed.connect(f.queue_free)
+	f.canceled.connect(f.queue_free)
+	jeu.add_child(f)
+	var ecran := jeu.get_viewport_rect().size
+	defile.custom_minimum_size = Vector2(pile.get_minimum_size().x + 20, minf(ecran.y - 240, pile.get_minimum_size().y))
+	f.popup_centered()
+
+
+## Une fiche : le dessin (agrandi ×2, net), le nom et ses chiffres, puis le texte.
+func _fiche_unite(type: String, specialite: String, texte: String) -> Control:
+	var ligne := HBoxContainer.new()
+	ligne.add_theme_constant_override("separation", 14)
+	var image := TextureRect.new()
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	image.custom_minimum_size = Vector2(64, 64)
+	image.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var nom := ""
+	var chiffres := ""
+	if type.begins_with("@"):                       # une marchandise d'équipement
+		if _icones == null:
+			_icones = load("res://assets/tuiles/marchandises.png")
+		var morceau := AtlasTexture.new()
+		morceau.atlas = _icones
+		morceau.region = Rect2(Regles.indice_icone(type.substr(1)) * 16, 0, 16, 16)
+		image.texture = morceau
+		nom = type.substr(1)
+	elif type == "guerrier":
+		var morceau := AtlasTexture.new()
+		morceau.atlas = load("res://assets/tuiles/guerrier.png")
+		morceau.region = Rect2(0, 0, Brave.TAILLE, Brave.TAILLE)
+		image.texture = morceau
+		nom = "Guerrier amérindien"
+		chiffres = "2 mouvements (4 monté)  ·  force 1, +1 armé, +1 monté"
+	else:
+		image.texture = Unite.sprite(type, specialite)
+		nom = Unite.nom_de(type, specialite)
+		if specialite in ["serviteur", "criminel", "converti", "fermier", "pecheur", "bucheron", "trappeur",
+				"mineur", "argentier", "sucrier", "tabaculteur", "cotonnier", "charpentier", "forgeron",
+				"armurier", "distillateur", "tabagiste", "tisserand", "pelletier", "homme_etat", "predicateur"]:
+			nom = Regles.SPECIALITES[specialite]["nom"]
 		var t: Dictionary = Unite.TYPES[type]
-		var force := ""
-		if Regles.COMBAT.has(type):
-			force = "%d / %d" % [Regles.COMBAT[type][0], Regles.COMBAT[type][1]]
-		elif Regles.COMBAT_NAVAL.has(type):
-			force = "%d / %d" % [Regles.COMBAT_NAVAL[type][0], Regles.COMBAT_NAVAL[type][1]]
-		lignes.append([t["nom"], t["mouvements"], t.get("capacite", 0), force])
-	# Les guerriers amérindiens (ils ne sont pas dans Unite.TYPES : voir brave.gd).
-	lignes.append(["Guerrier amérindien", 2, 0, "1 (+1 armé, +1 monté)"])
-	lignes.append(["Guerrier monté", 4, 0, "2 (3 s'il est aussi armé)"])
-	fenetre("Colonizopédie : unités", ("Attaque / défense. Un vétéran se bat 50 % mieux, l'armée continentale deux fois mieux.\n" +
-			"L'artillerie vaincue est d'abord endommagée (−40 %), puis détruite ; hors d'une colonie, elle se défend mal (−75 %).\n" +
-			"Le convoi de trésor ne se bat pas : attaqué, il est pillé. Seul un galion peut l'embarquer."),
-			["Unité", "Mouvements", "Cales", "Attaque / Défense"], lignes)
+		var morceaux := PackedStringArray()
+		morceaux.append("%d mouvement%s" % [t["mouvements"], "s" if t["mouvements"] > 1 else ""])
+		if t.has("capacite"):
+			morceaux.append("%d cales" % t["capacite"])
+		var force: Array = Regles.COMBAT.get(type, Regles.COMBAT_NAVAL.get(type, []))
+		if not force.is_empty() and (force[0] > 0 or type != "colon"):
+			var facteur: float = Regles.BONUS_COMBAT.get(specialite, 1.0)
+			morceaux.append("(%s / %s)" % [_force(force[0] * facteur), _force(force[1] * facteur)])
+		if Europe.FORMATION.has(specialite) and type == "colon":
+			morceaux.append("formé en Europe : %d or" % Europe.FORMATION[specialite])
+		elif Europe.NAVIRES_A_VENDRE.has(type):
+			morceaux.append("en Europe : %d or" % Europe.NAVIRES_A_VENDRE[type])
+		chiffres = "  ·  ".join(morceaux)
+	ligne.add_child(image)
+	var colonne := VBoxContainer.new()
+	colonne.add_theme_constant_override("separation", 0)
+	var titre := Label.new()
+	titre.text = nom if chiffres == "" else "%s   —   %s" % [nom, chiffres]
+	titre.add_theme_color_override("font_color", Color(0.35, 0.18, 0.05))
+	colonne.add_child(titre)
+	var explication := Label.new()
+	explication.text = texte
+	explication.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	explication.custom_minimum_size.x = 680
+	colonne.add_child(explication)
+	ligne.add_child(colonne)
+	return ligne
+
+
+## 1.5 → « 1,5 » ; 2.0 → « 2 ».
+func _force(x: float) -> String:
+	return str(int(x)) if is_equal_approx(x, roundf(x)) else String.num(x, 1).replace(".", ",")
 
 
 func encyclopedie_terrains() -> void:
@@ -322,7 +471,7 @@ func encyclopedie_regles() -> void:
 	for r in REGLES_DU_JEU:
 		var titre := Label.new()
 		titre.text = r[0]
-		titre.add_theme_color_override("font_color", Color(1, 0.85, 0.45))
+		titre.add_theme_color_override("font_color", Color(0.55, 0.25, 0.05))   # comme les en-têtes
 		pile.add_child(titre)
 		var texte := Label.new()
 		texte.text = r[1]
