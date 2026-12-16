@@ -193,9 +193,10 @@ func colonies() -> void:
 				defenseurs += 1
 		var fort := Habitats.fort_de(col.construits)
 		lignes.append([col.nom, col.population(), "%d %%%s" % [col.soutien(), "  (tories %+d)" % col.bonus_liberte() if col.bonus_liberte() < 0 else ""],
-				"%+d" % nourriture, projet,
+				"%+d" % Gouvernement.satisfaction(col), "%+d" % nourriture, projet,
 				fort.capitalize() if fort != "" else "—", defenseurs])
-	fenetre("Conseiller des colonies", "", ["Colonie", "Habitants", "Liberté", "Nourriture", "Construction",
+	fenetre("Conseiller des colonies", "Impôt colonial : %d %%   ·   touche O pour le régler." % jeu.gouvernement.impot,
+			["Colonie", "Habitants", "Liberté", "Satisfaction", "Nourriture", "Construction",
 			"Défense", "Soldats"], lignes)
 
 
@@ -512,6 +513,8 @@ func encyclopedie_peres() -> void:
 const REGLES_DU_JEU := [
 	["Le calendrier", "Un tour par an jusqu'en 1600, puis deux (printemps et automne). La partie s'arrête en 1850."],
 	["Fils de la Liberté", "Les cloches (hôtel de ville, imprimerie, journal, hommes d'État) font grandir le soutien à l'indépendance. À 50 % de soutien, chaque travailleur produit +1 ; à 100 %, +2."],
+	["Impôt colonial", "Chaque colonie vous verse habitants × 2 × taux / 10 pièces d'or par tour (touche O : de 0 à 30 %, 10 % au départ). Le revenu se partage entre le trésor (de l'or), la science (des points, pour les découvertes à venir) et les fêtes. À ne pas confondre avec l'impôt du roi, prélevé sur les ventes en Europe."],
+	["Satisfaction", "De −3 à +3 dans chaque colonie : impôt (+2 à 0 %, 0 à 10 %, −1 à 20 %, −2 à 30 %), fêtes (+1 par tranche de 25 % du budget), liberté (+1 à 50 % de rebelles), tories trop nombreux (−1). Chaque point donne +10 % de production (sauf la nourriture) et 10 % de nourriture en moins pour un nouveau colon. À −3, grève ou départ d'un colon. Un impôt colonial élevé demande aussi plus de croix pour chaque immigrant (+40 % à 30 %, −20 % à 0 %)."],
 	["Tories", "Les colons fidèles au roi. Au-delà d'un seuil (6 en Conquistador, de 10 à 4 selon la difficulté), chaque travailleur produit 1 de moins ; au-delà du double, 2 de moins. Il faut des cloches !"],
 	["Filons d'argent", "Un filon d'argent (la ressource) finit par s'épuiser : après 60 tours d'exploitation, il disparaît. La montagne donne encore un peu d'argent, sans le bonus du filon."],
 	["Embuscade", "Une unité qui attaque depuis une forêt ou des collines frappe 25 % plus fort ; depuis une montagne, 50 %. Pas contre une colonie ni un village, protégés par leurs murs. (Le défenseur, lui, profite toujours du terrain où il se trouve.)"],

@@ -47,6 +47,7 @@ P : labourer / défricher   ·   R : route
 G : aller à (aussi : glisser l'unité active avec la souris)
 V : vers l'Europe   ·   E : écran de l'Europe
 D : diplomatie   ·   I : affaires indiennes   ·   K : Congrès   ·   J : bilan (score)
+O : impôt colonial et budget (trésor, science, fêtes)
 F2 : écran de titre (nouvelle partie)   ·   F5 / F9 : sauver / charger   ·   F11 : plein écran
 M : musique oui / non   ·   N : bruitages oui / non
 Clic : choisir une unité, ouvrir une colonie
@@ -101,6 +102,8 @@ var amerindiens: Amerindiens
 var independance: Independance
 ## Le Congrès continental et ses pères fondateurs.
 var congres: Congres
+## L'impôt colonial, le budget (trésor, science, fêtes) et la satisfaction des colonies.
+var gouvernement: Gouvernement
 var routes_commerciales: RoutesCommerciales
 ## Les ruines à explorer (rumeurs de trésors).
 var rumeurs: Rumeurs
@@ -263,6 +266,7 @@ func _ready() -> void:
 	rivaux = Rivaux.new(self)
 	independance = Independance.new(self)
 	congres = Congres.new(self)
+	gouvernement = Gouvernement.new(self)
 	routes_commerciales = RoutesCommerciales.new(self)
 	rumeurs = Rumeurs.new(self)
 	if sauvegarde.is_empty():
@@ -483,6 +487,9 @@ func restaurer_partie(d: Dictionary) -> void:
 		rumeurs.generer()
 	if d.has("congres"):
 		Sauvegarde.congres_depuis(d["congres"], congres)
+	# (Une sauvegarde d'avant l'impôt colonial : 10 %, tout au trésor.)
+	if d.has("gouvernement"):
+		Sauvegarde.gouvernement_depuis(d["gouvernement"], gouvernement)
 	# Les objectifs : là où le joueur en était. (Une sauvegarde d'avant les objectifs :
 	# on le rattrapera, sans récompense, une fois la partie reconstruite.)
 	objectifs.courant = int(d.get("objectif", -1))
@@ -2441,6 +2448,14 @@ func fin_du_tour() -> void:
 			nouvelles.append(douane)
 		croix_du_tour += bilan["croix"]
 		cloches_du_tour += bilan["cloches"]
+	# L'impôt colonial : les colonies paient, le budget partage (trésor, science, fêtes).
+	# Une colonie très mécontente peut faire grève, ou perdre un colon.
+	for texte in gouvernement.tour():
+		nouvelles.append(texte)
+		for c in colonies:
+			if c.nom in texte:
+				nouvelles_colonies.append([c, texte])
+				break
 	# Les cloches de toutes les colonies convainquent les pères fondateurs.
 	# Pendant la guerre, elles appellent aussi une puissance étrangère à l'aide.
 	var intervention := independance.ajouter_cloches(cloches_du_tour)
@@ -2543,6 +2558,8 @@ func fin_du_tour() -> void:
 		if c.bonus_liberte() < 0:
 			conseils.montrer("tories")
 			break
+	if not colonies.is_empty() and gouvernement.dernier_revenu > 0:
+		conseils.montrer("impot")
 	if colonies.size() >= 2:
 		conseils.montrer("deux_colonies")
 	if tour >= 8 and colonies.size() == 1 and colonies[0].habitants.size() >= 4:
@@ -3085,6 +3102,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			selectionner(unite_suivante())
 		elif event.keycode == KEY_J:
 			ouvrir_bilan()
+		elif event.keycode == KEY_O:
+			FenetreBudget.ouvrir(self)
 		elif event.keycode == KEY_U:
 			ouvrir_registre()
 		elif event.keycode == KEY_W:

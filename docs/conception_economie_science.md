@@ -1,7 +1,15 @@
 # COLONIA : conception de l'économie et de la science
 
-*Document de travail, rien n'est encore programmé. Les chiffres sont des points de départ
-à équilibrer en jouant.*
+*Document de travail. Les chiffres sont des points de départ à équilibrer en jouant.*
+
+**Avancement** : étape 1 programmée dans la **0.15.0** (`scripts/gouvernement.gd`,
+`scripts/fenetre_budget.gd`, touche O). Précisions par rapport au texte ci-dessous :
+- impôt par paliers de 5 % : satisfaction +2 / +1 / 0 / 0 / −1 / −1 / −2 de 0 à 30 % ;
+- les **tories** trop nombreux donnent −1 (sinon −3, et donc la grève, était impossible) ;
+- le bonus de production ne touche pas la nourriture (elle a déjà son effet sur la croissance) ;
+- à −3 : une chance sur cinq par tour, moitié grève, moitié départ d'un colon ;
+- les points de science s'accumulent déjà, en attendant l'étape 3 ;
+- les rivaux ne sont pas concernés (étape 5).
 
 ---
 

@@ -12,6 +12,45 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.15.0 — 16 décembre 2026 — l'impôt colonial
+
+Première étape de docs/conception_economie_science.md.
+
+### Nouveautés
+- **L'impôt colonial** (touche **O**, ou menu Rapports → « Impôt colonial et budget ») :
+  chaque colonie verse au gouverneur *habitants × 2 × taux / 10* pièces d'or par tour.
+  Le taux se règle de 0 à 30 % (10 % au départ). À ne pas confondre avec l'impôt du roi,
+  prélevé sur les ventes en Europe, qui ne change pas.
+- **Le budget**, comme dans Civilization : trois curseurs liés (leur somme fait toujours
+  100 %) partagent le revenu entre le **trésor** (de l'or), la **science** (des points,
+  gardés pour les découvertes de l'étape 3) et les **fêtes**. La fenêtre montre tout en
+  direct : revenu, gain par tour, satisfaction et effets, colonie par colonie.
+- **La satisfaction** de chaque colonie, de −3 à +3 : impôt (+2 à 0 %, 0 à 10 %, −1 à
+  20 %, −2 à 30 %), fêtes (+1 par tranche de 25 % du budget), liberté (+1 à 50 % de
+  rebelles), tories trop nombreux (−1). Chaque point donne **+10 % de production** (sauf
+  la nourriture) et **10 % de nourriture en moins** pour qu'un colon naisse ; un point
+  négatif, l'inverse.
+- **Grève et départs** : une colonie à −3 risque, à chaque tour (une chance sur cinq),
+  qu'un bâtiment s'arrête un tour ou qu'un colon reparte en Europe.
+- **L'immigration** dépend de l'impôt colonial : il faut 40 % de croix en plus à 30 %,
+  20 % de moins à 0 %.
+- Le panneau de droite montre l'impôt colonial et ce que le trésor gagnera au prochain
+  tour ; l'écran de colonie, la satisfaction, la nourriture nécessaire et une grève en
+  cours ; le conseiller des colonies, une colonne « Satisfaction ».
+- Un nouveau conseil présente l'impôt colonial, et la Colonizopédie (Règles du jeu)
+  l'explique, ainsi que la satisfaction.
+
+### Compatibilité
+- Les anciennes sauvegardes se chargent : impôt colonial à 10 %, tout le budget au
+  trésor. Les colonies rivales ne sont pas concernées pour l'instant (étape 5).
+
+### Outils
+- `outils/test_gouvernement.tscn` (F6) lance une partie, fonde une colonie et vérifie
+  les règles une à une (31 vérifications), puis enregistre une capture de la fenêtre
+  du budget dans le dossier des journaux du jeu.
+
+---
+
 ## 0.14.1 — 16 décembre 2026
 
 ### Corrections

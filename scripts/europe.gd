@@ -311,6 +311,9 @@ func accueillir(i: int, fabrique: Callable) -> Unite:
 ## Croix nécessaires pour le prochain immigrant.
 func seuil_croix() -> int:
 	var seuil := 20 + 6 * immigres_croix
+	# L'impôt colonial : plus il est lourd, moins on vient s'installer (voir Gouvernement).
+	if Gouvernement.actuel != null:
+		seuil = roundi(seuil * Gouvernement.actuel.multiplicateur_croix())
 	# Atout de l'Angleterre : un tiers de croix en moins.
 	return seuil * 2 / 3 if Regles.joueur == "angleterre" else seuil
 

@@ -894,9 +894,9 @@ func _infos_colonie(r: Dictionary) -> Control:
 	pile.add_theme_constant_override("separation", 2)
 	var nourriture: int = r["net"]["Nourriture"]
 	var croissance := "Nourriture : %d / %d  (%+d par tour)" % [
-			colonie.entrepot["Nourriture"], Regles.NOURRITURE_CROISSANCE, nourriture]
+			colonie.entrepot["Nourriture"], colonie.nourriture_croissance(), nourriture]
 	if nourriture > 0:
-		var tours := ceili(float(Regles.NOURRITURE_CROISSANCE - colonie.entrepot["Nourriture"]) / nourriture)
+		var tours := ceili(float(colonie.nourriture_croissance() - colonie.entrepot["Nourriture"]) / nourriture)
 		croissance += "\nUn nouveau colon dans %d tour%s." % [maxi(1, tours), "s" if tours > 1 else ""]
 	elif nourriture < 0:
 		croissance += "\nAttention, les réserves baissent !"
@@ -1476,7 +1476,7 @@ func _entrepot(_r: Dictionary) -> Control:
 		if bien in ["Mousquets", "Outils", "Chevaux"]:
 			info += ", ou sur une unité aux portes pour l'équiper"
 		if bien == "Nourriture":
-			info += ".\nÀ %d de nourriture, un nouveau colon naît. Sous zéro : famine." % Regles.NOURRITURE_CROISSANCE
+			info += ".\nÀ %d de nourriture, un nouveau colon naît. Sous zéro : famine." % colonie.nourriture_croissance()
 		elif plein:
 			info += ".\nPLEIN : au-delà de %d, le surplus est perdu en fin de tour." % colonie.capacite()
 		else:
@@ -1632,6 +1632,14 @@ func _vue_production(r: Dictionary) -> Control:
 		pile.add_child(_texte_onglet("Fils de la Liberté : +%d par travailleur." % colonie.bonus_liberte(), DORE))
 	elif colonie.bonus_liberte() < 0:
 		pile.add_child(_texte_onglet("Trop de tories : %d par travailleur !" % colonie.bonus_liberte(), Color(1, 0.55, 0.45)))
+	# La satisfaction (impôt colonial, fêtes, liberté…) : voir Gouvernement.
+	var s: int = r.get("satisfaction", 0)
+	if s != 0:
+		pile.add_child(_texte_onglet("Satisfaction %+d : production %+d %% (sauf nourriture)%s." % [s, s * 10,
+				"  ·  risque de grève !" if s <= -3 else ""], DORE if s > 0 else Color(1, 0.55, 0.45)))
+	if colonie.greve != "":
+		pile.add_child(_texte_onglet("GRÈVE : %s ne produit rien ce tour." % colonie.nom_batiment(colonie.greve),
+				Color(1, 0.55, 0.45)))
 	return pile
 
 

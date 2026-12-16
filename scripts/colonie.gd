@@ -41,6 +41,9 @@ var cases_a_redessiner: Array[Vector2i] = []
 ## PAS, et la quantité à garder dans l'entrepôt (elle vend ce qui dépasse).
 var douane_exclus: Array[String] = ["Nourriture", "Outils", "Mousquets", "Chevaux"]
 var douane_garder := 50
+## Le bâtiment en GRÈVE ce tour ("" = aucun) : une colonie très mécontente (satisfaction −3)
+## s'arrête parfois de travailler. Voir Gouvernement.
+var greve := ""
 
 ## Équipement d'une unité : déposé au stock quand elle entre, repris quand on l'équipe aux portes.
 const EQUIPEMENT_SOLDAT := 50       # mousquets : colon → soldat
@@ -620,6 +623,11 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 
 	var cases := {}
 	var bonus := bonus_liberte()
+	# La SATISFACTION (impôt colonial, fêtes, liberté…) : +10 % de production par point,
+	# −10 % par point négatif — sauf la nourriture, qui joue sur la croissance.
+	var satisfaction := Gouvernement.satisfaction(self)
+	var facteur := Gouvernement.multiplicateur(satisfaction)
+	var recolte := {}                  # ce que les cases produisent, bien par bien
 	for h in habitants:
 		if h.poste == "case":
 			var c: Vector2i = case + Vector2i(h.dx, h.dy)
@@ -636,7 +644,12 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 			if h.bien == "Fourrures" and Congres.a("hudson"):
 				n *= 2                       # Henry Hudson : fourrures doublées
 			prod[h.bien] += n
+			recolte[h.bien] = recolte.get(h.bien, 0) + n
 			cases[Vector2i(h.dx, h.dy)] = [h.bien, n]
+	if satisfaction != 0:
+		for bien in recolte:
+			if bien != "Nourriture":
+				prod[bien] += roundi(recolte[bien] * facteur) - recolte[bien]
 
 	cons["Nourriture"] += Regles.NOURRITURE_PAR_COLON * population()
 
@@ -665,6 +678,10 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 			possible = int(possible * multiplicateur)
 		if cle == "chapelle" and Congres.a("penn"):
 			possible = possible * 3 / 2      # William Penn : +50 % de croix
+		if satisfaction != 0:
+			possible = roundi(possible * facteur)
+		if cle == greve:
+			possible = 0                     # en grève : rien ce tour
 		# Une usine (niveau 3) : ses ouvriers PEUVENT produire 50 % de plus…
 		if niveau >= 3:
 			possible = possible * 3 / 2
@@ -690,7 +707,13 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 	for bien in prod:
 		net[bien] = prod[bien] - cons[bien]
 	return {"prod": prod, "cons": cons, "net": net, "batiments": batiments, "cases": cases,
-			"poulains": poulains}
+			"poulains": poulains, "satisfaction": satisfaction}
+
+
+## La nourriture qu'il faut accumuler pour qu'un colon naisse : 200, 10 % de moins par
+## point de satisfaction (10 % de plus par point négatif).
+func nourriture_croissance() -> int:
+	return roundi(Regles.NOURRITURE_CROISSANCE * (1.0 - 0.1 * Gouvernement.satisfaction(self)))
 
 
 ## Combien de chevaux naissent ce tour, avec ce surplus de nourriture (voir rapport).
@@ -737,8 +760,8 @@ func tour(carte: DonneesCarte) -> Dictionary:
 			evenements.append("%s manque de nourriture : la famine menace !" % nom)
 
 	# Croissance
-	if entrepot["Nourriture"] >= Regles.NOURRITURE_CROISSANCE:
-		entrepot["Nourriture"] -= Regles.NOURRITURE_CROISSANCE
+	if entrepot["Nourriture"] >= nourriture_croissance():
+		entrepot["Nourriture"] -= nourriture_croissance()
 		naissances += 1
 		evenements.append("%s prospère : un nouveau colon est né !" % nom)
 

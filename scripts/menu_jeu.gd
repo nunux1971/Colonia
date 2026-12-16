@@ -63,7 +63,8 @@ func _ready() -> void:
 	_menu(barre, "Rapports", [
 		["Informations terrain", "", rapports.terrain], [],
 		["Conseiller religieux", "", rapports.religieux], ["Congrès continental", "K", KEY_K],
-		["Conseiller du travail", "", rapports.travail], ["Conseiller économique", "", rapports.economie], [],
+		["Conseiller du travail", "", rapports.travail], ["Conseiller économique", "", rapports.economie],
+		["Impôt colonial et budget", "O", KEY_O], [],
 		["Conseiller des colonies", "", rapports.colonies], ["Conseiller militaire", "", rapports.militaire],
 		["Conseiller naval", "", rapports.naval],
 		["Affaires étrangères", "D", KEY_D], ["Affaires indiennes", "I", KEY_I], [],

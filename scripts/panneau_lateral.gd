@@ -190,8 +190,11 @@ func actualiser() -> void:
 	if jeu == null:
 		return
 	_date.text = jeu.date_texte()
-	_tresor.text = "Tour %d   ·   %d colonie%s\nTrésor : %d or\nImpôt : %d %%\nCroix : %d / %d" % [jeu.tour + 1,
-			jeu.colonies.size(), "s" if jeu.colonies.size() > 1 else "", jeu.europe.tresor, jeu.europe.impot,
+	# Le trésor, et ce que l'impôt colonial y versera au prochain tour (sa part « Trésor »).
+	var gain: int = jeu.gouvernement.repartir(jeu.gouvernement.revenu_total())["or"]
+	_tresor.text = "Tour %d   ·   %d colonie%s\nTrésor : %d or%s\nImpôt du roi : %d %%\nImpôt colonial : %d %%\nCroix : %d / %d" % [jeu.tour + 1,
+			jeu.colonies.size(), "s" if jeu.colonies.size() > 1 else "", jeu.europe.tresor,
+			"  (+%d)" % gain if gain > 0 else "", jeu.europe.impot, jeu.gouvernement.impot,
 			jeu.europe.croix, jeu.europe.seuil_croix()]
 	if jeu.congres.candidat != "":
 		_tresor.text += "\nCongrès : %s\n(%d / %d cloches)" % [Congres.PERES[jeu.congres.candidat]["nom"],

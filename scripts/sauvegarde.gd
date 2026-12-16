@@ -157,6 +157,10 @@ static func vers_dictionnaire(jeu: Jeu) -> Dictionary:
 		"rumeurs": ruines,
 		"congres": {"membres": jeu.congres.membres, "candidat": jeu.congres.candidat,
 				"cloches": jeu.congres.cloches},
+		"gouvernement": {"impot": jeu.gouvernement.impot, "tresor": jeu.gouvernement.part_tresor,
+				"science": jeu.gouvernement.part_science, "fetes": jeu.gouvernement.part_fetes,
+				"points_science": jeu.gouvernement.science,
+				"dernier_revenu": jeu.gouvernement.dernier_revenu},
 		"independance": {"etat": jeu.independance.etat, "armee": jeu.independance.armee,
 				"minuteur": jeu.independance.minuteur, "cloches_guerre": jeu.independance.cloches_guerre,
 				"intervention_arrivee": jeu.independance.intervention_arrivee,
@@ -232,6 +236,7 @@ static func colonie_vers(c: Colonie) -> Dictionary:
 		"construits": c.construits, "projet": c.projet, "marteaux": c.marteaux,
 		"cloches": c.cloches, "minuteur": c.minuteur,
 		"douane_exclus": c.douane_exclus, "douane_garder": c.douane_garder,
+		"greve": c.greve,
 	}
 
 
@@ -403,6 +408,7 @@ static func colonie_depuis(d: Dictionary, jeu: Jeu) -> Colonie:
 	if d.has("douane_exclus"):
 		c.douane_exclus.assign(d["douane_exclus"])
 	c.douane_garder = int(d.get("douane_garder", 50))
+	c.greve = d.get("greve", "")
 	c.projet = d["projet"]
 	c.marteaux = int(d["marteaux"])
 	c.cloches = int(d["cloches"])
@@ -433,6 +439,15 @@ static func europe_depuis(d: Dictionary, e: Europe, jeu: Jeu) -> void:
 		e.navires_au_port.append(unite_depuis(ud, jeu))
 	for v in d["voyages"]:
 		e.voyages.append({"navire": unite_depuis(v["navire"], jeu), "vers": v["vers"], "tours": int(v["tours"])})
+
+
+static func gouvernement_depuis(d: Dictionary, g: Gouvernement) -> void:
+	g.impot = int(d.get("impot", 10))
+	g.part_tresor = int(d.get("tresor", 100))
+	g.part_science = int(d.get("science", 0))
+	g.part_fetes = int(d.get("fetes", 0))
+	g.science = int(d.get("points_science", 0))
+	g.dernier_revenu = int(d.get("dernier_revenu", 0))
 
 
 static func congres_depuis(d: Dictionary, c: Congres) -> void:
