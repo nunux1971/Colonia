@@ -154,8 +154,8 @@ func _executer(action: Variant) -> void:
 ## Simule l'appui sur une touche : le jeu le reçoit comme si le joueur l'avait tapée.
 func _appuyer(touche: int) -> void:
 	var e := InputEventKey.new()
-	e.keycode = touche
-	e.physical_keycode = touche
+	e.keycode = touche as Key
+	e.physical_keycode = touche as Key
 	e.pressed = true
 	Input.parse_input_event(e)
 

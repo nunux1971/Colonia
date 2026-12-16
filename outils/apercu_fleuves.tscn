@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://outils/apercu_fleuves.gd" id="1"]
+
+[node name="ApercuFleuves" type="Node"]
+script = ExtResource("1")

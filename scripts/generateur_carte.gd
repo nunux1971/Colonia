@@ -36,24 +36,24 @@ var arrivee: Variant = null
 
 
 ## Point d'entrée : GenerateurCarte.generer(1234) renvoie une carte toute neuve.
-## « arrivee » : où le joueur aborde (longitude, latitude), ou null pour la région
+## « lieu_arrivee » : où le joueur aborde (longitude, latitude), ou null pour la région
 ## historique de sa nation.
-static func generer(graine: int, largeur_carte := 80, hauteur_carte := 60, nation := "france",
-		mode := "variee", arrivee: Variant = null) -> DonneesCarte:
+static func generer(graine: int, largeur_carte := 80, hauteur_carte := 60, nation_joueur := "france",
+		mode_carte := "variee", lieu_arrivee: Variant = null) -> DonneesCarte:
 	var g := GenerateurCarte.new()
 	g.largeur = largeur_carte
 	g.hauteur = hauteur_carte
 	# Les Amériques couvrent 110° de longitude et 130° de latitude : une carte plus haute
 	# que large les déforme moins (sinon le continent paraît écrasé et les isthmes,
 	# la Floride ou le Yucatán, trop fins, disparaissent).
-	if mode != "inconnue":
+	if mode_carte != "inconnue":
 		g.hauteur = roundi(largeur_carte * 1.18)
 	# La vraie carte est toujours la même : une graine fixe (1492, bien sûr).
-	g.hasard.seed = 1492 if mode == "reelle" else graine
-	g.nation = nation
-	g.mode = mode
-	g.arrivee = arrivee
-	var carte := g._fabriquer_inconnue() if mode == "inconnue" else g._fabriquer()
+	g.hasard.seed = 1492 if mode_carte == "reelle" else graine
+	g.nation = nation_joueur
+	g.mode = mode_carte
+	g.arrivee = lieu_arrivee
+	var carte := g._fabriquer_inconnue() if mode_carte == "inconnue" else g._fabriquer()
 	carte.tracer_fleuves(graine)
 	carte.placer_ressources(graine)
 	return carte

@@ -976,13 +976,13 @@ func port_de_reparation(case: Vector2i) -> Colonie:
 				cotiere = true
 		if not cotiere:
 			continue
-		var score := float(maxi(absi(c.case.x - case.x), absi(c.case.y - case.y)))
+		var ecart := float(maxi(absi(c.case.x - case.x), absi(c.case.y - case.y)))
 		# De préférence une cale sèche, sinon des docks, sinon n'importe quel port.
 		if not "cale_seche" in c.construits:
-			score += 20.0 if "docks" in c.construits else 40.0
-		if score < meilleur_score:
+			ecart += 20.0 if "docks" in c.construits else 40.0
+		if ecart < meilleur_score:
 			meilleur = c
-			meilleur_score = score
+			meilleur_score = ecart
 	return meilleur
 
 
@@ -1476,9 +1476,9 @@ func donner_destination(u: Unite, cible: Vector2i, europe_ensuite := false) -> v
 			var v: Vector2i = cible + d
 			if not carte.dans_la_carte(v.x, v.y) or _est_cible(v):
 				continue
-			var trajet := calculer_chemin(u, v)
-			if not trajet.is_empty() and (meilleur.is_empty() or trajet.size() < meilleur.size()):
-				meilleur = trajet
+			var essai := calculer_chemin(u, v)
+			if not essai.is_empty() and (meilleur.is_empty() or essai.size() < meilleur.size()):
+				meilleur = essai
 		if meilleur.is_empty():
 			afficher_message("%s ne trouve aucun chemin jusque-là." % u.nom())
 			return

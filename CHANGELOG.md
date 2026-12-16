@@ -12,6 +12,26 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.14.1 — 16 décembre 2026
+
+### Corrections
+- **Fleuves** : deux cases de fleuve voisines étaient toujours reliées, même quand elles
+  n'appartenaient pas au même cours — d'où des rectangles et des « échelles » d'eau qui
+  n'existaient pas. Chaque case retient maintenant vers quels voisins son fleuve coule
+  vraiment, et seuls ces bras sont dessinés. Un fleuve n'a plus qu'une embouchure.
+- **Fleuves** : ils ne sont plus tirés à la règle. Le tracé fait de temps en temps un pas
+  de côté, et le cours fait un petit coude au milieu de chaque case. (Pour une même
+  graine, les fleuves des nouvelles parties ne sont plus ceux de la 0.14.0 ; les
+  sauvegardes existantes gardent les leurs.)
+- Onze avertissements de Godot au lancement (variables qui en masquaient d'autres,
+  paramètre inutilisé, touche simulée par le menu Jeu) : plus aucun.
+
+### Outils
+- `outils/apercu_fleuves.tscn` (F6) dessine trois cartes entières en PNG, dans le
+  dossier des journaux du jeu, pour vérifier les fleuves sans jouer.
+
+---
+
 ## 0.14.0 — 14 décembre 2026 — le Steam Deck et l'original
 
 ### Nouveautés

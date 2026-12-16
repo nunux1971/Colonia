@@ -546,7 +546,7 @@ func _lancer_expedition(nation: String, cols: Array[Colonie]) -> String:
 
 
 ## Un soldat rival attaque un village amérindien.
-func _attaquer_village(u: Unite, nation: String, village: Village) -> String:
+func _attaquer_village(u: Unite, _nation: String, village: Village) -> String:
 	var a := Combat.puissance(jeu, u, true, u.case)
 	var d: float = village.defense()
 	u.mouvements_restants = 0

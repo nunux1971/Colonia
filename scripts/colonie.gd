@@ -815,7 +815,7 @@ func tour(carte: DonneesCarte) -> Dictionary:
 ## serviteur, un serviteur devient colon libre, un colon libre prend la spécialité du maître.
 ## Les plus « bas » passent en premier. Renvoie les nouvelles.
 func _enseigner() -> Array[String]:
-	var nouvelles: Array[String] = []
+	var annonces: Array[String] = []
 	var maitres := dans_batiment("ecole")
 	for maitre in maitres:
 		maitre.enseignement += 1
@@ -844,8 +844,8 @@ func _enseigner() -> Array[String]:
 				eleve.specialite = ""
 			_:
 				eleve.specialite = maitre.specialite
-		nouvelles.append("École de %s : %s devient %s." % [nom, avant.to_lower(), eleve.nom().to_lower()])
-	return nouvelles
+		annonces.append("École de %s : %s devient %s." % [nom, avant.to_lower(), eleve.nom().to_lower()])
+	return annonces
 
 
 ## Les constructions possibles, dans l'ordre conseillé. « carte » sert à savoir si la

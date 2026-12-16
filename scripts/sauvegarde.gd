@@ -195,9 +195,9 @@ static func unite_vers(u: Unite) -> Dictionary:
 	var passagers := []
 	for p in u.cargaison:
 		passagers.append(unite_vers(p))       # une fonction qui s'appelle elle-même : « récursive »
-	var chemin := []
+	var etapes := []
 	for c in u.chemin:
-		chemin.append(case_vers(c))
+		etapes.append(case_vers(c))
 	var objectif := {}
 	if not u.objectif.is_empty():
 		objectif = {"action": u.objectif["action"], "case": case_vers(u.objectif["case"])}
@@ -208,7 +208,7 @@ static func unite_vers(u: Unite) -> Dictionary:
 		"sentinelle": u.sentinelle,
 		"explorer": u.explorer,
 		"route": _route_vers(u.route),
-		"chemin": chemin, "vers_europe": u.vers_europe,
+		"chemin": etapes, "vers_europe": u.vers_europe,
 		"case_depart_europe": case_vers(u.case_depart_europe),
 		"objectif": objectif, "marchandises": u.marchandises, "cargaison": passagers,
 		"reparation": u.reparation,

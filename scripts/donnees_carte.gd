@@ -28,6 +28,9 @@ var route: PackedByteArray = PackedByteArray()
 var ressource: PackedByteArray = PackedByteArray()
 ## Les FLEUVES, comme dans l'original : 0 = aucun, 1 = rivière, 2 = grand fleuve.
 ## On y circule aussi vite que sur une route, et la case produit davantage.
+## Un octet par case : les 2 bits du bas donnent le niveau (lu par fleuve_en), les 4 bits
+## suivants les « bras » — vers quels voisins (dans l'ordre de CROIX) l'eau coule vraiment
+## (lus par fleuve_bras). Les vieilles sauvegardes n'ont que le niveau : bras = 0.
 var fleuve: PackedByteArray = PackedByteArray()
 ## Les FILONS D'ARGENT s'épuisent, comme dans l'original : { indice de case : tours
 ## d'exploitation qui restent }. Un filon pas encore entamé n'y figure pas.
@@ -149,7 +152,26 @@ func relief_en(x: int, y: int) -> int:
 func fleuve_en(x: int, y: int) -> int:
 	if fleuve.size() != largeur * hauteur or not dans_la_carte(x, y):
 		return 0
-	return fleuve[indice(x, y)]
+	return fleuve[indice(x, y)] & 3
+
+
+## Les bras du fleuve de cette case : un bit par voisin « en croix » (bit i = CROIX[i])
+## vers lequel le cours continue — case suivante, case précédente, embouchure ou confluent.
+## 0 : pas de fleuve, ou une vieille sauvegarde qui ne les connaît pas.
+func fleuve_bras(x: int, y: int) -> int:
+	if fleuve.size() != largeur * hauteur or not dans_la_carte(x, y):
+		return 0
+	return (fleuve[indice(x, y)] >> 2) & 15
+
+
+## Relie deux cases voisines d'un même cours d'eau : chacune reçoit un bras vers l'autre.
+func _relier_fleuve(a: Vector2i, b: Vector2i) -> void:
+	var i := CROIX.find(b - a)
+	var j := CROIX.find(a - b)
+	if dans_la_carte(a.x, a.y):
+		fleuve[indice(a.x, a.y)] |= 1 << (2 + i)
+	if dans_la_carte(b.x, b.y):
+		fleuve[indice(b.x, b.y)] |= 1 << (2 + j)
 
 
 ## Les quatre voisins « en croix » : les fleuves ne coulent qu'en ligne droite ou en
@@ -212,18 +234,30 @@ func tracer_fleuves(graine: int) -> void:
 		var trajet: Array[Vector2i] = [s]
 		var c := s
 		var rejoint := false
+		var de_cote := false          # le pas précédent était-il un pas de côté ?
 		while distance[indice(c.x, c.y)] > 1 and trajet.size() < 80:
-			var choix: Array[Vector2i] = []
+			var choix: Array[Vector2i] = []       # les cases qui descendent vers la mer
+			var cotes: Array[Vector2i] = []       # celles qui restent à la même distance
 			for d in CROIX:
 				var v: Vector2i = c + d
 				if not dans_la_carte(v.x, v.y) or est_eau(v.x, v.y) or v in trajet:
 					continue
-				if distance[indice(v.x, v.y)] >= distance[indice(c.x, c.y)] or relief_en(v.x, v.y) == 2:
+				if relief_en(v.x, v.y) == 2:
 					continue
-				choix.append(v)
+				var ecart := distance[indice(v.x, v.y)] - distance[indice(c.x, c.y)]
+				if ecart < 0:
+					choix.append(v)
+				elif ecart == 0:
+					cotes.append(v)
 			if choix.is_empty():
 				break
-			var suivante: Vector2i = choix[hasard.randi_range(0, choix.size() - 1)]
+			# De temps en temps, un pas de côté (jamais deux de suite) : le fleuve serpente
+			# au lieu de filer tout droit vers la côte.
+			var liste := choix
+			if not cotes.is_empty() and not de_cote and hasard.randf() < 0.3:
+				liste = cotes
+			de_cote = liste == cotes
+			var suivante: Vector2i = liste[hasard.randi_range(0, liste.size() - 1)]
 			trajet.append(suivante)
 			c = suivante
 			if fleuve_en(c.x, c.y) > 0:
@@ -235,7 +269,16 @@ func tracer_fleuves(graine: int) -> void:
 		for k in trajet.size():
 			var p: Vector2i = trajet[k]
 			var niveau := 2 if k >= 7 or (rejoint and k == trajet.size() - 1) else 1
-			fleuve[indice(p.x, p.y)] = maxi(fleuve[indice(p.x, p.y)], niveau)
+			var ici := indice(p.x, p.y)
+			fleuve[ici] = (fleuve[ici] & ~3) | maxi(fleuve[ici] & 3, niveau)
+			if k > 0:
+				_relier_fleuve(trajet[k - 1], p)     # le cours, case après case
+		# L'embouchure : une seule, vers une case de mer voisine.
+		if not rejoint:
+			for d in CROIX:
+				if dans_la_carte(c.x + d.x, c.y + d.y) and est_eau(c.x + d.x, c.y + d.y):
+					_relier_fleuve(c, c + d)
+					break
 		nombre += 1
 
 

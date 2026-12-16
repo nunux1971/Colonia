@@ -266,12 +266,21 @@ const REFLET_FLEUVE := Color(0.50, 0.72, 0.95)
 ## est plus large qu'une rivière. (Le cours serpente grâce aux coudes de son tracé.)
 func _riviere(cible: Image, pos: Vector2i, carte: DonneesCarte, x: int, y: int) -> void:
 	var largeur := 10 if carte.fleuve_en(x, y) == 2 else 6
-	var centre := Vector2i(DEMI, DEMI)
+	# Le cœur du fleuve, un peu décalé du milieu (toujours le même pour une case donnée) :
+	# les bras y font un coude, et le cours serpente au lieu d'être tiré à la règle.
+	var h := h32([x, y, 31])
+	var centre := Vector2i(DEMI + h % 7 - 3, DEMI + (h / 7) % 7 - 3)
 	var bras: Array[Vector2i] = []
-	for d in DonneesCarte.CROIX:
+	var masque := carte.fleuve_bras(x, y)
+	for i in DonneesCarte.CROIX.size():
+		var d: Vector2i = DonneesCarte.CROIX[i]
 		var v: Vector2i = Vector2i(x, y) + d
-		if carte.dans_la_carte(v.x, v.y) and (carte.fleuve_en(v.x, v.y) > 0 or carte.est_eau(v.x, v.y)):
-			bras.append(d)
+		if masque != 0:
+			# Le vrai cours : seulement les bras notés au tracé.
+			if masque & (1 << i):
+				bras.append(d)
+		elif carte.dans_la_carte(v.x, v.y) and (carte.fleuve_en(v.x, v.y) > 0 or carte.est_eau(v.x, v.y)):
+			bras.append(d)        # vieille sauvegarde : on relie tous les voisins
 	var case_rect := Rect2i(pos, Vector2i(TAILLE, TAILLE))
 	for couche in 3:
 		var e: int = [largeur + 4, largeur, 2][couche]          # épaisseur du trait
