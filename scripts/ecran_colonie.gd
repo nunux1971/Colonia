@@ -351,7 +351,28 @@ func _menu_equipement(u: Unite) -> void:
 	var menu := PopupMenu.new()
 	var actions: Array[Callable] = []
 	var stock := colonie.entrepot
-	# [texte, possible ?, action]
+	var choix := _choix_equipement(u)
+	if choix.is_empty():
+		return
+	menu.add_separator(u.nom())
+	for c in choix:
+		var texte: String = c[0]
+		if not c[1]:
+			texte += "   (en stock : %d)" % stock[c[3]]
+		menu.add_item(texte, actions.size())
+		menu.set_item_disabled(menu.item_count - 1, not c[1])
+		actions.append(c[2])
+	menu.id_pressed.connect(func(id: int) -> void:
+		actions[id].call())
+	menu.popup_hide.connect(menu.queue_free)
+	add_child(menu)
+	menu.popup(Rect2i(Vector2i(get_viewport().get_mouse_position()), Vector2i.ZERO))
+
+
+## Ce qu'on peut faire de l'équipement d'une unité aux portes :
+## [texte, possible ?, action, marchandise manquante (pour le message)].
+func _choix_equipement(u: Unite) -> Array:
+	var stock := colonie.entrepot
 	var choix := []
 	if u.type in ["colon", "eclaireur"]:
 		choix.append(["Armer : %d mousquets  →  %s" % [Colonie.EQUIPEMENT_SOLDAT, "soldat" if u.type == "colon" else "dragon"],
@@ -370,21 +391,7 @@ func _menu_equipement(u: Unite) -> void:
 		choix.append(["Rendre les outils (%d)" % u.outils, true, _desequiper.bind(u, "Outils"), ""])
 	if u.peut_oublier_specialite():
 		choix.append(["Oublier sa spécialité  →  colon libre", true, _confirmer_retrograder.bind(u), ""])
-	if choix.is_empty():
-		return
-	menu.add_separator(u.nom())
-	for c in choix:
-		var texte: String = c[0]
-		if not c[1]:
-			texte += "   (en stock : %d)" % stock[c[3]]
-		menu.add_item(texte, actions.size())
-		menu.set_item_disabled(menu.item_count - 1, not c[1])
-		actions.append(c[2])
-	menu.id_pressed.connect(func(id: int) -> void:
-		actions[id].call())
-	menu.popup_hide.connect(menu.queue_free)
-	add_child(menu)
-	menu.popup(Rect2i(Vector2i(get_viewport().get_mouse_position()), Vector2i.ZERO))
+	return choix
 
 
 ## Clic droit sur une unité (aux portes, dans l'onglet « unités », ou un navire au port) :
@@ -1730,3 +1737,277 @@ func _vue_construction(r: Dictionary) -> Control:
 		pile.add_child(_texte_onglet("Mettez un colon à la charpenterie (il faut du bois).", Color(1, 0.6, 0.5)))
 	pile.tooltip_text = p["desc"]
 	return pile
+
+
+# ================================================================== sans glisser (manette)
+# Tout ce qui se fait ici en glissant se fait aussi par LISTES (voir fenetre_liste.gd) :
+# la roue des ordres (Y maintenu à la manette) propose « Placer un colon… », « Charger /
+# décharger… », « Placer au mieux »… Chaque liste se rouvre après un choix, pour enchaîner.
+
+const DIRECTIONS := {
+	Vector2i(-1, -1): "nord-ouest", Vector2i(0, -1): "nord", Vector2i(1, -1): "nord-est",
+	Vector2i(-1, 0): "ouest", Vector2i(1, 0): "est",
+	Vector2i(-1, 1): "sud-ouest", Vector2i(0, 1): "sud", Vector2i(1, 1): "sud-est",
+}
+
+
+## Les ordres de la roue, dans l'écran de colonie.
+func ordres_roue() -> Array:
+	var ordres: Array = [
+		["Placer un colon…", liste_colons],
+		["Charger / décharger…", liste_transports],
+		["Équiper une unité…", liste_portes],
+		["Placer au mieux", _placer_au_mieux],
+	]
+	if not _avant_placement.is_empty():
+		ordres.append(["Annuler le placement", _annuler_placement])
+	ordres.append(["Changer une production…", liste_productions])
+	ordres.append(["Chantier…", liste_chantier])
+	if "douane" in colonie.construits:
+		ordres.append(["Régler la douane…", _regler_douane])
+	ordres.append(["Fermer la colonie", fermer])
+	return ordres
+
+
+## Le CHANTIER : changer de construction, ou l'acheter.
+func liste_chantier() -> void:
+	var options := []
+	if colonie.projet != "" and Regles.PROJETS.has(colonie.projet) and prix_chantier.is_valid():
+		var prix: int = prix_chantier.call(colonie)
+		var acheter := Callable()
+		if prix > 0:
+			acheter = func() -> void: _apres(acheter_chantier.call(colonie))
+		options.append(["Acheter « %s » (%d or) : fini au prochain tour" % [Regles.PROJETS[colonie.projet]["nom"], prix],
+				acheter])
+	for cle in colonie.projets_possibles(carte):
+		var p: Dictionary = Regles.PROJETS[cle]
+		var texte := "%s   (%d marteaux%s)" % [p["nom"], p["marteaux"], ", %d outils" % p["outils"] if p["outils"] > 0 else ""]
+		if cle == colonie.projet:
+			texte += "   — en cours"
+		options.append([texte, func() -> void:
+			colonie.projet = cle
+			_apres("Le chantier passe à : %s." % p["nom"]), p.get("desc", "")])
+	FenetreListe.ouvrir(self, "Chantier — %s   (%d marteaux)" % [colonie.nom, colonie.marteaux],
+			"Choisissez la prochaine construction.", options)
+
+
+## Les colons aux champs : un choix fait passer la case au bien suivant (comme un clic).
+func liste_productions() -> void:
+	var r := colonie.rapport(carte)
+	var options := []
+	for h in colonie.habitants:
+		if h.poste != "case":
+			continue
+		var d := Vector2i(h.dx, h.dy)
+		var c: Vector2i = colonie.case + d
+		var biens := Regles.rendement_case(carte, c.x, c.y).keys()
+		var p: Array = r["cases"].get(d, [h.bien, 0])
+		var texte := "Case %s : %d %s" % [_nom_case(d), p[1], String(p[0]).to_lower()]
+		if biens.size() > 1:
+			texte += "   →  passer à : %s" % String(biens[(biens.find(h.bien) + 1) % biens.size()]).to_lower()
+			options.append([texte, func() -> void:
+				clic_case(d)
+				liste_productions.call_deferred()])
+		else:
+			options.append([texte + "   (rien d'autre ici)", Callable()])
+	FenetreListe.ouvrir(self, "Changer une production — %s" % colonie.nom, "", options)
+
+
+## Les unités qui attendent aux portes et peuvent devenir habitants.
+func _aux_portes() -> Array[Unite]:
+	var liste: Array[Unite] = []
+	for u in _unites_dehors.call():
+		if not u.est_navire() and not u.type in ["chariot", "artillerie", "tresor"]:
+			liste.append(u)
+	return liste
+
+
+## Le nom d'une case vue de la colonie : « nord-est, forêt de conifères ».
+func _nom_case(d: Vector2i) -> String:
+	var c: Vector2i = colonie.case + d
+	var t: String = carte.terrain_en(c.x, c.y)
+	var nom: String = Regles.TERRAINS[t]["nom"] if Regles.TERRAINS.has(t) else t
+	if carte.foret_en(c.x, c.y):
+		nom = "forêt (%s)" % nom.to_lower()
+	return "%s, %s" % [DIRECTIONS.get(d, "?"), nom.to_lower()]
+
+
+## 1. Choisir un colon (habitant, ou unité aux portes).
+func liste_colons() -> void:
+	var r := colonie.rapport(carte)
+	var options := []
+	for h in colonie.habitants:
+		var ou := "sans emploi"
+		if h.poste == "case":
+			var p: Array = r["cases"].get(Vector2i(h.dx, h.dy), [h.bien, 0])
+			ou = "%d %s, case %s" % [p[1], String(p[0]).to_lower(), DIRECTIONS.get(Vector2i(h.dx, h.dy), "?")]
+		elif h.poste == "batiment":
+			ou = colonie.nom_batiment(h.batiment)
+		options.append(["%s   —   %s" % [h.nom(), ou], liste_postes.bind(h)])
+	for u in _aux_portes():
+		options.append(["%s   —   aux portes" % u.nom(), liste_postes.bind(u)])
+	FenetreListe.ouvrir(self, "Placer un colon — %s" % colonie.nom,
+			"Choisissez un colon : la liste suivante propose ses postes, du plus utile au moins utile.", options)
+
+
+## 2. Les postes possibles pour ce colon (« qui » : un Habitant, ou une Unite aux portes),
+## avec ce qu'il y produirait VRAIMENT (le calcul du rapport de la colonie, essayé poste
+## par poste, puis tout est remis comme avant).
+func liste_postes(qui: Variant) -> void:
+	var h: Habitant
+	var essai := false                 # une unité aux portes : un habitant d'essai
+	if qui is Unite:
+		h = Habitant.new((qui as Unite).specialite)
+		colonie.habitants.append(h)
+		essai = true
+	else:
+		h = qui
+	var sauve := [h.poste, h.dx, h.dy, h.bien, h.batiment]
+	var donnees := {"unite": qui} if essai else {"habitant": qui}
+	var choix := []                    # [production, texte, action]
+	# Les cases autour de la colonie
+	for d in Colonie.VOISINES:
+		var c: Vector2i = colonie.case + d
+		if terres_indiennes.has(c):
+			if brouillard.est_explore(c) and not occupees.has(c):
+				choix.append([-1, "Case %s : terres des %s (à acheter ou prendre)" % [_nom_case(d), terres_indiennes[c]],
+						_puis_colons.bind(deposer_sur_case.bind(donnees, d))])
+			continue
+		if colonie.statut_case(d, carte, brouillard, occupees) != "":
+			continue
+		var autre := colonie.habitant_sur(d)
+		if autre != null and autre != h:
+			continue
+		var bien := Regles.meilleur_bien(Regles.rendement_case(carte, c.x, c.y))
+		h.affecter_case(d.x, d.y, bien)
+		var n: int = colonie.rapport(carte)["cases"].get(d, [bien, 0])[1]
+		var ici := " (son poste actuel)" if sauve[0] == "case" and Vector2i(sauve[1], sauve[2]) == d else ""
+		choix.append([n, "Case %s : +%d %s%s" % [_nom_case(d), n, bien.to_lower(), ici],
+				_puis_colons.bind(deposer_sur_case.bind(donnees, d))])
+	# Les bâtiments : ce que le colon y ajoute à la production.
+	h.poste = ""
+	var base: Dictionary = colonie.rapport(carte)["batiments"]
+	for cle in Regles.ORDRE_BATIMENTS:
+		if not colonie.batiment_disponible(cle):
+			continue
+		if colonie.dans_batiment(cle).size() >= colonie.places_batiment(cle):
+			continue
+		var ici := " (son poste actuel)" if sauve[0] == "batiment" and sauve[4] == cle else ""
+		if cle == "ecole":
+			if Regles.NIVEAU_SAVOIR.has(h.specialite) and Regles.NIVEAU_SAVOIR[h.specialite] <= colonie.niveau_batiment("ecole"):
+				choix.append([0, "%s : enseigner son métier%s" % [colonie.nom_batiment(cle), ici],
+						_puis_colons.bind(deposer_dans_batiment.bind(donnees, cle))])
+			continue
+		h.affecter_batiment(cle)
+		var apres: Array = colonie.rapport(carte)["batiments"][cle]
+		h.poste = ""
+		var gain: int = apres[1] - base[cle][1]
+		var reel: int = apres[0] - base[cle][0]
+		var b: Dictionary = Regles.BATIMENTS[cle]
+		var texte := "%s : +%d %s" % [colonie.nom_batiment(cle), gain, String(b["sortie"]).to_lower()]
+		if b["entree"] != "" and reel < gain:
+			texte += "  (manque de %s : %d seulement)" % [String(b["entree"]).to_lower(), reel]
+		choix.append([reel, texte + ici, _puis_colons.bind(deposer_dans_batiment.bind(donnees, cle))])
+	# Tout remettre comme avant.
+	h.poste = sauve[0]
+	h.dx = sauve[1]
+	h.dy = sauve[2]
+	h.bien = sauve[3]
+	h.batiment = sauve[4]
+	if essai:
+		colonie.habitants.erase(h)
+	choix.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var options := []
+	for c in choix:
+		options.append([c[1], c[2]])
+	if essai:
+		var u: Unite = qui
+		if not _choix_equipement(u).is_empty():
+			options.append(["Équiper…", liste_equipement.bind(u)])
+		for t in _navires_au_port.call():
+			if t.est_navire() and t.places_libres() > 0:
+				options.append(["Embarquer sur %s" % t.nom().to_lower(), embarquer_au_port.bind(t, u)])
+	else:
+		options.append(["Sortir aux portes…", faire_sortir.bind(qui)])
+	var nom: String = (qui as Unite).nom() if essai else (qui as Habitant).nom()
+	FenetreListe.ouvrir(self, "Où placer : %s" % nom, "Production par tour, du plus utile au moins utile.", options)
+
+
+## Après avoir placé un colon : on rouvre la liste des colons, pour enchaîner.
+func _puis_colons(action: Callable) -> void:
+	action.call()
+	_rouvrir_colons.call_deferred()
+
+
+## (Sauf si l'action a ouvert une question : des terres à acheter, par exemple.)
+func _rouvrir_colons() -> void:
+	if not visible or FenetreListe.active != null:
+		return
+	for enfant in get_children():
+		if enfant is Window and enfant.visible:
+			return
+	liste_colons()
+
+
+## Les unités aux portes, pour les équiper.
+func liste_portes() -> void:
+	var options := []
+	for u in _aux_portes():
+		options.append([u.nom(), liste_equipement.bind(u)])
+	FenetreListe.ouvrir(self, "Équiper une unité", "Les unités qui attendent aux portes.", options)
+
+
+func liste_equipement(u: Unite) -> void:
+	var options := []
+	for c in _choix_equipement(u):
+		var texte: String = c[0]
+		if not c[1]:
+			texte += "   (en stock : %d)" % colonie.entrepot[c[3]]
+		options.append([texte, c[2] if c[1] else Callable()])
+	FenetreListe.ouvrir(self, "Équiper : %s" % u.nom(), "", options)
+
+
+## Les navires et chariots au port : on en choisit un (directement s'il est seul).
+func liste_transports() -> void:
+	var transports: Array = _navires_au_port.call()
+	if transports.is_empty():
+		_apres("Aucun navire ni chariot dans la colonie.")
+		return
+	if transports.size() == 1:
+		liste_cargaison(transports[0])
+		return
+	var options := []
+	for t in transports:
+		options.append(["%s   (%d / %d)" % [t.nom(), t.capacite() - t.places_libres(), t.capacite()], liste_cargaison.bind(t)])
+	FenetreListe.ouvrir(self, "Charger / décharger", "Quel transport ?", options)
+
+
+## Ce qu'on peut charger sur ce transport, et ce qu'on peut en décharger. Chaque choix fait
+## le travail (comme un glisser : une cale de 100, ou tout ce qui reste) et rouvre la liste.
+func liste_cargaison(t: Unite) -> void:
+	var encore := func(action: Callable) -> Callable:
+		return func() -> void:
+			action.call()
+			if visible:
+				liste_cargaison.call_deferred(t)
+	var options := []
+	for i in t.marchandises.size():
+		var cale: Dictionary = t.marchandises[i]
+		options.append(["Décharger %d %s" % [cale["quantite"], String(cale["bien"]).to_lower()],
+				encore.call(decharger.bind(t, i))])
+	for p in t.cargaison:
+		options.append(["Débarquer : %s" % p.nom(), encore.call(debarquer_au_port.bind(p))])
+	for bien in Regles.MARCHANDISES:
+		var stock: int = colonie.entrepot[bien]
+		if stock <= 0:
+			continue
+		var n := mini(stock, mini(Europe.CALE, t.place_pour(bien)))
+		options.append(["Charger %d %s   (en stock : %d)" % [n, bien.to_lower(), stock],
+				encore.call(charger_navire.bind(t, bien)) if n > 0 else Callable()])
+	if t.est_navire():
+		for u in _aux_portes():
+			options.append(["Embarquer : %s" % u.nom(),
+					encore.call(embarquer_au_port.bind(t, u)) if t.places_libres() > 0 else Callable()])
+	FenetreListe.ouvrir(self, "%s   (%d / %d)" % [t.nom(), t.capacite() - t.places_libres(), t.capacite()],
+			"Chaque choix charge ou décharge une cale, puis la liste revient.", options)
+

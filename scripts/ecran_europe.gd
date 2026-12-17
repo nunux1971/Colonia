@@ -258,6 +258,17 @@ const HAUTEUR := 1000
 var _navire_choisi: Unite = null
 
 
+## Entrée (Start à la manette) : le navire choisi part pour le Nouveau Monde. Sans navire
+## au port, Entrée ferme l'écran, comme Échap (voir EcranBase).
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and event is InputEventKey and event.pressed and not event.echo \
+			and event.keycode in [KEY_ENTER, KEY_KP_ENTER] and _navire_choisi in europe.navires_au_port:
+		get_viewport().set_input_as_handled()
+		faire_partir(_navire_choisi)
+		return
+	super(event)
+
+
 func rafraichir() -> void:
 	if not _navire_choisi in europe.navires_au_port:
 		_navire_choisi = europe.navires_au_port[0] if not europe.navires_au_port.is_empty() else null
@@ -476,7 +487,7 @@ func _navires_accostes() -> Control:
 			zone.add_theme_stylebox_override("panel", st)
 		zone.clic_droit = tout_decharger.bind(navire)
 		var j := _jeton(Unite.sprite(navire.type, navire.specialite), {"unite": navire}, zone,
-				"%s\nClic : le charger.  Clic droit : tout décharger.\nGlissez-le sur la mer, à gauche, pour le faire partir." % navire.nom())
+				Manette.traduire("%s\nClic : le charger.  Clic droit : tout décharger.\nPour le faire partir : Entrée, le bouton « Partir pour le Nouveau Monde », ou glissez-le sur la mer, à gauche." % navire.nom()))
 		j.custom_minimum_size = Vector2(96, 96)
 		j.size = Vector2(96, 96)
 		j.clic = func() -> void:
@@ -505,7 +516,7 @@ func _cales_du_navire() -> Control:
 	ressort.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	haut.add_child(ressort)
 	var bouton := Button.new()
-	bouton.text = "Partir pour le Nouveau Monde"
+	bouton.text = "Partir pour le Nouveau Monde  (%s)" % Manette.touche("Entrée")
 	bouton.pressed.connect(faire_partir.bind(choisi))
 	haut.add_child(bouton)
 	pile.add_child(haut)
@@ -648,7 +659,7 @@ func _cadre_port() -> Control:
 	contenu.add_child(cales)
 	pile.add_child(cales_zone)
 	var bouton := Button.new()
-	bouton.text = "Partir pour le Nouveau Monde"
+	bouton.text = "Partir pour le Nouveau Monde  (%s)" % Manette.touche("Entrée")
 	bouton.pressed.connect(faire_partir.bind(choisi))
 	pile.add_child(bouton)
 	return cadre
@@ -856,3 +867,132 @@ func _description_achat(type: String) -> String:
 func _acheter(type: String) -> void:
 	Sons.jouer("marteau" if type == "artillerie" else "port")
 	_apres(europe.acheter_unite(type, _fabrique))
+
+
+# ================================================================== sans glisser (manette)
+# Tout ce qui se fait ici en glissant se fait aussi par LISTES (voir fenetre_liste.gd) :
+# la roue des ordres (Y maintenu à la manette) propose de vendre, d'acheter, d'embarquer…
+# Chaque liste se rouvre après un choix, pour enchaîner.
+
+## Les ordres de la roue, au port d'Europe.
+func ordres_roue() -> Array:
+	var ordres: Array = []
+	var n := _navire_choisi
+	if n != null and n in europe.navires_au_port:
+		ordres.append(["Vendre la cargaison…", liste_vente])
+		ordres.append(["Acheter des marchandises…", liste_achat])
+		ordres.append(["Embarquer / débarquer…", liste_passagers])
+		if europe.navires_au_port.size() > 1:
+			ordres.append(["Choisir le navire…", liste_navires])
+		ordres.append(["Partir pour le Nouveau Monde", faire_partir.bind(n)])
+	ordres.append(["Recruter (taverne)…", liste_recrues])
+	ordres.append(["Former un spécialiste…", liste_formation])
+	ordres.append(["Arsenal et chantier naval…", _fenetre_arsenal])
+	ordres.append(["Fermer le port", fermer])
+	return ordres
+
+
+## Après un choix : l'écran se met à jour, puis la même liste revient.
+func _encore(action: Callable, liste: Callable) -> Callable:
+	return func() -> void:
+		action.call()
+		if visible:
+			liste.call_deferred()
+
+
+func _titre_navire() -> String:
+	var n := _navire_choisi
+	return "%s   (%d / %d)   ·   Trésor : %d or" % [n.nom(), n.capacite() - n.places_libres(), n.capacite(), europe.tresor]
+
+
+func liste_navires() -> void:
+	var options := []
+	for navire in europe.navires_au_port:
+		options.append(["%s   (%d / %d)" % [navire.nom(), navire.capacite() - navire.places_libres(), navire.capacite()],
+				func() -> void:
+					_navire_choisi = navire
+					_apres("%s : c'est lui qu'on charge." % navire.nom())])
+	FenetreListe.ouvrir(self, "Choisir le navire", "", options)
+
+
+func liste_vente() -> void:
+	var n := _navire_choisi
+	if n == null:
+		return
+	var options := []
+	for i in n.marchandises.size():
+		var cale: Dictionary = n.marchandises[i]
+		var bien: String = cale["bien"]
+		var q: int = cale["quantite"]
+		if bien in europe.boycotts:
+			options.append(["%d %s : boycotté (impossible de vendre)" % [q, bien.to_lower()], Callable()])
+		else:
+			var brut: int = q * europe.prix_vente(bien)
+			options.append(["Vendre %d %s   (%d l'unité, environ %d or après l'impôt)" % [q, bien.to_lower(),
+					europe.prix_vente(bien), brut - brut * europe.impot / 100], _encore(vendre.bind(n, i), liste_vente)])
+	if n.marchandises.is_empty():
+		options.append(["(les cales sont vides)", Callable()])
+	FenetreListe.ouvrir(self, "Vendre — " + _titre_navire(), "", options)
+
+
+func liste_achat() -> void:
+	var n := _navire_choisi
+	if n == null:
+		return
+	var options := []
+	for bien in Regles.MARCHANDISES:
+		var prix := europe.prix_achat(bien)
+		var q := mini(Europe.CALE, mini(n.place_pour(bien), europe.tresor / maxi(1, prix)))
+		var texte := "Acheter %d %s   (%d l'unité : %d or)" % [q, bien.to_lower(), prix, q * prix]
+		if bien in europe.boycotts:
+			options.append(["%s : boycotté" % bien, Callable()])
+		elif q <= 0:
+			options.append(["%s   (%d l'unité : %s)" % [bien, prix, "plus de place" if n.place_pour(bien) <= 0 else "pas assez d'or"],
+					Callable()])
+		else:
+			options.append([texte, _encore(acheter.bind(n, bien, q), liste_achat)])
+	FenetreListe.ouvrir(self, "Acheter — " + _titre_navire(), "", options)
+
+
+func liste_passagers() -> void:
+	var n := _navire_choisi
+	if n == null:
+		return
+	var options := []
+	for p in n.cargaison:
+		options.append(["Débarquer sur les quais : %s" % p.nom(), _encore(debarquer_sur_quais.bind(p), liste_passagers)])
+	for u in europe.quais:
+		options.append(["Embarquer : %s" % u.nom(),
+				_encore(embarquer.bind(n, u), liste_passagers) if n.places_libres() > 0 else Callable()])
+	if options.is_empty():
+		options.append(["(personne à bord ni sur les quais)", Callable()])
+	FenetreListe.ouvrir(self, "Passagers — " + _titre_navire(), "", options)
+
+
+func liste_recrues() -> void:
+	var options := []
+	for i in europe.candidats.size():
+		var r := Europe.recrue(europe.candidats[i])
+		var prix := europe.prix_recrutement()
+		options.append(["Recruter : %s   (%d or)" % [Unite.nom_de(r[0], r[1]), prix],
+				_encore(recruter.bind(i), liste_recrues) if europe.tresor >= prix else Callable()])
+	FenetreListe.ouvrir(self, "Taverne   ·   Trésor : %d or" % europe.tresor,
+			"Le colon recruté attend sur les quais (Embarquer / débarquer… pour le faire monter).", options)
+
+
+func _former(spe: String) -> void:
+	_apres(europe.former(spe, _fabrique))
+	Sons.jouer("cloche")
+
+
+func liste_formation() -> void:
+	var options := []
+	for spe in Europe.FORMATION:
+		var r := Europe.recrue(spe)
+		var prix: int = Europe.FORMATION[spe]
+		var former := Callable()
+		if europe.tresor >= prix:
+			former = _encore(_former.bind(spe), liste_formation)
+		options.append(["Former : %s   (%d or)" % [Unite.nom_de(r[0], r[1]), prix], former])
+	FenetreListe.ouvrir(self, "Former un spécialiste   ·   Trésor : %d or" % europe.tresor, "", options)
+

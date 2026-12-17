@@ -32,9 +32,16 @@ var couleur_joueur := Color8(40, 78, 190)
 ## Le texte de l'aide (touche H).
 const AIDE := """Débutant ? Menu Colonizopédie → « Premiers pas » : le jeu expliqué pas à pas.
 
-MANETTE (Steam Deck…) : stick gauche = curseur, A ou R2 = clic (maintenu : glisser),
-L2 = clic droit, B = Échap, X = fonder (B), Y = passer, Start = fin du tour, Select = aide,
-croix = déplacer l'unité, stick droit = carte, LB / RB = zoom, L3 = labourer, R3 = route.
+MANETTE (Steam Deck…) : Y MAINTENU = la roue des ordres de l'unité (stick : choisir,
+relâcher : valider), Y bref = passer. Stick gauche = curseur, case par case sur la carte
+(L3 : curseur libre pour les menus). A ou R2 = clic, L2 = clic droit, B = Échap, X = fonder,
+Start = fin du tour (au port d'Europe : faire partir le navire), Select = aide,
+croix = déplacer l'unité, stick droit = carte, LB / RB = zoom, R3 = centrer sur l'unité.
+Dans une colonie ou au port d'Europe, Y maintenu ouvre la roue de l'écran (placer un colon,
+charger, vendre, acheter…) : des listes, sans glisser (croix : choisir, A : valider, B : retour).
+Dans toute fenêtre ou tout menu : la croix passe d'un bouton à l'autre (le bouton visé est
+doré ; gauche / droite règlent un curseur), A appuie, B annule. Sur la carte, la roue donne
+aussi accès aux menus du haut (rapports, partie, Colonizopédie…).
 ÉCRAN TACTILE : toucher = clic, glisser le doigt = faire glisser, appui long = clic droit.
 
 Flèches / pavé numérique : déplacer l'unité active
@@ -104,6 +111,8 @@ var independance: Independance
 var congres: Congres
 ## L'impôt colonial, le budget (trésor, science, fêtes) et la satisfaction des colonies.
 var gouvernement: Gouvernement
+## La barre de menus du haut (la roue de la manette en propose les choix en listes).
+var menu_jeu: MenuJeu
 var routes_commerciales: RoutesCommerciales
 ## Les ruines à explorer (rumeurs de trésors).
 var rumeurs: Rumeurs
@@ -119,6 +128,8 @@ var unite_active: Unite = null
 var tour := 0
 ## Glisser-déposer d'une unité sur la carte : case de départ, ou (-1, -1) si aucun.
 var _glisse_depuis := Vector2i(-1, -1)
+## « Aller à… » choisi dans la roue des ordres : le prochain clic (A) donne la destination.
+var viser_destination := false
 ## Le trajet affiché en pointillés pendant le glisser (voir la classe Trajet en bas).
 var trajet: Trajet
 ## Les bons endroits pour fonder, éclairés pour les débutants (voir sites_fondation.gd).
@@ -313,7 +324,8 @@ func _construire_interface() -> void:
 	couche_interface.add_child(bande_message)
 
 	# La barre de menus en haut (Jeu, Vue, Ordres, Rapports, Commerce, Colonizopédie).
-	couche_interface.add_child(MenuJeu.new(self))
+	menu_jeu = MenuJeu.new(self)
+	couche_interface.add_child(menu_jeu)
 	# La fenêtre flottante de l'objectif : sur sa propre couche, AU-DESSUS des écrans de
 	# colonie et d'Europe (couche 10), pour rester visible partout.
 	var couche_objectif := CanvasLayer.new()
@@ -321,6 +333,79 @@ func _construire_interface() -> void:
 	add_child(couche_objectif)
 	_cadre_objectif = Objectifs.Cadre.new()
 	couche_objectif.add_child(_cadre_objectif)
+
+
+## La ROUE DES ORDRES de la manette (bouton Y maintenu, voir roue_ordres.gd) : les ordres
+## possibles pour l'unité active, puis quelques écrans utiles. [texte, action]
+## Les ordres déjà écrits pour le clavier sont repris tels quels : on « tape » leur touche.
+func ordres_roue() -> Array:
+	var ordres: Array = []
+	var touche := func(code: Key) -> Callable:
+		return func() -> void:
+			for presse in [true, false]:
+				var e := InputEventKey.new()
+				e.keycode = code
+				e.physical_keycode = code
+				e.pressed = presse
+				Input.parse_input_event(e)
+	var u := unite_active
+	if u != null and not u.est_a_bord():
+		if not u.est_navire() and raison_refus_fondation(u) == "":
+			ordres.append(["Entrer dans la colonie" if colonie_en(u.case) else "Fonder une colonie", fonder_colonie])
+		ordres.append(["Aller à… (viser une case)", commencer_visee])
+		ordres.append(["Aller à une colonie…", ouvrir_menu_destinations])
+		if u.type == "pionnier":
+			ordres.append(["Labourer / défricher", commencer_travail.bind(false)])
+			ordres.append(["Tracer une route", commencer_travail.bind(true)])
+		if u.est_navire():
+			ordres.append(["Partir pour l'Europe", partir_vers_europe])
+		if u.type == "eclaireur" and not u.explorer:
+			ordres.append(["Explorer tout seul", func() -> void:
+				u.annuler_ordres()
+				u.explorer = true
+				afficher_message("%s part explorer les terres inconnues." % u.nom())
+				explorer_auto(u)
+				if unite_active == u:
+					selectionner(unite_suivante())])
+		if u.est_navire() or u.type == "chariot":
+			ordres.append(["Route commerciale…", routes_commerciales.ouvrir.bind(u)])
+		if not u.est_navire() or colonie_en(u.case) != null:
+			ordres.append(["Fortifier", touche.call(KEY_F)])
+		ordres.append(["Sentinelle", touche.call(KEY_S)])
+		if u.fortifie or u.sentinelle or u.explorer or not u.chemin.is_empty() or u.vers_europe or u.travail != "":
+			ordres.append(["Annuler les ordres", func() -> void:
+				u.annuler_ordres()
+				_apres_ordre(u, "%s n'a plus d'ordres." % u.nom())])
+		ordres.append(["Attendre (plus tard)", attendre])
+		ordres.append(["Passer le tour", touche.call(KEY_SPACE)])
+	else:
+		ordres.append(["Fin du tour", fin_du_tour])
+	ordres.append(["Port d'Europe", ouvrir_europe])
+	ordres.append(["Impôt et budget", FenetreBudget.ouvrir.bind(self)])
+	ordres.append(["Menus (rapports, partie…)", menu_jeu.liste_menus])
+	return ordres
+
+
+## « Aller à… » : le prochain clic (A à la manette) sur une case y envoie l'unité active.
+func commencer_visee() -> void:
+	if unite_active == null or unite_active.est_a_bord():
+		return
+	viser_destination = true
+	afficher_message(Manette.traduire("Aller à : visez la case, puis cliquez (Échap : annuler)."))
+
+
+## La destination choisie après « Aller à… ».
+func _viser(case: Vector2i) -> void:
+	viser_destination = false
+	trajet.effacer()
+	var u := unite_active
+	if u == null or case == u.case or not carte.dans_la_carte(case.x, case.y):
+		afficher_message("Aller à : annulé.")
+		return
+	if u.est_navire() and carte.terrain_en(case.x, case.y) == "haute_mer":
+		_proposer_haute_mer(u, case)      # rester là, ou filer vers l'Europe ?
+	else:
+		donner_destination(u, case)
 
 
 ## Ordres du menu (et touche W) : l'unité active passe en fin de file ; on propose la suivante.
@@ -3043,6 +3128,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and _bulle_village:
 		_bulle_village.hide()             # un clic : la bulle laisse la place
 	# --- clavier (event.echo = touche maintenue enfoncée : on l'ignore)
+	if event is InputEventKey and event.pressed and not event.echo and viser_destination \
+			and event.keycode == KEY_ESCAPE:
+		viser_destination = false
+		trajet.effacer()
+		afficher_message("Aller à : annulé.")
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if DIRECTIONS_TOUCHES.has(event.keycode):
 			deplacer_unite_active(DIRECTIONS_TOUCHES[event.keycode])
@@ -3138,7 +3230,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	#   - simple clic → sélectionner une unité ou ouvrir une colonie.
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var case := case_sous_souris()
-		if event.pressed:
+		if event.pressed and viser_destination:
+			_viser(case)
+		elif event.pressed and Manette.mode_manette:
+			# À la manette, A ne fait jamais GLISSER une unité : le pouce gauche reste sur
+			# le stick, et le moindre mouvement l'envoyait ailleurs. A choisit une unité ou
+			# ouvre une colonie ; pour aller loin : roue des ordres (Y) → « Aller à… ».
+			if colonie_en(case) == null and _unite_a_saisir(case) != null \
+					and not (unite_active and case == unite_active.case):
+				selectionner(_unite_a_saisir(case))
+			else:
+				clic_sur_case(case)
+		elif event.pressed:
 			if unite_active and case == unite_active.case and not unite_active.est_a_bord():
 				_glisse_depuis = case          # on commence peut-être un glisser
 			elif colonie_en(case) == null and _unite_a_saisir(case) != null:
@@ -3166,6 +3269,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_clic_droit_depuis = event.position
 		elif event.position.distance_to(_clic_droit_depuis) < 6.0:
 			ouvrir_menu_ordres(case_sous_souris())
+	elif event is InputEventMouseMotion and viser_destination and unite_active:
+		var case := case_sous_souris()
+		if case != trajet.cible:
+			trajet.cible = case
+			var prevu: Array[Vector2i] = []
+			if case != unite_active.case:
+				prevu = _trajet_prevu(unite_active, case)
+			trajet.cases = prevu
 	elif event is InputEventMouseMotion and _glisse_depuis != Vector2i(-1, -1):
 		# Pendant le glisser : on affiche le trajet jusqu'à la case survolée.
 		var case := case_sous_souris()

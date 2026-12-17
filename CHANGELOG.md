@@ -12,6 +12,76 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.16.0 — 17 décembre 2026 — la manette, pour de bon
+
+Après un essai sur le Steam Deck : la manette imitait la souris, et c'était l'enfer. Elle
+a maintenant ses propres commandes.
+
+### Nouveautés
+- **La roue des ordres** : on **maintient Y**, les ordres de l'unité active s'affichent en
+  cercle (fonder ou entrer, aller à, labourer, route, partir pour l'Europe, explorer,
+  route commerciale, fortifier, sentinelle, annuler, attendre, passer), puis le port
+  d'Europe, l'impôt et le Congrès. On pointe avec le stick gauche, on relâche Y (ou A).
+  B, ou relâcher sans rien pointer : rien. Un appui bref sur Y passe toujours l'unité.
+  Seuls les ordres possibles pour cette unité apparaissent.
+- **« Aller à… » en visant** : depuis la roue, on vise la case avec le curseur — le trajet
+  prévu s'affiche — puis A. B annule. (Au clavier et à la souris aussi : Échap annule.)
+- **Le curseur saute de case en case** sur la carte : une poussée du stick = une case
+  (les diagonales aussi), le stick tenu = des pas répétés, et la carte suit. Il rejoint
+  tout seul chaque nouvelle unité active. **L3** bascule vers le curseur libre (pour les
+  menus et le panneau), et retour. Dans les écrans (colonie, Europe), le curseur reste libre.
+- **R3** centre la carte sur l'unité active.
+- **La colonie et le port d'Europe sans glisser-déposer.** Dans ces écrans, Y maintenu
+  ouvre leur propre roue, dont les ordres ouvrent des **listes** de gros boutons : la croix
+  ou le stick choisissent, A valide, B revient. Elles servent aussi à la souris.
+  - **Placer un colon…** : on choisit un habitant (ou une unité aux portes), puis son
+    poste, dans une liste triée du plus utile au moins utile, avec ce qu'il y produirait
+    vraiment (« Case nord, forêt : +4 bois », « Maison du charpentier : +3 marteaux »,
+    « manque de sucre » quand la matière première fait défaut). Sortir aux portes,
+    équiper, embarquer sont aussi proposés. La liste revient pour enchaîner.
+  - **Charger / décharger…** : chaque choix charge ou décharge une cale d'un navire ou
+    d'un chariot (ou fait monter, descendre un passager), puis la liste revient.
+  - **Équiper une unité…**, **Placer au mieux**, **Annuler le placement**, **Fermer**.
+  - **Changer une production…** (ce que récolte un colon aux champs), **Chantier…**
+    (changer de construction, ou l'acheter), **Régler la douane…**.
+  - Au port d'Europe : **Vendre la cargaison…** (avec le prix et l'or après l'impôt),
+    **Acheter des marchandises…** (une cale, au plus ce qu'on peut payer et charger),
+    **Embarquer / débarquer…**, **Choisir le navire…**, **Recruter…**, **Former un
+    spécialiste…**, l'arsenal, et **Partir pour le Nouveau Monde**.
+- **Toutes les fenêtres et tous les menus se pilotent sans viser** : dans une annonce,
+  une question, un achat, la croix (ou le stick) passe d'un bouton à l'autre — le bouton
+  visé est teinté de doré —, gauche / droite règlent un curseur (l'impôt, par exemple),
+  A appuie, B annule (comme Échap). Dans un menu (clic droit, barre du haut) : la croix
+  monte et descend, A choisit, B referme. L'écran de titre et ses étapes (nation,
+  difficulté, carte…) se jouent de la même façon.
+- **Les menus du haut dans la roue** de la carte (« Menus ») : Jeu, Vue, Ordres, Rapports,
+  Commerce, Colonizopédie, en listes. Plus besoin d'aller viser la barre.
+- Le **README** est à jour (Godot 4.8, commandes au clavier et à la manette, organisation
+  du projet, tests).
+
+### Corrections
+- **Sur la carte, A ne fait plus jamais glisser une unité** : le pouce gauche restait sur
+  le stick, et le moindre mouvement entre l'appui et le relâchement envoyait l'unité
+  ailleurs. A choisit une unité ou ouvre une colonie ; pour aller loin, la roue.
+- **Le navire restait coincé en Europe** : Start (Entrée) et B fermaient l'écran sans le
+  faire partir, et aucun bouton ne permettait d'y revenir. Au port d'Europe, **Start fait
+  maintenant partir le navire choisi** (le bouton « Partir pour le Nouveau Monde » le
+  dit) ; sans navire au port, Start ferme l'écran. Et la roue rouvre le port d'Europe.
+- L'aide (H) et le conseil de la manette décrivent les nouvelles commandes (le conseil
+  revient une fois, même s'il avait déjà été lu).
+
+### Outils
+- `outils/test_manette.tscn` (F6) vérifie la roue, la visée et le départ d'Europe
+  (23 vérifications), et enregistre une capture de la roue.
+- `outils/test_fenetres.tscn` (F6) vérifie A / B / croix dans une question, une annonce,
+  la fenêtre du budget et un menu, puis le chantier, les productions, les menus du haut et
+  la formation en listes (18 vérifications).
+- `outils/test_listes.tscn` (F6) joue une colonie et le port d'Europe par les listes,
+  comme à la manette : placer un colon, le passer à la charpenterie, charger et décharger
+  un navire, vendre, acheter (21 vérifications).
+
+---
+
 ## 0.15.0 — 16 décembre 2026 — l'impôt colonial
 
 Première étape de docs/conception_economie_science.md.

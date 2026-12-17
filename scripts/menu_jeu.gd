@@ -12,6 +12,9 @@ const HAUTEUR := 34
 
 var jeu: Jeu
 var rapports: Rapports
+## Les menus, gardés aussi en données : [titre, choix]. La roue des ordres de la manette
+## les propose sous forme de listes (voir liste_menus), sans viser la barre du haut.
+var menus: Array = []
 
 
 func _init(le_jeu: Jeu) -> void:
@@ -87,6 +90,7 @@ func _ready() -> void:
 ## Un menu : « choix » est une liste de [texte, raccourci affiché, action] ; [] = un trait.
 ## L'action est une touche (int), une fonction (Callable) ou un nom d'action (String).
 func _menu(barre: HBoxContainer, titre: String, choix: Array) -> void:
+	menus.append([titre, choix])
 	var bouton := MenuButton.new()
 	bouton.text = titre
 	bouton.flat = true
@@ -113,6 +117,26 @@ func _menu(barre: HBoxContainer, titre: String, choix: Array) -> void:
 			continue
 		liste.add_item(c[0] + ("    (%s)" % c[1] if c[1] != "" else ""), i)
 	liste.id_pressed.connect(func(id: int) -> void: _executer(choix[id][2]))
+
+
+## Manette : les menus du haut, en listes (choisir un menu, puis un de ses choix).
+func liste_menus() -> void:
+	var options := []
+	for m in menus:
+		options.append([m[0] + "…", liste_menu.bind(m)])
+	FenetreListe.ouvrir(jeu, "Menus", "", options)
+
+
+func liste_menu(m: Array) -> void:
+	var options := []
+	for c in m[1]:
+		if c.is_empty():
+			continue
+		var texte: String = c[0]
+		if c[1] != "":
+			texte += "    (%s)" % Manette.touche(c[1])
+		options.append([texte, _executer.bind(c[2])])
+	FenetreListe.ouvrir(jeu, m[0], "", options)
 
 
 func _executer(action: Variant) -> void:

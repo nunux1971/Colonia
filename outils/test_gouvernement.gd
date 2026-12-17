@@ -114,8 +114,10 @@ func _tests() -> void:
 	g.regler_part("science", 50)
 	var or_avant := jeu.europe.tresor
 	var science_avant := g.science
-	var attendu := g.repartir(g.revenu_total())
 	jeu.fin_du_tour()
+	# (Le revenu est celui de la fin du tour : une naissance ou une famine a pu changer la
+	# population entre-temps.)
+	var attendu := g.repartir(g.dernier_revenu)
 	verifier("fin de tour : l'or arrive", jeu.europe.tresor >= or_avant + attendu["or"],
 			"%d → %d (+%d attendu)" % [or_avant, jeu.europe.tresor, attendu["or"]])
 	verifier("fin de tour : la science arrive", g.science == science_avant + attendu["science"], str(g.science))

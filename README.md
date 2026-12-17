@@ -1,79 +1,117 @@
 # Colonia
 
-Jeu de stratégie coloniale au tour par tour, hommage aux grands jeux de colonisation des années 90. Le code et les graphismes sont entièrement originaux.
+Jeu de stratégie coloniale au tour par tour, hommage aux grands jeux de colonisation des
+années 90. Le code et les graphismes sont entièrement originaux, en pixel art dans
+l'esprit des jeux VGA de l'époque.
 
-Vous partez d'Europe avec une poignée de colons et un navire. Explorez le Nouveau Monde, fondez des colonies, développez leur économie, commercez avec l'Europe, traitez avec les tribus amérindiennes, affrontez les puissances rivales… puis déclarez votre indépendance.
+Vous partez d'Europe avec une poignée de colons et un navire. Explorez le Nouveau Monde,
+fondez des colonies, développez leur économie, commercez avec l'Europe, traitez avec les
+tribus amérindiennes, affrontez les puissances rivales… puis déclarez votre indépendance.
 
-Le projet existe en deux versions :
+Le jeu est écrit en **Godot 4.8** (GDScript, commenté en français) et se joue au clavier
+et à la souris, à la **manette** (Steam Deck, manette Xbox…) ou à l'écran tactile.
+L'historique des versions est dans [CHANGELOG.md](CHANGELOG.md).
 
-- **`version-python/`** : la version complète et jouable, en Python et Pygame (étapes 1 à 7).
-- **la racine du dépôt** : la nouvelle version en **Godot 4.7**, en cours de portage, avec des graphismes pixel art dans l'esprit des jeux VGA de l'époque.
+## Jouer
 
-## Version Godot (en cours)
+Ouvrir le dossier dans Godot 4.8, puis lancer avec **F5**. Les préréglages d'export
+(Linux, Windows) sont dans `export_presets.cfg`.
 
-Ouvrir le dossier dans Godot 4.7, puis lancer avec **F5**.
+Débutant ? Sur l'écran de titre, **Apprendre à jouer** lance une partie d'initiation :
+une petite carte, le niveau le plus facile, des conseils et des objectifs guidés. Dans le
+jeu, le menu Colonizopédie → « Premiers pas » explique tout pas à pas, et **H** affiche
+l'aide complète.
 
-Pour l'instant : affichage de la carte avec les nouvelles tuiles, caméra et zoom.
+### Clavier et souris
 
 | Commande | Action |
 |---|---|
-| Molette | Zoom ×1 à ×4 |
-| Clic droit ou clic molette maintenu | Faire glisser la carte |
-| Flèches | Faire défiler |
+| Flèches / pavé numérique | Déplacer l'unité active (le pavé permet les diagonales) |
+| Clic | Choisir une unité, ouvrir une colonie |
+| Glisser l'unité active | Aller à une case (aussi : **G**, aller à…) |
+| Clic droit | Ordres des unités de la case ; maintenu : faire glisser la carte |
+| Molette, **Z** / **X** | Zoom |
+| **B** | Fonder une colonie (ou y entrer) |
+| **P** / **R** | Labourer ou défricher / tracer une route (pionnier) |
+| **F** / **S** / **W** | Fortifier / sentinelle / attendre |
+| **Espace** / **Entrée** | Passer l'unité / fin du tour |
+| **V** / **E** | Faire voile vers l'Europe / écran de l'Europe |
+| **T** | Route commerciale (chariot ou navire) |
+| **D** / **I** / **K** | Diplomatie / affaires indiennes / Congrès |
+| **O** | Impôt colonial et budget (trésor, science, fêtes) |
+| **J** / **U** | Bilan (score) / registre des unités |
+| **C** | Centrer sur l'unité active |
+| **F5** / **F9** | Sauvegarder / charger (8 emplacements, plus une sauvegarde automatique) |
+| **F2** / **F11** / **H** | Écran de titre / plein écran / aide |
 
-### Organisation
+Dans la colonie et au port d'Europe, on glisse colons et marchandises d'un endroit à
+l'autre (avec **Maj** : choisir la quantité).
+
+### Manette (Steam Deck…)
+
+| Bouton | Action |
+|---|---|
+| **Y maintenu** | La **roue des ordres** : pointer au stick gauche, relâcher Y. Sur la carte : les ordres de l'unité (fonder, aller à, labourer, route, Europe…), le port d'Europe, l'impôt, les menus. Dans une colonie ou au port d'Europe : placer un colon, charger, chantier, vendre, acheter… |
+| **Y bref** | Passer l'unité |
+| Stick gauche | Le curseur, case par case sur la carte (**L3** : curseur libre, et retour) |
+| **A** | Choisir une unité, ouvrir une colonie ; dans une fenêtre : le bouton visé |
+| **B** | Annuler, fermer, revenir |
+| **X** | Fonder une colonie |
+| **Start** | Fin du tour ; au port d'Europe : faire partir le navire |
+| Croix | Déplacer l'unité ; dans une fenêtre, une liste ou un menu : passer d'un choix à l'autre |
+| Stick droit, **LB** / **RB** | Déplacer la carte, zoom |
+| **L2** / **R3** / **Select** | Clic droit / centrer sur l'unité / aide |
+
+À la manette, rien ne se fait par glisser-déposer : la colonie et le port se jouent par
+**listes** (la croix choisit, A valide, B revient), et les postes d'un colon y sont triés
+du plus utile au moins utile, avec ce qu'il produirait.
+
+Écran tactile : toucher = clic, glisser le doigt = faire glisser, appui long = clic droit.
+
+## Organisation
 
 ```
-project.godot           configuration (rendu pixel parfait, scène principale)
-scenes/jeu.tscn         scène principale
+project.godot            configuration (rendu pixel parfait, scène principale, autoload Manette)
+scenes/titre.tscn        écran de titre (scène principale)
+scenes/jeu.tscn          la partie
 scripts/
-  jeu.gd                charge la carte, la dessine, place la caméra
-  donnees_carte.gd      les données du monde (terrains, forêts, reliefs)
-  rendu_carte.gd        assemble les tuiles en une image (franges tramées, côtes)
-  camera_carte.gd       déplacement et zoom
-assets/tuiles/          planches de tuiles 32 × 32 (PNG)
-data/carte_test.json    une carte d'essai
-outils/
-  generer_tuiles.py     régénère les planches de tuiles (numpy, pillow)
-  exporter_carte.py     exporte une carte de la version Python vers data/ (pygame)
-version-python/         l'ancienne version complète (ignorée par Godot grâce à .gdignore)
+  jeu.gd                 la partie : tours, unités, entrées, annonces
+  regles.gd              les règles et les chiffres (terrains, bâtiments, nations…)
+  colonie.gd             une colonie : production, croissance, constructions
+  gouvernement.gd        l'impôt colonial, le budget et la satisfaction
+  europe.gd              le marché, l'impôt du roi, l'immigration
+  amerindiens.gd         les tribus ; rivaux.gd : les autres nations européennes
+  independance.gd        la déclaration et la guerre ; congres.gd : les pères fondateurs
+  generateur_carte.gd    la carte (fleuves, ressources) ; rendu_carte.gd : son dessin
+  ecran_colonie.gd       l'écran de colonie ; ecran_europe.gd : le port d'Europe
+  manette.gd             la manette et l'écran tactile (autoload)
+  roue_ordres.gd         la roue des ordres ; fenetre_liste.gd : les listes de choix
+  conseils.gd, objectifs.gd, rapports.gd, sauvegarde.gd…
+shaders/                 le brouillard, la carte animée
+assets/                  tuiles, interface, police, sons, musique (fabriqués par outils/)
+data/carte_test.json     une carte d'essai
+docs/                    documents de conception (économie et science)
+outils/                  générateurs Python des graphismes et des sons, et les tests :
+  test_gouvernement.tscn   l'impôt colonial            (F6 dans Godot sur la scène)
+  test_manette.tscn        la roue, la visée, l'Europe
+  test_listes.tscn         la colonie et le port par listes
+  test_fenetres.tscn       fenêtres et menus à la manette
+  apercu_fleuves.tscn      trois cartes entières en PNG
+version-python/          l'ancienne version complète en Python et Pygame (ignorée par Godot)
 ```
+
+Chaque test lance une vraie partie, vérifie ses points un à un (« OK » ou « ÉCHEC » dans
+la sortie), enregistre une capture dans le dossier des journaux du jeu
+(`~/.local/share/godot/app_userdata/Colonia/logs/`), puis se ferme.
+
+Après un `git pull` qui ajoute des scripts, ouvrir une fois le projet dans l'éditeur :
+Godot met à jour sa liste des classes (sinon : « Identifier … not declared »).
 
 ## Version Python
 
-Il faut Python 3.8 ou plus récent et Pygame 2 (`sudo pacman -S python-pygame` sur Arch / CachyOS).
+La première version du jeu, complète et jouable, en Python et Pygame (Python 3.8 ou plus
+récent, `sudo pacman -S python-pygame` sur Arch / CachyOS) :
 
 ```bash
 python3 version-python/nouveau_monde.py
 ```
-
-Écran titre : **N** pour une nouvelle partie, **C** pour continuer la partie sauvegardée.
-
-| Touche | Action |
-|---|---|
-| Flèches / pavé numérique | Déplacer l'unité (le pavé permet les diagonales) |
-| Clic gauche | Sélectionner / ouvrir une colonie |
-| Clic droit | Aller à la case |
-| G | Aller à… (menu de destinations) |
-| B | Fonder une colonie |
-| P (ou L) | Labourer / défricher |
-| R | Construire une route |
-| F | Fortifier |
-| S | Sentinelle (activer / désactiver) |
-| W | Attendre (unité suivante) |
-| Espace | Passer le tour de l'unité |
-| Tab | Unité suivante |
-| C | Centrer la carte sur l'unité |
-| V | Partir pour l'Europe (navire en haute mer) |
-| E / F2 | Écran Europe |
-| T | Routes commerciales |
-| I | Rapport sur les tribus |
-| D | Diplomatie |
-| + / − | Zoom |
-| Entrée | Fin du tour |
-| F5 / F9 | Sauvegarder / charger |
-| F10 | Changer le style graphique |
-| F11 | Plein écran |
-| Échap | Fermer / quitter |
-
-Réglages facultatifs dans `~/.nouveau_monde.cfg` : `echelle=2` double toute l'interface, `fenetre=1920x1080` fixe la taille de la fenêtre. La sauvegarde est dans `~/.nouveau_monde_sauvegarde.pkl`.
