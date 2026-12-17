@@ -103,20 +103,12 @@ func _ready() -> void:
 
 # ------------------------------------------------------------------ événements
 
+## Les boutons et les gâchettes ne sont PAS lus ici, mais à chaque image dans _process
+## (voir _lire_boutons) : quand une fenêtre est ouverte (une annonce, une question…),
+## Godot lui envoie les événements de la manette directement, et ils n'arrivaient jamais
+## jusqu'ici — A ne fermait pas la fenêtre. L'état des boutons, lui, est toujours à jour.
 func _input(event: InputEvent) -> void:
-	if event is InputEventJoypadButton:
-		_bouton(event.button_index, event.pressed)
-		get_viewport().set_input_as_handled()
-	elif event is InputEventJoypadMotion:
-		if event.axis in _gachettes:
-			var appuyee: bool = event.axis_value > 0.5
-			if appuyee != _gachettes[event.axis]:
-				_gachettes[event.axis] = appuyee
-				_passer_en_manette()
-				if event.axis == JOY_AXIS_TRIGGER_RIGHT:
-					_clic_gauche(appuyee)
-				elif appuyee:
-					_clic_droit()
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenTouch:
 		_toucher(event)
@@ -188,7 +180,7 @@ func _bouton(bouton: int, presse: bool) -> void:
 		JOY_BUTTON_LEFT_STICK:
 			if presse:
 				mode_case = not mode_case
-				var jeu := get_tree().current_scene as Jeu
+				var jeu := _jeu()
 				if jeu:
 					jeu.afficher_message("Curseur : %s." % ("case par case (L3 : curseur libre)" if mode_case \
 							else "libre, pour les menus et le panneau (L3 : retour aux cases)"))
@@ -211,16 +203,52 @@ func _passer_en_manette() -> void:
 		_curseur = _souris_fenetre()
 		_dessin.queue_redraw()
 		# La première fois : un conseil qui présente les boutons (s'il y a une partie).
-		var jeu := get_tree().current_scene as Jeu
+		var jeu := _jeu()
 		if jeu:
 			jeu.conseils.montrer("manette_roue")
 
 
 # ------------------------------------------------------------------ chaque image
 
+## Les boutons suivis (tous ceux dont le jeu se sert).
+const BOUTONS := [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_START,
+		JOY_BUTTON_BACK, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_LEFT_STICK,
+		JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT,
+		JOY_BUTTON_DPAD_RIGHT]
+var _enfonces := {}                # bouton → enfoncé à l'image précédente ?
+
+
+## La manette branchée (la première), ou 0.
+func _appareil() -> int:
+	var branchees := Input.get_connected_joypads()
+	return branchees[0] if not branchees.is_empty() else 0
+
+
+## Chaque image : un bouton qui vient d'être enfoncé ou relâché est traité (_bouton), et
+## les gâchettes font le clic (R2) et le clic droit (L2).
+func _lire_boutons(appareil: int) -> void:
+	for b in BOUTONS:
+		var enfonce := Input.is_joy_button_pressed(appareil, b)
+		if enfonce != _enfonces.get(b, false):
+			_enfonces[b] = enfonce
+			_bouton(b, enfonce)
+	for axe in _gachettes:
+		var appuyee: bool = Input.get_joy_axis(appareil, axe) > 0.5
+		if appuyee != _gachettes[axe]:
+			_gachettes[axe] = appuyee
+			_passer_en_manette()
+			if axe == JOY_AXIS_TRIGGER_RIGHT:
+				# (R2 fait comme A : dans une fenêtre, le bouton visé.)
+				_bouton(JOY_BUTTON_A, appuyee)
+			elif appuyee:
+				_clic_droit()
+
+
 func _process(delta: float) -> void:
-	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
-	var jeu := get_tree().current_scene as Jeu
+	var appareil := _appareil()
+	_lire_boutons(appareil)
+	var stick := Vector2(Input.get_joy_axis(appareil, JOY_AXIS_LEFT_X), Input.get_joy_axis(appareil, JOY_AXIS_LEFT_Y))
+	var jeu := _jeu()
 	# --- Y maintenu : la roue des ordres s'ouvre (seulement sur la carte libre)
 	if _y_depuis >= 0.0 and not _roue.visible and _maintenant() - _y_depuis > Y_MAINTENU:
 		_y_depuis = -1.0
@@ -279,7 +307,7 @@ func _process(delta: float) -> void:
 		_inventer(m)
 		_dessin.queue_redraw()
 	# --- le stick droit déplace la carte (quand aucun écran ne la cache)
-	var droit := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	var droit := Vector2(Input.get_joy_axis(appareil, JOY_AXIS_RIGHT_X), Input.get_joy_axis(appareil, JOY_AXIS_RIGHT_Y))
 	if droit.length() > ZONE_MORTE:
 		if jeu and jeu.carte_libre():
 			jeu.camera.position += droit * VITESSE_CARTE * delta / jeu.camera.zoom.x
@@ -551,6 +579,18 @@ func _fenetre_par_dessus(ecran: Node) -> bool:
 		if enfant is Window and enfant.visible:
 			return true
 	return false
+
+
+## La partie en cours (la scène courante, ou — dans les tests — son enfant), ou null.
+func _jeu() -> Jeu:
+	var scene := get_tree().current_scene
+	if scene is Jeu:
+		return scene
+	if scene != null:
+		for enfant in scene.get_children():
+			if enfant is Jeu:
+				return enfant
+	return null
 
 
 func _maintenant() -> float:

@@ -41,6 +41,7 @@ func _init(le_jeu: Jeu) -> void:
 			"rencontre": false,      # le joueur les a-t-il déjà croisés ?
 			"tension": 10.0,         # de 0 à 100 : à partir de 55, la guerre menace
 			"tours_guerre": 0,
+			"treve": 0,              # tours de trêve après une paix : pas de guerre possible
 			"noms": 0,               # nombre de colonies déjà nommées
 			"immigration": 0,        # tours depuis le dernier immigrant
 			"elimine": false,
@@ -129,7 +130,7 @@ func tour() -> Array[String]:
 		_economie(nation, cols, unites)
 		_croissance(nation, cols)
 		_recrutement(nation, cols, unites)
-		if e["posture"] == "guerre" and _hasard.randf() < 0.08:
+		if e["posture"] == "guerre" and _hasard.randf() < 0.08 * float(Regles.reglage("tension")):
 			var expedition := _lancer_expedition(nation, cols)
 			if expedition != "":
 				messages.append(expedition)
@@ -679,10 +680,8 @@ func _praticable(u: Unite, v: Vector2i) -> bool:
 
 func fonder(nation: String, case: Vector2i) -> Colonie:
 	var e: Dictionary = etat[nation]
-	var noms: Array = Regles.NOMS_COLONIES[nation]
-	var nom: String = noms[e["noms"] % noms.size()]
-	e["noms"] += 1
-	return jeu.creer_colonie_rivale(nom, case, nation)
+	e["noms"] += 1                        # (gardé pour les anciennes sauvegardes)
+	return jeu.creer_colonie_rivale(jeu.nom_de_colonie(nation), case, nation)
 
 
 ## Un nouvel habitant (immigration, naissance) s'installe dans une colonie rivale.
@@ -758,8 +757,15 @@ func _distance_min(v: Vector2i, cases: Array[Vector2i]) -> int:
 
 # ================================================================== diplomatie
 
-## La tension monte quand les colonies rivales sont proches des nôtres ; au-delà de 55,
-## la nation peut déclarer la guerre. Renvoie un message, ou "".
+## La tension monte quand les colonies rivales sont TOUT PRÈS des nôtres (5 cases ou
+## moins) ; au-delà de 55, la nation peut déclarer la guerre. Renvoie un message, ou "".
+## (Avant, à 8 cases, presque toutes les colonies comptaient — les rivaux en fondent des
+## dizaines — et la guerre était inévitable, même au niveau Découvreur.)
+const DISTANCE_VOISINES := 5
+const BAISSE_TENSION := 0.5        # la tension retombe d'elle-même, tour après tour
+const TREVE := 30                  # tours sans guerre possible après une paix
+
+
 func _diplomatie(nation: String) -> String:
 	var e: Dictionary = etat[nation]
 	if not e["rencontre"]:
@@ -767,17 +773,21 @@ func _diplomatie(nation: String) -> String:
 	var voisines := 0
 	for c in jeu.colonies:
 		for o in colonies_de(nation):
-			if _distance(c.case, o.case) <= 8:
+			if _distance(c.case, o.case) <= DISTANCE_VOISINES:
 				voisines += 1
 	# (La difficulté accélère ou ralentit la montée de la tension.)
-	e["tension"] = clampf(e["tension"] + (mini(voisines, 3) * 0.5 + 0.15) * Regles.reglage("tension") - 0.3,
+	var facteur: float = Regles.reglage("tension")
+	e["tension"] = clampf(e["tension"] + (mini(voisines, 3) * 0.5 + 0.15) * facteur - BAISSE_TENSION,
 			0.0, 100.0)
+	if e.get("treve", 0) > 0:
+		e["treve"] -= 1
 	# Quand la tension monte, ils exigent parfois un tribut (le joueur répond : voir
 	# Jeu.annoncer_diplomatie) : payer apaise, refuser envenime.
 	if e["posture"] == "paix" and e["tension"] >= 40 and e["tension"] < 55 and _hasard.randf() < 0.02 \
 			and jeu.europe.tresor >= 200:
 		exigences.append({"nation": nation, "or": clampi(jeu.europe.tresor / 10 / 50 * 50, 100, 1000)})
-	if e["posture"] == "paix" and e["tension"] >= 55 and _hasard.randf() < 0.03:
+	if e["posture"] == "paix" and e["tension"] >= 55 and e.get("treve", 0) <= 0 \
+			and _hasard.randf() < 0.03 * facteur:
 		declarer_guerre(nation)
 		guerres_a_annoncer.append(nation)
 		return "Les %s vous déclarent la guerre !" % nom_peuple(nation)
@@ -795,8 +805,9 @@ func declarer_guerre(nation: String) -> void:
 
 func faire_la_paix(nation: String) -> void:
 	etat[nation]["posture"] = "paix"
-	etat[nation]["tension"] = 25.0
+	etat[nation]["tension"] = 10.0
 	etat[nation]["tours_guerre"] = 0
+	etat[nation]["treve"] = TREVE
 
 
 ## Première rencontre : une unité ou une colonie rivale à 2 cases ou moins des nôtres,

@@ -1639,7 +1639,7 @@ func _vue_production(r: Dictionary) -> Control:
 		pile.add_child(_texte_onglet("Fils de la Liberté : +%d par travailleur." % colonie.bonus_liberte(), DORE))
 	elif colonie.bonus_liberte() < 0:
 		pile.add_child(_texte_onglet("Trop de tories : %d par travailleur !" % colonie.bonus_liberte(), Color(1, 0.55, 0.45)))
-	# La satisfaction (impôt colonial, fêtes, liberté…) : voir Gouvernement.
+	# La satisfaction (impôt colonial, liberté, tories) : voir Gouvernement.
 	var s: int = r.get("satisfaction", 0)
 	if s != 0:
 		pile.add_child(_texte_onglet("Satisfaction %+d : production %+d %% (sauf nourriture)%s." % [s, s * 10,

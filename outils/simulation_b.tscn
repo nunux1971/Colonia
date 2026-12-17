@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://outils/simulation.gd" id="1"]
+
+[node name="Simulationb" type="Node"]
+script = ExtResource("1")
+nom = "b"
+nation = "angleterre"
+difficulte = 5
+carte = "reelle"
+impot_plan = "lourd"
+independance_en = 1760

@@ -38,7 +38,7 @@ l'aide complète.
 | **V** / **E** | Faire voile vers l'Europe / écran de l'Europe |
 | **T** | Route commerciale (chariot ou navire) |
 | **D** / **I** / **K** | Diplomatie / affaires indiennes / Congrès |
-| **O** | Impôt colonial et budget (trésor, science, fêtes) |
+| **O** | Impôt colonial (léger : colons heureux ; lourd : des cloches pour l'indépendance) |
 | **J** / **U** | Bilan (score) / registre des unités |
 | **C** | Centrer sur l'unité active |
 | **F5** / **F9** | Sauvegarder / charger (8 emplacements, plus une sauvegarde automatique) |
@@ -51,7 +51,7 @@ l'autre (avec **Maj** : choisir la quantité).
 
 | Bouton | Action |
 |---|---|
-| **Y maintenu** | La **roue des ordres** : pointer au stick gauche, relâcher Y. Sur la carte : les ordres de l'unité (fonder, aller à, labourer, route, Europe…), le port d'Europe, l'impôt, les menus. Dans une colonie ou au port d'Europe : placer un colon, charger, chantier, vendre, acheter… |
+| **Y maintenu** | La **roue des ordres** : pointer au stick gauche, relâcher Y. Sur la carte : les ordres de l'unité (fonder, aller à, labourer, route, débarquer, vers l'Europe…), le port d'Europe, l'impôt, les menus. Dans une colonie ou au port d'Europe : placer un colon, charger, chantier, vendre, acheter… |
 | **Y bref** | Passer l'unité |
 | Stick gauche | Le curseur, case par case sur la carte (**L3** : curseur libre, et retour) |
 | **A** | Choisir une unité, ouvrir une colonie ; dans une fenêtre : le bouton visé |
@@ -78,7 +78,7 @@ scripts/
   jeu.gd                 la partie : tours, unités, entrées, annonces
   regles.gd              les règles et les chiffres (terrains, bâtiments, nations…)
   colonie.gd             une colonie : production, croissance, constructions
-  gouvernement.gd        l'impôt colonial, le budget et la satisfaction
+  gouvernement.gd        l'impôt colonial et la satisfaction des colonies
   europe.gd              le marché, l'impôt du roi, l'immigration
   amerindiens.gd         les tribus ; rivaux.gd : les autres nations européennes
   independance.gd        la déclaration et la guerre ; congres.gd : les pères fondateurs
@@ -96,7 +96,11 @@ outils/                  générateurs Python des graphismes et des sons, et les
   test_manette.tscn        la roue, la visée, l'Europe
   test_listes.tscn         la colonie et le port par listes
   test_fenetres.tscn       fenêtres et menus à la manette
+  test_vraie_manette.tscn  de vrais appuis de manette, du bouton à l'action
+  test_tresor_capture.tscn un convoi de trésor capturé pendant une question
   apercu_fleuves.tscn      trois cartes entières en PNG
+  simulation_a…d.tscn      un joueur automatique joue une partie entière (1492-1850) et
+                           vérifie tout à chaque tour, puis écrit un bilan
 version-python/          l'ancienne version complète en Python et Pygame (ignorée par Godot)
 ```
 

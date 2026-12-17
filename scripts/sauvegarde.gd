@@ -157,10 +157,7 @@ static func vers_dictionnaire(jeu: Jeu) -> Dictionary:
 		"rumeurs": ruines,
 		"congres": {"membres": jeu.congres.membres, "candidat": jeu.congres.candidat,
 				"cloches": jeu.congres.cloches},
-		"gouvernement": {"impot": jeu.gouvernement.impot, "tresor": jeu.gouvernement.part_tresor,
-				"science": jeu.gouvernement.part_science, "fetes": jeu.gouvernement.part_fetes,
-				"points_science": jeu.gouvernement.science,
-				"dernier_revenu": jeu.gouvernement.dernier_revenu},
+		"gouvernement": {"impot": jeu.gouvernement.impot},
 		"independance": {"etat": jeu.independance.etat, "armee": jeu.independance.armee,
 				"minuteur": jeu.independance.minuteur, "cloches_guerre": jeu.independance.cloches_guerre,
 				"intervention_arrivee": jeu.independance.intervention_arrivee,
@@ -443,11 +440,8 @@ static func europe_depuis(d: Dictionary, e: Europe, jeu: Jeu) -> void:
 
 static func gouvernement_depuis(d: Dictionary, g: Gouvernement) -> void:
 	g.impot = int(d.get("impot", 10))
-	g.part_tresor = int(d.get("tresor", 100))
-	g.part_science = int(d.get("science", 0))
-	g.part_fetes = int(d.get("fetes", 0))
-	g.science = int(d.get("points_science", 0))
-	g.dernier_revenu = int(d.get("dernier_revenu", 0))
+	# (Les sauvegardes 0.15 et 0.16 ont aussi un budget — trésor, science, fêtes — qui
+	# n'existe plus : on l'ignore.)
 
 
 static func congres_depuis(d: Dictionary, c: Congres) -> void:
@@ -514,4 +508,7 @@ static func rivaux_depuis(d: Dictionary, r: Rivaux) -> void:
 			"posture": e["posture"], "rencontre": e["rencontre"], "tension": float(e["tension"]),
 			"tours_guerre": int(e["tours_guerre"]), "noms": int(e["noms"]),
 			"immigration": int(e["immigration"]), "elimine": e["elimine"],
+			# (Avant, leur or et leurs marchandises étaient perdus à chaque chargement.)
+			"or": int(e.get("or", 400)), "stock": int(e.get("stock", 0)),
+			"treve": int(e.get("treve", 0)),
 		}

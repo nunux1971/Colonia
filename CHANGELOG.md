@@ -12,6 +12,96 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.17.0 — 17 décembre 2026 — l'impôt sans or, des guerres plus rares
+
+Après un premier essai avec une vraie manette, sur PC, et des parties entières jouées
+par un joueur automatique (voir Outils). Deux règles changent (d'où le numéro MINEUR).
+
+### Changements
+- **L'impôt colonial ne rapporte plus d'or.** Simulé sur des parties entières, il
+  rapportait plus que le commerce — jusqu'à 59 000 or avec une seule vente en Europe —,
+  qui doit rester le cœur du jeu. Il devient un LEVIER entre prospérité et esprit
+  rebelle (touche O, de 0 à 30 %) :
+  - léger, il rend les colons heureux (production, croissance) et attire les immigrants,
+    comme avant ;
+  - lourd, il les mécontente (grèves, départs, moins d'immigrants)… mais « pas de
+    taxation sans représentation » : chaque colonie sonne des **cloches** en plus,
+    1 par habitant et par tour à 20 %, 2 à 30 %. Elles comptent pour le soutien à
+    l'indépendance et pour les pères fondateurs.
+  Le budget (trésor, science, fêtes) disparaît avec le revenu ; la fenêtre, le panneau,
+  le conseil, l'aide et la Colonizopédie suivent. Les sauvegardes 0.15 et 0.16 se
+  chargent (leur budget est ignoré).
+- **Des guerres plus rares.** Simulé, chaque rival finissait par déclarer la guerre,
+  encore et encore (13 déclarations dans une partie), même au niveau Découvreur : la
+  tension montait avec toutes leurs colonies à 8 cases des nôtres — or ils en fondent
+  des dizaines. Désormais :
+  - seules leurs colonies à **5 cases ou moins** des nôtres font monter la tension ;
+  - elle retombe d'elle-même plus vite (0,5 par tour au lieu de 0,3) ;
+  - après une paix, elle repart de 10 (au lieu de 25), avec une **trêve de 30 tours** ;
+  - les chances de déclarer la guerre et de lancer une expédition dépendent aussi du
+    niveau (plus rares en Découvreur, plus fréquentes en Vice-roi).
+
+### Corrections
+- **A ne fermait pas les fenêtres** (annonces, questions…) : quand une fenêtre est
+  ouverte, Godot lui envoie directement les boutons de la manette, qui n'arrivaient plus
+  à manette.gd — il fallait le clavier. Les boutons et les gâchettes sont maintenant lus
+  à chaque image, fenêtre ouverte ou non : A appuie sur le bouton visé (et ferme une
+  annonce), B annule, la croix change de bouton.
+- **« Partir pour l'Europe » ne faisait rien** hors de la haute mer (l'ordre exigeait
+  d'y être déjà, et ne le disait que dans le bandeau). Il s'appelle maintenant **« Vers
+  l'Europe »** et marche de partout : le navire va d'abord à la haute mer la plus
+  proche, puis fait voile vers l'Europe en y arrivant.
+- **Pas de débarquement à la manette** : la roue d'un navire chargé, le long de la côte,
+  propose **« Débarquer… »** — les passagers descendent sur la case de terre choisie
+  (directement s'il n'y en a qu'une).
+- **La roue était trop grosse** : plus petite, posée sur une ellipse (les étiquettes ne
+  se chevauchent plus, même nombreuses), avec des libellés plus courts (« Aller à… »,
+  « Vers une colonie… », « Attendre », « Menus… »).
+
+### Corrections trouvées en simulant des parties entières
+Un joueur automatique (voir Outils) a joué des parties complètes, de 1492 à 1850 :
+- **Un plantage** pendant la guerre d'indépendance : la question « transporter le trésor ? »
+  attend que la carte soit libre ; si le roi capturait le convoi entre-temps, elle le
+  retirait avec la fonction de NOS unités — détruit mais resté dans la liste du roi, il
+  faisait planter le jeu à l'image suivante. La question vérifie maintenant que le convoi
+  et la colonie sont toujours à nous, et retirer une unité la retire des deux listes
+  (les nôtres et celles des rivaux), quoi qu'il arrive.
+- **Une erreur au débarquement** : si un passager disparaissait (entré dans une colonie,
+  colonie fondée) avant que le navire ait fini d'arriver à l'écran, l'animation cherchait
+  à le montrer quand même.
+- **Une charpenterie à 4, 5 ouvriers ou plus** : un colon qui entrait dans une colonie sans
+  case de nourriture libre allait chez le charpentier, même complet (3 places). Il prend
+  maintenant la case libre qui rapporte le plus, sinon un atelier qui a de la place.
+- **Deux colonies du même nom** : le nom d'une nouvelle colonie dépendait du NOMBRE de
+  colonies ; après une colonie perdue, la suivante prenait le nom d'une colonie existante
+  (et les rivaux, eux, recommençaient leur liste sans numéroter). Maintenant : le premier
+  nom libre de la liste, puis « Québec 2 »…
+- **Les rivaux perdaient leur or** (et leurs marchandises en attente d'un navire) à
+  chaque chargement d'une partie : ils les gardent.
+- **Des fenêtres l'une sur l'autre** (Godot n'en veut qu'une « exclusive » à la fois) :
+  le choix d'un père fondateur s'ouvrait par-dessus une exigence en fin de tour, ou en
+  refermant la salle du Congrès ; les choix de la Fontaine de Jouvence s'empilaient. Ils
+  attendent maintenant que la carte soit libre.
+
+### Outils
+- `outils/simulation.gd` et ses scènes `outils/simulation_a.tscn` à `simulation_d.tscn`
+  (F6) : un joueur automatique joue une PARTIE ENTIÈRE (débarquer, fonder, placer,
+  labourer, explorer, défendre, commercer avec l'Europe, impôt, indépendance), vérifie
+  l'état du jeu à chaque tour, enregistre et recharge la partie à la fin, et écrit un
+  bilan (score, guerres, colonies perdues et comment, durée des tours…). Vos réglages
+  et votre sauvegarde automatique sont protégés (copiés au début, remis à la fin).
+  A : France, Conquistador, 1850 · B : Angleterre, Vice-roi, vraie carte, impôt 30 %,
+  indépendance en 1760 · C : Hollande, Initiation, impôt 0 %, 1700 · D : Espagne,
+  Découvreur, Nouveau Monde inconnu, indépendance en 1700.
+- `outils/test_tresor_capture.tscn` (F6) rejoue le plantage du trésor capturé.
+- `outils/test_vraie_manette.tscn` (F6) envoie à Godot de VRAIS appuis de manette, comme
+  une manette branchée : A ferme une annonce, B annule, la croix change de bouton, une
+  liste se parcourt, Y maintenu + stick envoie un navire vers l'Europe, des passagers
+  débarquent, un navire part de la côte (18 vérifications). Les autres tests appellent
+  les fonctions directement : ils n'auraient pas vu le problème des fenêtres.
+
+---
+
 ## 0.16.0 — 17 décembre 2026 — la manette, pour de bon
 
 Après un essai sur le Steam Deck : la manette imitait la souris, et c'était l'enfer. Elle

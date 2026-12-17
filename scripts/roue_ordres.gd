@@ -8,7 +8,10 @@
 class_name RoueOrdres
 extends Control
 
-const RAYON := 270.0              # distance du centre aux ordres, en pixels de l'image
+## Les ordres sont posés sur une ELLIPSE, plus large que haute : les étiquettes sont larges
+## et basses, ainsi elles ne se chevauchent pas, même nombreuses.
+const RAYON_X := 250.0            # en pixels de l'image
+const RAYON_Y := 165.0
 const DORE := Color(1, 0.85, 0.35)
 
 ## [texte, action (Callable)] de chaque ordre, dans le sens des aiguilles d'une montre en
@@ -44,14 +47,14 @@ func ouvrir(liste: Array, nom: String) -> void:
 		fond.border_color = Color(0.55, 0.42, 0.2)
 		fond.set_border_width_all(2)
 		fond.set_corner_radius_all(6)
-		fond.content_margin_left = 12
-		fond.content_margin_right = 12
-		fond.content_margin_top = 6
-		fond.content_margin_bottom = 6
+		fond.content_margin_left = 8
+		fond.content_margin_right = 8
+		fond.content_margin_top = 3
+		fond.content_margin_bottom = 3
 		cadre.add_theme_stylebox_override("panel", fond)
 		var texte := Label.new()
 		texte.text = entree[0]
-		texte.add_theme_font_size_override("font_size", 20)
+		texte.add_theme_font_size_override("font_size", 16)
 		# Le thème écrit en brun (pour le parchemin) : ici, du clair cerné de noir.
 		texte.add_theme_color_override("font_color", Color(0.97, 0.94, 0.86))
 		texte.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -92,7 +95,7 @@ func fermer() -> void:
 
 func _position_entree(i: int) -> Vector2:
 	var angle := -PI / 2.0 + TAU * i / entrees.size()
-	return size / 2.0 + Vector2(cos(angle), sin(angle)) * RAYON
+	return size / 2.0 + Vector2(cos(angle) * RAYON_X, sin(angle) * RAYON_Y)
 
 
 func _placer() -> void:
@@ -108,7 +111,7 @@ func _actualiser_choix() -> void:
 		var e := _etiquettes[i]
 		var pointe := i == choix
 		e.modulate = DORE if pointe else Color.WHITE
-		e.scale = Vector2(1.15, 1.15) if pointe else Vector2.ONE
+		e.scale = Vector2(1.1, 1.1) if pointe else Vector2.ONE
 		e.pivot_offset = e.size / 2.0
 	queue_redraw()
 
@@ -117,15 +120,19 @@ func _draw() -> void:
 	if not visible:
 		return
 	var centre := size / 2.0
-	draw_circle(centre, RAYON + 90.0, Color(0, 0, 0, 0.55))
-	draw_arc(centre, RAYON + 90.0, 0.0, TAU, 96, Color(0.55, 0.42, 0.2), 3.0)
+	# Le fond : un cercle aplati (on dessine un cercle dans un repère écrasé en hauteur).
+	var r := RAYON_X + 95.0
+	draw_set_transform(centre, 0.0, Vector2(1.0, (RAYON_Y + 45.0) / r))
+	draw_circle(Vector2.ZERO, r, Color(0, 0, 0, 0.5))
+	draw_arc(Vector2.ZERO, r, 0.0, TAU, 96, Color(0.55, 0.42, 0.2), 3.0)
+	draw_set_transform(Vector2.ZERO)
 	if choix >= 0:
 		draw_line(centre, _position_entree(choix), DORE, 4.0)
-	draw_circle(centre, 70.0, Color(0.12, 0.09, 0.05, 0.95))
+	draw_circle(centre, 58.0, Color(0.12, 0.09, 0.05, 0.95))
 	var police := get_theme_default_font()
 	var lignes := [titre, "Stick : choisir", "Relâcher Y : valider"]
 	for i in lignes.size():
-		var taille := 18 if i == 0 else 13
+		var taille := 16 if i == 0 else 12
 		var largeur := police.get_string_size(lignes[i], HORIZONTAL_ALIGNMENT_LEFT, -1, taille).x
 		draw_string(police, centre + Vector2(-largeur / 2.0, -10.0 + i * 20.0), lignes[i],
 				HORIZONTAL_ALIGNMENT_LEFT, -1, taille, DORE if i == 0 else Color.WHITE)

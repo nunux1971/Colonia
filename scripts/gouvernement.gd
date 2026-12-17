@@ -1,22 +1,22 @@
-## Le GOUVERNEMENT COLONIAL : l'impôt que nos colonies versent au gouverneur (le joueur),
-## et la façon dont il dépense ce revenu. C'est l'étape 1 de docs/conception_economie_science.md.
+## Le GOUVERNEMENT COLONIAL : l'IMPÔT COLONIAL (de 0 à 30 %), que le gouverneur — le
+## joueur — fait peser sur ses colonies. Il ne rapporte pas d'or : c'est un LEVIER entre
+## la prospérité et l'esprit rebelle. (En 0.15, il rapportait de l'or et un budget le
+## partageait entre trésor, science et fêtes ; simulé sur des parties entières, il
+## rapportait plus que le commerce, qui doit rester le cœur du jeu : retiré en 0.17.)
 ##
-## - L'IMPÔT COLONIAL (de 0 à 30 %) fixe la taille du gâteau : chaque colonie verse
-##   « habitants × 2 × impôt / 10 » pièces d'or par tour (6 colons à 10 % : 12 or).
-##   Un impôt faible rend les colons contents et attire les immigrants ; un impôt fort
-##   remplit les caisses, mais mécontente et décourage l'immigration.
-## - Le BUDGET partage ce revenu en trois parts, dont la somme fait toujours 100 % :
-##   le TRÉSOR (de l'or), la SCIENCE (des points de recherche, gardés pour la suite) et
-##   les FÊTES (de la satisfaction : +1 par tranche de 25 % du budget).
-## - La SATISFACTION de chaque colonie, de −3 à +3 : voir satisfaction().
+## - Un impôt LÉGER rend les colons contents (satisfaction : ils produisent plus, la
+##   colonie grandit plus vite) et attire les immigrants (moins de croix nécessaires).
+## - Un impôt LOURD les mécontente (production en baisse, grèves, départs) et décourage
+##   l'immigration… mais il pousse les colons vers la cause de l'indépendance : « pas de
+##   taxation sans représentation ». Chaque colonie sonne des CLOCHES en plus.
 ##
 ## L'impôt DU ROI, sur les ventes en Europe (Europe.impot), n'a rien à voir : il reste à part.
-## Les colonies rivales ne sont pas concernées (pour l'instant : leur satisfaction vaut 0).
+## Les colonies rivales ne sont pas concernées : leur satisfaction vaut 0.
 class_name Gouvernement
 extends RefCounted
 
 ## Le gouvernement de la partie en cours (comme Congres.actuel) : les colonies le lisent
-## pour connaître leur satisfaction.
+## pour connaître leur satisfaction et leurs cloches.
 static var actuel: Gouvernement
 
 ## Les taux d'impôt possibles, et la satisfaction que chacun donne (même rang).
@@ -27,14 +27,6 @@ const RISQUE_MECONTENTEMENT := 0.2
 
 var jeu: Jeu
 var impot := 10                     # en pourcentage
-## Les parts du budget, en pourcentage (multiples de 10, somme : 100).
-var part_tresor := 100
-var part_science := 0
-var part_fetes := 0
-## Les points de science accumulés (ils serviront aux découvertes, dans une prochaine version).
-var science := 0
-## Ce que les colonies ont versé au dernier tour (pour l'affichage).
-var dernier_revenu := 0
 
 var _hasard := RandomNumberGenerator.new()
 
@@ -45,62 +37,26 @@ func _init(le_jeu: Jeu) -> void:
 	_hasard.randomize()
 
 
-# ------------------------------------------------------------------ revenu et budget
-
-## Ce qu'une colonie verse par tour, à ce taux d'impôt.
-func revenu_colonie(c: Colonie, taux := -1) -> int:
-	if taux < 0:
-		taux = impot
-	return c.population() * 2 * taux / 10
-
-
-## Le revenu de toutes nos colonies, par tour.
-func revenu_total(taux := -1) -> int:
-	var total := 0
-	for c in jeu.colonies:
-		total += revenu_colonie(c, taux)
-	return total
-
-
-## Le partage d'un revenu : { "or", "science", "fetes" } (ce qui va aux fêtes est dépensé).
-func repartir(revenu: int) -> Dictionary:
-	var gain_or := revenu * part_tresor / 100
-	var points := revenu * part_science / 100
-	return {"or": gain_or, "science": points, "fetes": revenu - gain_or - points}
-
-
-## Change une part du budget ; les deux autres se partagent le reste, en gardant leur
-## proportion (comme les curseurs de Civilization). Tout reste en multiples de 10.
-func regler_part(quelle: String, valeur: int) -> void:
-	valeur = clampi(snappedi(valeur, 10), 0, 100)
-	var parts := {"tresor": part_tresor, "science": part_science, "fetes": part_fetes}
-	var autres: Array = parts.keys().filter(func(k: String) -> bool: return k != quelle)
-	var reste := 100 - valeur
-	var a: int = parts[autres[0]]
-	var b: int = parts[autres[1]]
-	var pour_a := reste / 2 if a + b == 0 else snappedi(reste * a / float(a + b), 10)
-	pour_a = clampi(snappedi(pour_a, 10), 0, reste)
-	parts[quelle] = valeur
-	parts[autres[0]] = pour_a
-	parts[autres[1]] = reste - pour_a
-	part_tresor = parts["tresor"]
-	part_science = parts["science"]
-	part_fetes = parts["fetes"]
-
-
-## Fin de tour : les colonies versent l'impôt, le budget le partage. Renvoie les nouvelles
-## (grèves, départs) ; le revenu lui-même s'affiche dans le panneau.
+## Fin de tour : les colonies très mécontentes font grève ou perdent un colon. Renvoie
+## les nouvelles.
 func tour() -> Array[String]:
-	dernier_revenu = revenu_total()
-	var parts := repartir(dernier_revenu)
-	jeu.europe.tresor += parts["or"]
-	science += parts["science"]
 	var nouvelles: Array[String] = []
 	for c in jeu.colonies:
 		var texte := _mecontentement(c)
 		if texte != "":
 			nouvelles.append(texte)
 	return nouvelles
+
+
+# ------------------------------------------------------------------ l'esprit rebelle
+
+## Les cloches que l'impôt fait sonner dans une colonie, par tour : 1 par habitant et
+## par tranche de 10 % au-dessus de 10 % (20 % : 1 par habitant ; 30 % : 2). Elles
+## comptent comme les autres : soutien à l'indépendance et pères fondateurs.
+static func cloches(c: Colonie) -> int:
+	if actuel == null or c.proprietaire != "" or actuel.impot <= 10:
+		return 0
+	return c.population() * (actuel.impot - 10) / 10
 
 
 # ------------------------------------------------------------------ satisfaction
@@ -113,14 +69,8 @@ func satisfaction_impot(taux := -1) -> int:
 	return SATISFACTION_TAUX[i] if i >= 0 else 0
 
 
-## Les fêtes : +1 par tranche de 25 % du budget.
-func bonus_fetes() -> int:
-	return part_fetes / 25
-
-
 ## La SATISFACTION d'une colonie, de −3 à +3. Elle additionne :
 ##   l'impôt colonial (+2 à 0 %, 0 à 10 %, −2 à 30 %) ;
-##   les fêtes (+1 par tranche de 25 % du budget) ;
 ##   la liberté (+1 à 50 % de rebelles ou plus) ;
 ##   les tories (−1 quand ils sont trop nombreux, comme pour leur frein à la production).
 ## Effets (voir Colonie) : production +10 % par point (−10 % par point négatif, sauf la
@@ -132,16 +82,15 @@ static func satisfaction(c: Colonie) -> int:
 	return clampi(actuel.detail_satisfaction(c)["total"], -3, 3)
 
 
-## Le détail de la satisfaction (pour les infobulles) : { "impot", "fetes", "liberte",
-## "tories", "total" } (total pas encore borné).
+## Le détail de la satisfaction (pour les infobulles) : { "impot", "liberte", "tories",
+## "total" } (total pas encore borné).
 func detail_satisfaction(c: Colonie) -> Dictionary:
 	var d := {
 		"impot": satisfaction_impot(),
-		"fetes": bonus_fetes(),
 		"liberte": 1 if c.soutien() >= 50 else 0,
 		"tories": -1 if c.penalite_tories() > 0 and c.soutien() < 50 else 0,
 	}
-	d["total"] = d["impot"] + d["fetes"] + d["liberte"] + d["tories"]
+	d["total"] = d["impot"] + d["liberte"] + d["tories"]
 	return d
 
 

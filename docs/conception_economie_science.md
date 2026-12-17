@@ -10,6 +10,12 @@
 - à −3 : une chance sur cinq par tour, moitié grève, moitié départ d'un colon ;
 - les points de science s'accumulent déjà, en attendant l'étape 3 ;
 - les rivaux ne sont pas concernés (étape 5).
+- **0.17.0 : l'impôt ne rapporte plus d'or.** Simulé sur des parties entières, il
+  rapportait plus que le commerce (jusqu'à 59 000 or avec une seule vente en Europe).
+  Il reste un levier : léger, colons heureux et immigrants ; lourd, mécontentement mais
+  des CLOCHES (1 par habitant et par tour à 20 %, 2 à 30 %). Le budget (trésor, science,
+  fêtes) a disparu avec le revenu : les étapes 2 (bâtiments économiques, pots-de-vin) et
+  3 (science), qui en dépendaient, sont à repenser avant d'être programmées.
 
 ---
 

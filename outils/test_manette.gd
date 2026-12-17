@@ -44,7 +44,7 @@ func _tests() -> void:
 	var ordres := jeu.ordres_roue()
 	var textes := _textes(ordres)
 	verifier("la roue propose des ordres", ordres.size() >= 5, ", ".join(textes))
-	verifier("un navire peut partir pour l'Europe", "Partir pour l'Europe" in textes)
+	verifier("un navire peut partir pour l'Europe", "Vers l'Europe" in textes)
 	verifier("le port d'Europe est toujours là", "Port d'Europe" in textes)
 	verifier("pas de « Fonder » pour un navire", not "Fonder une colonie" in textes)
 	verifier("pas de labour pour un navire", not "Labourer / défricher" in textes)

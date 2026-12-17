@@ -142,23 +142,38 @@ func accueillir(u: Unite, carte: DonneesCarte, brouillard: Brouillard, occupees:
 	return depot
 
 
-## Place un habitant sur la case libre qui donne le plus de nourriture,
-## ou à la charpenterie s'il n'y a plus de case libre.
+## Place un habitant sur la case libre qui donne le plus de nourriture ; s'il n'y en a
+## plus, sur la case libre qui rapporte le plus (bois, minerai…) ; sinon dans un atelier
+## qui a encore de la place (avant, il allait toujours chez le charpentier, même complet).
 func placement_automatique(h: Habitant, carte: DonneesCarte, brouillard: Brouillard, occupees: Dictionary) -> void:
 	var meilleure := Vector2i.ZERO
 	var meilleure_nourriture := 0
+	var autre := Vector2i.ZERO
+	var autre_n := 0
 	for d in VOISINES:
 		if statut_case(d, carte, brouillard, occupees) != "" or habitant_sur(d) != null:
 			continue
 		var c: Vector2i = case + d
-		var n: int = Regles.rendement_case(carte, c.x, c.y).get("Nourriture", 0)
+		var r := Regles.rendement_case(carte, c.x, c.y)
+		var n: int = r.get("Nourriture", 0)
 		if n > meilleure_nourriture:
 			meilleure = d
 			meilleure_nourriture = n
+		var b := Regles.meilleur_bien(r)
+		if r.get(b, 0) > autre_n:
+			autre = d
+			autre_n = r.get(b, 0)
 	if meilleure_nourriture > 0:
 		h.affecter_case(meilleure.x, meilleure.y, "Nourriture")
-	else:
-		h.affecter_batiment("charp")
+		return
+	if autre_n > 0:
+		var c: Vector2i = case + autre
+		h.affecter_case(autre.x, autre.y, Regles.meilleur_bien(Regles.rendement_case(carte, c.x, c.y)))
+		return
+	for cle in ["charp", "hotel", "forge", "tisser", "tabagie", "distil", "pellet", "armu", "chapelle"]:
+		if affecter_batiment(h, cle) == "":
+			return
+	h.affecter_batiment("charp")      # (au pire, tout est plein : un de plus chez le charpentier)
 
 
 # ------------------------------------------------------------------ placer au mieux
@@ -623,7 +638,7 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 
 	var cases := {}
 	var bonus := bonus_liberte()
-	# La SATISFACTION (impôt colonial, fêtes, liberté…) : +10 % de production par point,
+	# La SATISFACTION (impôt colonial, liberté, tories) : +10 % de production par point,
 	# −10 % par point négatif — sauf la nourriture, qui joue sur la croissance.
 	var satisfaction := Gouvernement.satisfaction(self)
 	var facteur := Gouvernement.multiplicateur(satisfaction)
@@ -694,6 +709,10 @@ func rapport(carte: DonneesCarte) -> Dictionary:
 			cons[b["entree"]] += produit
 		prod[b["sortie"]] += produit
 		batiments[cle] = [produit, possible]
+
+	# L'IMPÔT COLONIAL fait sonner des cloches (« pas de taxation sans représentation ») :
+	# voir Gouvernement.cloches.
+	prod["Cloches"] += Gouvernement.cloches(self)
 
 	# L'ÉLEVAGE, comme dans l'original : à partir de 2 chevaux, le troupeau s'agrandit
 	# quand la colonie a de la nourriture EN TROP ; chaque poulain mange 1 de nourriture.

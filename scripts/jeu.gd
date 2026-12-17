@@ -54,7 +54,7 @@ P : labourer / défricher   ·   R : route
 G : aller à (aussi : glisser l'unité active avec la souris)
 V : vers l'Europe   ·   E : écran de l'Europe
 D : diplomatie   ·   I : affaires indiennes   ·   K : Congrès   ·   J : bilan (score)
-O : impôt colonial et budget (trésor, science, fêtes)
+O : impôt colonial (léger : colons heureux ; lourd : des cloches pour l'indépendance)
 F2 : écran de titre (nouvelle partie)   ·   F5 / F9 : sauver / charger   ·   F11 : plein écran
 M : musique oui / non   ·   N : bruitages oui / non
 Clic : choisir une unité, ouvrir une colonie
@@ -109,7 +109,7 @@ var amerindiens: Amerindiens
 var independance: Independance
 ## Le Congrès continental et ses pères fondateurs.
 var congres: Congres
-## L'impôt colonial, le budget (trésor, science, fêtes) et la satisfaction des colonies.
+## L'impôt colonial et la satisfaction des colonies (voir gouvernement.gd).
 var gouvernement: Gouvernement
 ## La barre de menus du haut (la roue de la manette en propose les choix en listes).
 var menu_jeu: MenuJeu
@@ -352,13 +352,15 @@ func ordres_roue() -> Array:
 	if u != null and not u.est_a_bord():
 		if not u.est_navire() and raison_refus_fondation(u) == "":
 			ordres.append(["Entrer dans la colonie" if colonie_en(u.case) else "Fonder une colonie", fonder_colonie])
-		ordres.append(["Aller à… (viser une case)", commencer_visee])
-		ordres.append(["Aller à une colonie…", ouvrir_menu_destinations])
+		ordres.append(["Aller à…", commencer_visee])
+		ordres.append(["Vers une colonie…", ouvrir_menu_destinations])
 		if u.type == "pionnier":
 			ordres.append(["Labourer / défricher", commencer_travail.bind(false)])
 			ordres.append(["Tracer une route", commencer_travail.bind(true)])
 		if u.est_navire():
-			ordres.append(["Partir pour l'Europe", partir_vers_europe])
+			if not u.cargaison.is_empty() and not _cotes_de_debarquement(u).is_empty():
+				ordres.append(["Débarquer…", liste_debarquement.bind(u)])
+			ordres.append(["Vers l'Europe", partir_vers_europe_de_partout])
 		if u.type == "eclaireur" and not u.explorer:
 			ordres.append(["Explorer tout seul", func() -> void:
 				u.annuler_ordres()
@@ -376,14 +378,74 @@ func ordres_roue() -> Array:
 			ordres.append(["Annuler les ordres", func() -> void:
 				u.annuler_ordres()
 				_apres_ordre(u, "%s n'a plus d'ordres." % u.nom())])
-		ordres.append(["Attendre (plus tard)", attendre])
+		ordres.append(["Attendre", attendre])
 		ordres.append(["Passer le tour", touche.call(KEY_SPACE)])
 	else:
 		ordres.append(["Fin du tour", fin_du_tour])
 	ordres.append(["Port d'Europe", ouvrir_europe])
-	ordres.append(["Impôt et budget", FenetreBudget.ouvrir.bind(self)])
-	ordres.append(["Menus (rapports, partie…)", menu_jeu.liste_menus])
+	ordres.append(["Impôt colonial", FenetreBudget.ouvrir.bind(self)])
+	ordres.append(["Menus…", menu_jeu.liste_menus])
 	return ordres
+
+
+## Les cases de terre voisines d'un navire où ses passagers peuvent descendre :
+## [décalage, description]. (Pas une de nos colonies : le navire y entre au port.)
+func _cotes_de_debarquement(navire: Unite) -> Array:
+	var cotes := []
+	for d in Colonie.VOISINES:
+		var c: Vector2i = navire.case + d
+		if not carte.dans_la_carte(c.x, c.y) or carte.est_eau(c.x, c.y) or colonie_en(c) != null:
+			continue
+		if colonies_rivales.any(func(r: Colonie) -> bool: return r.case == c):
+			continue
+		if amerindiens.village_en(c) != null:
+			continue
+		var t: String = carte.terrain_en(c.x, c.y)
+		var nom: String = Regles.TERRAINS[t]["nom"] if Regles.TERRAINS.has(t) else t
+		if carte.foret_en(c.x, c.y):
+			nom = "forêt (%s)" % nom.to_lower()
+		cotes.append([d, "%s : %s" % [EcranColonie.DIRECTIONS[d], nom.to_lower()]])
+	return cotes
+
+
+## « Débarquer… » (roue de la manette) : tous les passagers descendent sur la case de
+## terre choisie (directement s'il n'y en a qu'une), comme si le navire « avançait » vers
+## elle au clavier.
+func liste_debarquement(navire: Unite) -> void:
+	var cotes := _cotes_de_debarquement(navire)
+	if cotes.size() == 1:
+		deplacer_unite(navire, cotes[0][0], true)
+		return
+	var options := []
+	for c in cotes:
+		options.append(["Débarquer au %s" % c[1], func() -> void: deplacer_unite(navire, c[0], true)])
+	var passagers := ", ".join(navire.cargaison.map(func(p: Unite) -> String: return p.nom().to_lower()))
+	FenetreListe.ouvrir(self, "Débarquer", "À bord : %s." % passagers, options)
+
+
+## « Partir pour l'Europe » (roue de la manette) : en haute mer, le navire part ; sinon il
+## va d'abord jusqu'à la haute mer la plus proche, et part en y arrivant.
+func partir_vers_europe_de_partout() -> void:
+	var u := unite_active
+	if u == null or not u.est_navire():
+		return
+	if independance.etat != "" or carte.terrain_en(u.case.x, u.case.y) == "haute_mer":
+		partir_vers_europe(u)            # (il part, ou explique pourquoi c'est impossible)
+		return
+	if _pas_encore("vendre", "partir pour l'Europe"):
+		return
+	var proches := []
+	for y in carte.hauteur:
+		for x in carte.largeur:
+			if carte.terrain_en(x, y) == "haute_mer":
+				proches.append([maxi(absi(x - u.case.x), absi(y - u.case.y)), Vector2i(x, y)])
+	proches.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for p in proches.slice(0, 40):
+		if not calculer_chemin(u, p[1]).is_empty():
+			donner_destination(u, p[1], true)
+			afficher_message("%s gagne la haute mer, puis fera voile vers %s." % [u.nom(), Europe.port()])
+			return
+	afficher_message("%s ne trouve aucun chemin vers la haute mer." % u.nom())
 
 
 ## « Aller à… » : le prochain clic (A à la manette) sur une case y envoie l'unité active.
@@ -634,6 +696,7 @@ func creer_unite_rivale(type: String, case: Vector2i, nation: String) -> Unite:
 
 func retirer_unite_rivale(u: Unite) -> void:
 	unites_rivales.erase(u)
+	unites.erase(u)
 	# Un navire (qui rentre en Europe, ou coule) s'éloigne en s'effaçant, au lieu de
 	# disparaître d'un coup ; une unité à terre est retirée tout de suite.
 	if u.est_navire() and u.is_inside_tree() and u.visible:
@@ -954,6 +1017,10 @@ func creer_tresor(case: Vector2i, valeur: int) -> Unite:
 ## roi propose de l'emporter en Europe… contre la moitié (rien avec Cortés). Sinon (ou si
 ## on refuse), il faudra un galion : le trésor sera alors vendu en Europe, impôt déduit.
 func _proposer_transport_tresor(u: Unite, c: Colonie) -> void:
+	# La question attendait que la carte soit libre : entre-temps, le convoi a pu être
+	# capturé (il passe alors au roi ou à un rival), ou la colonie prise.
+	if not is_instance_valid(u) or not u in unites or not c in colonies:
+		return
 	if independance.etat != "":
 		afficher_message("Depuis l'indépendance, le trésor reste au pays : %d pièces d'or versées au trésor." % u.valeur)
 		europe.tresor += u.valeur
@@ -2074,16 +2141,30 @@ func fonder_colonie() -> void:
 	_negocier_terre(u.case, _fonder_ici.bind(u))
 
 
+## Le nom d'une nouvelle colonie de cette nation : le premier de sa liste qu'aucune
+## colonie ne porte (à nous ou aux rivaux) ; la liste épuisée, on numérote (« Québec 2 »).
+## (Avant, on prenait le nom n° « nombre de colonies » : après une colonie perdue, le
+## suivant portait le nom d'une colonie qui existait encore.)
+func nom_de_colonie(nation: String) -> String:
+	var pris := {}
+	for c in colonies + colonies_rivales:
+		pris[c.nom] = true
+	var noms: Array = Regles.NOMS_COLONIES[nation]
+	var serie := 1
+	while serie < 100:
+		for n in noms:
+			var nom: String = n if serie == 1 else "%s %d" % [n, serie]
+			if not pris.has(nom):
+				return nom
+		serie += 1
+	return "%s %d" % [noms[0], randi() % 10000]
+
+
 ## Fonde la colonie là où se trouve l'unité (les vérifications sont déjà faites).
 func _fonder_ici(u: Unite) -> void:
 	if not u in unites:
 		return
-	# Nom suivant dans la liste (avec un numéro si on a fait le tour de la liste).
-	var n := colonies.size()
-	var noms: Array = Regles.NOMS_COLONIES[Regles.joueur]
-	var nom: String = noms[n % noms.size()]
-	if n >= noms.size():
-		nom += " %d" % (n / noms.size() + 1)
+	var nom := nom_de_colonie(Regles.joueur)
 
 	var c := Colonie.new(nom, u.case, couleur_joueur, tour)
 	conteneur_colonies.add_child(c)
@@ -2116,6 +2197,9 @@ func _fonder_ici(u: Unite) -> void:
 ## Une unité quitte la carte (installée dans une colonie, détruite…).
 func retirer_unite(u: Unite) -> void:
 	unites.erase(u)
+	# (Des deux listes : une unité capturée entre-temps est passée chez le roi ou un rival.
+	# Restée dans leur liste une fois détruite, elle faisait planter le jeu.)
+	unites_rivales.erase(u)
 	if unite_active == u:
 		unite_active = null
 	u.queue_free()     # le nœud sera supprimé proprement à la fin de l'image en cours
@@ -2196,10 +2280,10 @@ func carte_libre() -> bool:
 	# Une unité encore en mouvement à l'écran : l'annonce attend qu'elle soit arrivée
 	# (on ne raconte pas la fouille des ruines avant que l'éclaireur y soit).
 	for u in unites:
-		if u.anime():
+		if is_instance_valid(u) and u.anime():
 			return false
 	for u in unites_rivales:
-		if u.anime():
+		if is_instance_valid(u) and u.anime():
 			return false
 	for enfant in get_children():
 		if enfant is Window and enfant.visible:
@@ -2533,8 +2617,7 @@ func fin_du_tour() -> void:
 			nouvelles.append(douane)
 		croix_du_tour += bilan["croix"]
 		cloches_du_tour += bilan["cloches"]
-	# L'impôt colonial : les colonies paient, le budget partage (trésor, science, fêtes).
-	# Une colonie très mécontente peut faire grève, ou perdre un colon.
+	# L'impôt colonial : une colonie très mécontente peut faire grève, ou perdre un colon.
 	for texte in gouvernement.tour():
 		nouvelles.append(texte)
 		for c in colonies:
@@ -2643,7 +2726,7 @@ func fin_du_tour() -> void:
 		if c.bonus_liberte() < 0:
 			conseils.montrer("tories")
 			break
-	if not colonies.is_empty() and gouvernement.dernier_revenu > 0:
+	if not colonies.is_empty() and tour >= 6:
 		conseils.montrer("impot")
 	if colonies.size() >= 2:
 		conseils.montrer("deux_colonies")
@@ -2675,9 +2758,12 @@ func fin_du_tour() -> void:
 		# Le nouveau père fondateur entre dans la salle du Congrès. Le choix du candidat
 		# suivant viendra quand on refermera la salle (voir _sur_congres_ferme).
 		ecran_congres.ouvrir_salle(congres.membres.back())
-	# Pas encore de candidat, et nous avons au moins une colonie : le Congrès en cherche un.
+	# Pas encore de candidat, et nous avons au moins une colonie : le Congrès en cherche un
+	# (dès que la carte est libre : pas par-dessus une exigence ou une autre question).
 	elif congres.candidat == "" and not colonies.is_empty() and not congres.candidats_possibles().is_empty():
-		ouvrir_congres()
+		sur_la_carte(func() -> void:
+			if congres.candidat == "":
+				ouvrir_congres())
 	# Un navire vient d'arriver à La Rochelle : on ouvre directement l'écran du port.
 	if arrivee_en_europe:
 		Sons.jouer("port")
@@ -2812,8 +2898,11 @@ func choisir_jouvence() -> void:
 		var u := europe.accueillir(int(action), fabriquer_unite)
 		jouvence_a_choisir -= 1
 		afficher_message("%s attend sur les quais de %s." % [u.nom(), Europe.port()])
+		# (On la cache d'abord, et la suivante s'ouvre à l'image d'après : sinon Godot
+		# refuse deux fenêtres « exclusives » à la fois.)
+		fenetre.hide()
 		fenetre.queue_free()
-		choisir_jouvence())
+		choisir_jouvence.call_deferred())
 	# Fermer la fenêtre (croix, Échap) : elle revient, le choix reste à faire.
 	fenetre.canceled.connect(func() -> void:
 		fenetre.queue_free()
@@ -2837,11 +2926,14 @@ func ouvrir_congres() -> void:
 
 
 ## La salle ou les activités du Congrès se ferment : s'il faut un nouveau candidat, on
-## propose le choix tout de suite.
+## propose le choix dès que la carte est libre (pas par-dessus une autre question : Godot
+## refuse deux fenêtres « exclusives » à la fois).
 func _sur_congres_ferme() -> void:
 	_sur_ecran_ferme()
 	if congres.candidat == "" and not colonies.is_empty() and not congres.candidats_possibles().is_empty():
-		ouvrir_congres()
+		sur_la_carte(func() -> void:
+			if congres.candidat == "":
+				ouvrir_congres())
 
 
 ## Touche K : les activités du Congrès (cloches, sentiment, armée du roi, pères fondateurs).

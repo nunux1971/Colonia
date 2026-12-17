@@ -420,12 +420,18 @@ func debarquer(passager: Unite, case_cible: Vector2i) -> void:
 	# il apparaissait sur la colonie AVANT le navire). Ensuite, il part du navire et
 	# glisse jusqu'à sa case.
 	passager.visible = false
+	# (Un lien « faible » vers le passager : entre-temps, il a pu disparaître de la carte
+	# — entré dans une colonie, fondé la sienne, dispersé… Il n'y a alors rien à montrer.)
+	var lien: WeakRef = weakref(passager)
 	quand_arrive(func() -> void:
-		passager.position = position
-		passager.visible = true
-		passager._pas_a_animer.append(Vector2(case_cible * TAILLE))
-		if not (passager._tween and passager._tween.is_running()):
-			passager._pas_suivant())
+		var p: Unite = lien.get_ref()
+		if p == null or not p.is_inside_tree():
+			return
+		p.position = position
+		p.visible = true
+		p._pas_a_animer.append(Vector2(case_cible * TAILLE))
+		if not (p._tween and p._tween.is_running()):
+			p._pas_suivant())
 	queue_redraw()
 
 

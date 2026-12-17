@@ -53,7 +53,7 @@ const TEXTES := {
 	"tories": ["Les tories freinent",
 		"Dans une de vos colonies, trop de colons restent fidèles au roi (les tories) : chaque travailleur produit moins.\n\nLe remède : des cloches. Un homme d'État à l'hôtel de ville, puis une imprimerie et un journal, font grandir le soutien à la liberté."],
 	"impot": ["L'impôt colonial",
-		"Vos colonies vous versent un impôt à chaque tour : il vient grossir votre trésor.\n\nTouche O (ou menu Rapports) : choisissez son taux, de 0 à 30 %, et partagez le revenu entre le trésor, la science et les fêtes. Un impôt léger ou des fêtes rendent les colons heureux (ils produisent plus, la colonie grandit plus vite, les immigrants viennent plus nombreux) ; un impôt lourd remplit les caisses, mais attention à la grève !"],
+		"Touche O (ou menu Rapports) : l'impôt colonial, de 0 à 30 %. Il ne remplit pas vos caisses : il pèse sur l'humeur des colons.\n\nLéger, il les rend heureux (ils produisent plus, la colonie grandit plus vite) et attire les immigrants. Lourd, il les mécontente — attention aux grèves ! — mais « pas de taxation sans représentation » : il fait sonner des cloches pour l'indépendance."],
 	"deux_colonies": ["Plusieurs colonies",
 		"Chaque colonie a ses forces : une côtière pour le commerce, une près des forêts pour le bois, une près des collines pour le minerai…\n\nUn chariot relie les colonies par la terre ; une route commerciale (T) le fait circuler tout seul. Le registre (U) et le rapport des colonies (menu Rapports) aident à tout suivre."],
 	"grandir": ["Faire grandir la colonie",
