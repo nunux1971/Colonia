@@ -54,7 +54,7 @@ l'autre (avec **Maj** : choisir la quantité).
 | **Y maintenu** | La **roue des ordres** : pointer au stick gauche, relâcher Y. Sur la carte : les ordres de l'unité (fonder, aller à, labourer, route, débarquer, vers l'Europe…), le port d'Europe, l'impôt, les menus. Dans une colonie ou au port d'Europe : placer un colon, charger, chantier, vendre, acheter… |
 | **Y bref** | Passer l'unité |
 | Stick gauche | Le curseur, case par case sur la carte (**L3** : curseur libre, et retour) |
-| **A** | Choisir une unité, ouvrir une colonie ; dans une fenêtre : le bouton visé |
+| **A** | Envoyer l'unité sur la case visée (son trajet s'affiche) ; sur une colonie : l'ouvrir ; sur une autre unité : la choisir ; dans une fenêtre : le bouton visé |
 | **B** | Annuler, fermer, revenir |
 | **X** | Fonder une colonie |
 | **Start** | Fin du tour ; au port d'Europe : faire partir le navire |
@@ -97,6 +97,10 @@ outils/                  générateurs Python des graphismes et des sons, et les
   test_listes.tscn         la colonie et le port par listes
   test_fenetres.tscn       fenêtres et menus à la manette
   test_vraie_manette.tscn  de vrais appuis de manette, du bouton à l'action
+  test_deplacer_manette.tscn déplacer une unité à la manette (croix, curseur + A)
+  test_depart_europe.tscn  un navire parti pour l'Europe ne laisse pas d'image sur la carte
+  test_rythme_rivaux.tscn  60 tours des rivaux en Découvreur puis en Conquistador
+  test_ordres_colonie.tscn les ordres dans la colonie (fanions, équipement)
   test_tresor_capture.tscn un convoi de trésor capturé pendant une question
   apercu_fleuves.tscn      trois cartes entières en PNG
   simulation_a…d.tscn      un joueur automatique joue une partie entière (1492-1850) et

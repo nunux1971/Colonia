@@ -47,6 +47,7 @@ func _init(le_jeu: Jeu) -> void:
 			"elimine": false,
 			"or": 400,               # leur trésor
 			"stock": 0,              # la valeur des marchandises qui attendent un navire
+			"derniere_fondation": 0, # le tour de sa dernière fondation (0.18.0)
 		}
 
 
@@ -74,6 +75,9 @@ func unites_de(nation: String) -> Array[Unite]:
 
 ## Chaque nation fonde sa première colonie sur la côte la plus proche de sa région,
 ## à au moins 6 cases des autres colonies de départ. Un soldat et un colon l'accompagnent.
+## Aux niveaux faciles (0.18.0), elles s'installent plus loin de notre point de départ
+## (« depart_rivaux » : 16 cases en Découvreur), pour nous laisser le temps de grandir ;
+## si la carte n'a pas de côte assez loin, on revient aux 6 cases habituelles.
 func installer() -> void:
 	var carte := jeu.carte
 	var cotes: Array[Vector2i] = []
@@ -86,14 +90,18 @@ func installer() -> void:
 		var cible: Vector2i = carte.cibles_rivaux.get(nation, Vector2i(_hasard.randi_range(0, carte.largeur - 1),
 				_hasard.randi_range(0, carte.hauteur - 1)))
 		var meilleure := Vector2i(-1, -1)
-		var meilleure_distance := INF
-		for c in cotes:
-			if _distance_min(c, pris) < 6:
-				continue
-			var d := Vector2(c - cible).length()
-			if d < meilleure_distance:
-				meilleure = c
-				meilleure_distance = d
+		var loin_de_nous := int(Regles.reglage_ou("depart_rivaux", 6))
+		for ecart in [loin_de_nous, 6]:
+			var meilleure_distance := INF
+			for c in cotes:
+				if _distance_min(c, pris) < 6 or _distance(c, carte.depart) < ecart:
+					continue
+				var d := Vector2(c - cible).length()
+				if d < meilleure_distance:
+					meilleure = c
+					meilleure_distance = d
+			if meilleure != Vector2i(-1, -1):
+				break
 		if meilleure == Vector2i(-1, -1):
 			etat[nation]["elimine"] = true
 			continue
@@ -223,8 +231,10 @@ func _tour_naval(nation: String, cols: Array[Colonie]) -> Array[String]:
 	for u in unites_de(nation):
 		if u.est_navire() and u.type in ["corsaire", "fregate"]:
 			navires.append(u)
+	# Aux niveaux faciles (0.18.0) : aucun avant un certain tour, et moins souvent.
+	var chance := (0.04 if guerre else 0.006) * float(Regles.reglage_ou("corsaires", 1.0))
 	if not cols.is_empty() and navires.size() < (2 if guerre else 1) \
-			and _hasard.randf() < (0.04 if guerre else 0.006):
+			and jeu.tour >= int(Regles.reglage_ou("corsaires_des", 0)) and _hasard.randf() < chance:
 		var depart := Itineraire.haute_mer_la_plus_proche(jeu.carte, cols[0].case)
 		if depart != Vector2i(-1, -1) and jeu.unite_rivale_en(depart) == null and jeu.unites_en(depart).is_empty():
 			var genre := "fregate" if guerre and _hasard.randf() < 0.5 else "corsaire"
@@ -337,6 +347,12 @@ func _naviguer_vers(s: Unite, cible: Vector2i) -> bool:
 ## Les colonies grandissent avec le temps (sans économie détaillée).
 ## L'ÉPOQUE : les colonies rivales grandissent plus vite et plus grand avec le temps,
 ## comme les nôtres (1 jusqu'en 1600, puis 1,3 jusqu'en 1700, puis 1,6).
+## Le rythme des rivaux selon le niveau (0.18.0) : 1 aux niveaux normaux et difficiles,
+## moins aux niveaux faciles (0,5 en Découvreur : deux fois moins d'immigrants).
+func _rythme() -> float:
+	return float(Regles.reglage_ou("rythme_rivaux", 1.0))
+
+
 func _epoque() -> float:
 	var annee := jeu.annee()
 	return 1.0 if annee < 1600 else (1.3 if annee < 1700 else 1.6)
@@ -352,7 +368,7 @@ func _croissance(nation: String, cols: Array[Colonie]) -> void:
 	var e: Dictionary = etat[nation]
 	for c in cols:
 		c.minuteur += 1
-		if c.minuteur >= (14 + 3 * c.population()) / _epoque() and c.population() < _taille_max():
+		if c.minuteur >= (14 + 3 * c.population()) / (_epoque() * _rythme()) and c.population() < _taille_max():
 			c.minuteur = 0
 			ajouter_habitant(c)
 		# Ils fortifient leurs colonies à mesure qu'elles grandissent : palissade, fort,
@@ -370,11 +386,11 @@ func _croissance(nation: String, cols: Array[Colonie]) -> void:
 	# siècles) ; une nation riche en fait venir d'autres en les payant.
 	# Caractère des nations, comme dans l'original : l'Angleterre attire plus de colons.
 	e["immigration"] += 1
-	var delai := (12.0 if nation != "angleterre" else 8.0) / _epoque()
+	var delai := (12.0 if nation != "angleterre" else 8.0) / (_epoque() * _rythme())
 	if not cols.is_empty() and e["immigration"] >= delai:
 		e["immigration"] = 0
 		jeu.creer_unite_rivale("colon", cols[0].case, nation)
-	elif not cols.is_empty() and e.get("or", 0) >= 1200 and _hasard.randf() < 0.05:
+	elif not cols.is_empty() and e.get("or", 0) >= 1200 and _hasard.randf() < 0.05 * _rythme():
 		e["or"] -= COUT_COLON
 		jeu.creer_unite_rivale("colon", cols[0].case, nation)
 
@@ -589,7 +605,10 @@ func _ia_colon(u: Unite, nation: String) -> void:
 	var plus_grande := 0
 	for c in cols:
 		plus_grande = maxi(plus_grande, c.population())
-	var peut_fonder := cols.size() < _taille_max() - 1 and (cols.is_empty() or plus_grande >= 3)
+	# Aux niveaux faciles (0.18.0), un délai entre deux fondations d'une même nation.
+	var depuis: int = jeu.tour - int(etat[nation].get("derniere_fondation", -999))
+	var peut_fonder := cols.size() < _taille_max() - 1 and (cols.is_empty() or plus_grande >= 3) \
+			and depuis >= int(Regles.reglage_ou("fondation_rivaux", 0))
 	# Un ordre « fonder » donné avant cette règle (une ancienne sauvegarde) est annulé.
 	if u.objectif.get("action", "") == "fonder" and not peut_fonder:
 		u.objectif = {}
@@ -681,6 +700,7 @@ func _praticable(u: Unite, v: Vector2i) -> bool:
 func fonder(nation: String, case: Vector2i) -> Colonie:
 	var e: Dictionary = etat[nation]
 	e["noms"] += 1                        # (gardé pour les anciennes sauvegardes)
+	e["derniere_fondation"] = jeu.tour
 	return jeu.creer_colonie_rivale(jeu.nom_de_colonie(nation), case, nation)
 
 
@@ -724,13 +744,16 @@ func _site_possible(v: Vector2i) -> bool:
 			and jeu.amerindiens.village_proche(v, 1) == null
 
 
-## Assez loin des autres colonies (2 cases des rivales, 3 de celles du joueur).
+## Assez loin des autres colonies : 2 cases des rivales ; des nôtres, 3 cases… ou plus
+## aux niveaux faciles (0.18.0 : 7 en Découvreur, hors de la zone de 5 cases où une
+## colonie rivale fait monter la tension).
 func _site_libre(v: Vector2i, _nation: String) -> bool:
+	var ecart := int(Regles.reglage_ou("distance_rivaux", 3))
 	for c in jeu.colonies_rivales:
 		if _distance(c.case, v) < 2:
 			return false
 	for c in jeu.colonies:
-		if _distance(c.case, v) < 3:
+		if _distance(c.case, v) < ecart:
 			return false
 	return true
 

@@ -286,6 +286,14 @@ func oublier_specialite() -> void:
 
 
 ## Son état, en quelques mots (« fortifié », « en sentinelle »…), ou "".
+## La lettre du fanion, comme dans l'original : T = au travail, F = fortifiée,
+## S = sentinelle, R = en réparation, C = route commerciale ("" : aucune).
+## (Aussi sur les jetons de l'écran de la colonie, depuis la 0.18.0.)
+func lettre_ordres() -> String:
+	return "T" if travail != "" else ("F" if fortifie else ("S" if sentinelle else ("R" if reparation > 0 \
+			else ("C" if not route.is_empty() else ""))))
+
+
 func texte_ordres() -> String:
 	var etats := PackedStringArray()
 	if fortifie:
@@ -509,8 +517,7 @@ func _draw() -> void:
 	draw_rect(fanion, couleur)
 	draw_rect(Rect2(1, 1, 7, 1), couleur.lightened(0.35))   # reflet sur le haut
 	# Une lettre blanche sur le fanion, comme dans l'original : T = au travail, F = fortifiée.
-	var lettre := "T" if travail != "" else ("F" if fortifie else ("S" if sentinelle else ("R" if reparation > 0 \
-			else ("C" if not route.is_empty() else ""))))
+	var lettre := lettre_ordres()
 	if lettre != "":
 		draw_string(ThemeJeu.charger_police(), Vector2(2, 9), lettre, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE, Color.WHITE)
 
@@ -571,6 +578,7 @@ func quand_arrive(action: Callable) -> void:
 func animer_depart(fin: Callable) -> void:
 	quand_arrive(func() -> void:
 		var t := create_tween().set_parallel(true)
+		_tween = t      # (ainsi, arreter_animation l'arrête aussi)
 		t.tween_property(self, "position", position + Vector2(TAILLE * 1.5, 0), 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		t.tween_property(self, "modulate:a", 0.0, 0.8)
 		t.chain().tween_callback(func() -> void:

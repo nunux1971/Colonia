@@ -511,4 +511,5 @@ static func rivaux_depuis(d: Dictionary, r: Rivaux) -> void:
 			# (Avant, leur or et leurs marchandises étaient perdus à chaque chargement.)
 			"or": int(e.get("or", 400)), "stock": int(e.get("stock", 0)),
 			"treve": int(e.get("treve", 0)),
+			"derniere_fondation": int(e.get("derniere_fondation", -999)),
 		}

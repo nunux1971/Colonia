@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://outils/test_rythme_rivaux.gd" id="1"]
+
+[node name="TestRythmeRivaux" type="Node"]
+script = ExtResource("1")

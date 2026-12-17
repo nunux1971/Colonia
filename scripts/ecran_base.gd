@@ -261,10 +261,40 @@ func _jeton(texture: Texture2D, donnees: Dictionary, zone: Control, infobulle: S
 	return j
 
 
-## Le jeton d'une unité (colon, soldat, pionnier…), avec son sprite.
+## Le jeton d'une unité (colon, soldat, pionnier…), avec son sprite. Une unité qui a des
+## ordres (fortifiée, sentinelle…) porte en haut à gauche le même fanion que sur la
+## carte, avec sa lettre (F, S, T…) ; l'infobulle le dit en toutes lettres.
 func _jeton_unite(u: Unite, zone: Control, infobulle := "") -> Jeton:
-	return _jeton(Unite.sprite(u.type, u.specialite), {"unite": u}, zone,
-			infobulle if infobulle != "" else u.nom())
+	var texte := infobulle if infobulle != "" else u.nom()
+	var ordres := u.texte_ordres()
+	if ordres != "" and infobulle == "":
+		texte += " (%s)" % ordres
+	var j := _jeton(Unite.sprite(u.type, u.specialite), {"unite": u}, zone, texte)
+	var lettre := u.lettre_ordres()
+	if lettre != "":
+		j.add_child(_fanion_ordres(lettre, u.couleur_nation))
+	return j
+
+
+## Le petit fanion d'un jeton d'unité : un rectangle de la couleur de la nation, cerclé
+## de noir, avec la lettre de ses ordres en blanc (comme sur la carte, en plus grand).
+func _fanion_ordres(lettre: String, couleur: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = couleur
+	st.border_color = Color(0.06, 0.05, 0.04)
+	st.set_border_width_all(2)
+	st.content_margin_left = 3
+	st.content_margin_right = 3
+	st.content_margin_top = 0
+	st.content_margin_bottom = 0
+	p.add_theme_stylebox_override("panel", st)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.position = Vector2(1, 1)
+	var l := _label(lettre, 18, Color.WHITE, true)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	return p
 
 
 ## Une marchandise qu'on peut faire glisser : icône + quantité (ou prix) dessous.

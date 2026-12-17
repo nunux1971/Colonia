@@ -364,6 +364,7 @@ func equiper(u: Unite, bien: String) -> String:
 			if entrepot["Mousquets"] < EQUIPEMENT_SOLDAT:
 				return "Il faut %d mousquets pour armer une unité." % EQUIPEMENT_SOLDAT
 			entrepot["Mousquets"] -= EQUIPEMENT_SOLDAT
+			u.annuler_ordres()        # (0.18.0) équipée autrement : ses ordres ne valent plus
 			u.changer_type("soldat" if u.type == "colon" else "dragon")
 			return "L'unité prend les armes : c'est maintenant un %s." % u.nom().to_lower()
 		"Chevaux":
@@ -373,6 +374,7 @@ func equiper(u: Unite, bien: String) -> String:
 			if entrepot["Chevaux"] < EQUIPEMENT_DRAGON:
 				return "Il faut %d chevaux pour monter une unité." % EQUIPEMENT_DRAGON
 			entrepot["Chevaux"] -= EQUIPEMENT_DRAGON
+			u.annuler_ordres()
 			u.changer_type("eclaireur" if u.type == "colon" else "dragon")
 			return "L'unité monte à cheval : c'est maintenant un %s." % u.nom().to_lower()
 		"Outils":
@@ -385,12 +387,15 @@ func equiper(u: Unite, bien: String) -> String:
 				return "Ce pionnier a déjà tous ses outils."
 			entrepot["Outils"] -= pris
 			u.outils += pris
+			u.annuler_ordres()
 			u.changer_type("pionnier")
 			return "Le pionnier prend %d outils (il en a maintenant %d)." % [pris, u.outils]
 	return "On ne peut pas équiper une unité avec : %s." % bien.to_lower()
 
 
 ## L'inverse : l'unité rend une partie de son équipement à l'entrepôt.
+## (Dans les deux sens, l'unité perd ses ordres : un pionnier fortifié en attendant ses
+## outils ne reste pas fortifié quand il les reçoit.)
 ##   quoi = "Mousquets" : soldat → colon, dragon → éclaireur ;
 ##   quoi = "Chevaux"   : dragon → soldat, éclaireur → colon ;
 ##   quoi = "Outils"    : pionnier → colon (tous ses outils).
@@ -400,17 +405,20 @@ func desequiper(u: Unite, quoi: String) -> String:
 			if not u.type in ["soldat", "dragon"]:
 				return "Cette unité n'a pas de mousquets."
 			entrepot["Mousquets"] += EQUIPEMENT_SOLDAT
+			u.annuler_ordres()
 			u.changer_type("colon" if u.type == "soldat" else "eclaireur")
 		"Chevaux":
 			if not u.type in ["dragon", "eclaireur"]:
 				return "Cette unité n'a pas de chevaux."
 			entrepot["Chevaux"] += EQUIPEMENT_DRAGON
+			u.annuler_ordres()
 			u.changer_type("soldat" if u.type == "dragon" else "colon")
 		"Outils":
 			if u.type != "pionnier":
 				return "Cette unité n'a pas d'outils."
 			entrepot["Outils"] += u.outils
 			u.outils = 0
+			u.annuler_ordres()
 			u.changer_type("colon")
 		_:
 			return ""

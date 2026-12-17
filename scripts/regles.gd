@@ -238,17 +238,28 @@ const NATIONS := {
 
 ## Les NIVEAUX DE DIFFICULTÉ de l'original. « or » : trésor de départ ; les autres sont
 ## des multiplicateurs : armée du roi, colère des Amérindiens, tension avec les rivaux.
+## Les niveaux FACILES (0.18.0) freinent aussi les nations rivales, pour qu'on ait le temps
+## de découvrir le jeu ; sans ces clés, les rivaux vont à leur rythme normal :
+##   « depart_rivaux »    : cases au moins entre leur colonie de départ et notre point de départ ;
+##   « rythme_rivaux »    : multiplie la vitesse de leur immigration et de leur croissance ;
+##   « fondation_rivaux » : tours au moins entre deux fondations d'une même nation ;
+##   « distance_rivaux »  : cases au moins entre leurs nouvelles colonies et les nôtres ;
+##   « corsaires_des »    : le tour avant lequel aucun corsaire ne sort ;
+##   « corsaires »        : multiplie la chance qu'un corsaire sorte.
 const DIFFICULTES := [
 	# INITIATION (une nouveauté) : pour apprendre sans être puni. Pas de raids ni de
 	# tributs exigés, une colère qui monte à peine, pas de tories, pas de hausse d'impôt,
 	# des rivaux paisibles, plus d'or au départ.
 	{"nom": "Initiation", "eclaireur": true, "guerres_du_roi": false, "experts": 3.0, "or": 2000, "armee": 0.4,
 			"colere": 0.25, "tension": 0.3, "tories": 99, "raids": false, "hausse_impot": false,
+			"rythme_rivaux": 0.4, "depart_rivaux": 18, "fondation_rivaux": 30, "distance_rivaux": 8, "corsaires_des": 80, "corsaires": 0.3,
 			"desc": "Pour apprendre à jouer : pas d'attaques amérindiennes, pas de tories, pas de hausse d'impôt, plus d'or au départ. Les objectifs guidés montrent le chemin."},
 	{"nom": "Découvreur", "eclaireur": true, "guerres_du_roi": false, "experts": 2.5, "or": 1000, "armee": 0.6, "colere": 0.6, "tension": 0.6, "tories": 10,
-			"desc": "Pour découvrir le jeu : tout est plus facile, un éclaireur vous attend sur les quais d'Europe, et le roi ne vous entraîne pas dans ses guerres."},
+			"rythme_rivaux": 0.5, "depart_rivaux": 16, "fondation_rivaux": 25, "distance_rivaux": 7, "corsaires_des": 50, "corsaires": 0.5,
+			"desc": "Pour découvrir le jeu : tout est plus facile, un éclaireur vous attend sur les quais d'Europe, le roi ne vous entraîne pas dans ses guerres, et les nations rivales s'installent plus lentement et plus loin de vous."},
 	{"nom": "Explorateur", "experts": 1.5, "or": 800, "armee": 0.8, "colere": 0.8, "tension": 0.8, "tories": 8,
-			"desc": "Un peu d'aide pour vos débuts."},
+			"rythme_rivaux": 0.75, "depart_rivaux": 10, "fondation_rivaux": 15, "distance_rivaux": 5, "corsaires_des": 25, "corsaires": 0.75,
+			"desc": "Un peu d'aide pour vos débuts : les nations rivales vont un peu moins vite."},
 	{"nom": "Conquistador", "or": 600, "armee": 1.0, "colere": 1.0, "tension": 1.0, "tories": 6,
 			"desc": "L'équilibre voulu : le défi normal."},
 	{"nom": "Gouverneur", "or": 400, "armee": 1.3, "colere": 1.2, "tension": 1.2, "tories": 5,

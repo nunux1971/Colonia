@@ -34,7 +34,8 @@ const AIDE := """Débutant ? Menu Colonizopédie → « Premiers pas » : le jeu
 
 MANETTE (Steam Deck…) : Y MAINTENU = la roue des ordres de l'unité (stick : choisir,
 relâcher : valider), Y bref = passer. Stick gauche = curseur, case par case sur la carte
-(L3 : curseur libre pour les menus). A ou R2 = clic, L2 = clic droit, B = Échap, X = fonder,
+(L3 : curseur libre pour les menus) : le trajet de l'unité s'affiche, A ou R2 l'y envoie
+(sur une colonie : l'ouvrir ; sur une autre unité : la choisir). L2 = clic droit, B = Échap, X = fonder,
 Start = fin du tour (au port d'Europe : faire partir le navire), Select = aide,
 croix = déplacer l'unité, stick droit = carte, LB / RB = zoom, R3 = centrer sur l'unité.
 Dans une colonie ou au port d'Europe, Y maintenu ouvre la roue de l'écran (placer un colon,
@@ -1971,6 +1972,11 @@ func partir_vers_europe(navire: Unite = null) -> void:
 	navire.animer_depart(func() -> void:
 		if navire.get_parent() == conteneur_unites and not navire in unites:
 			conteneur_unites.remove_child(navire))
+	# Filet de sécurité (0.17.1) : si l'animation de départ ne va pas à son terme (la file
+	# des pas est vidée avant la fin, le nœud sort un instant de l'arbre…), son image
+	# resterait sur la carte, immobile et impossible à sélectionner : une frégate FANTÔME,
+	# alors que la vraie est en traversée. Après 3 s, on retire l'image quoi qu'il arrive.
+	get_tree().create_timer(3.0).timeout.connect(_retirer_image_du_partant.bind(navire))
 	navire.selectionnee = false
 	navire.chemin.clear()
 	navire.vers_europe = false
@@ -1979,6 +1985,17 @@ func partir_vers_europe(navire: Unite = null) -> void:
 	europe.partir_pour_europe(navire)
 	afficher_message("%s fait voile vers %s (%d tours)." % [navire.nom(), Europe.port(), Europe.duree_traversee()])
 	selectionner(unite_suivante())
+
+
+## Le filet de sécurité de partir_vers_europe : le navire est parti (il n'est plus dans
+## « unites ») mais son image est encore sur la carte → on l'enlève. S'il est déjà revenu
+## d'Europe entre-temps, il est de nouveau dans « unites » : on n'y touche pas.
+func _retirer_image_du_partant(navire: Unite) -> void:
+	if not is_instance_valid(navire) or navire in unites or navire.get_parent() != conteneur_unites:
+		return
+	navire.arreter_animation()
+	navire.modulate.a = 1.0          # (pour son retour : animer_arrivee repart de là)
+	conteneur_unites.remove_child(navire)
 
 
 ## Un navire revient d'Europe : il réapparaît là où il était parti (ou en haute mer à l'est).
@@ -3326,11 +3343,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_viser(case)
 		elif event.pressed and Manette.mode_manette:
 			# À la manette, A ne fait jamais GLISSER une unité : le pouce gauche reste sur
-			# le stick, et le moindre mouvement l'envoyait ailleurs. A choisit une unité ou
-			# ouvre une colonie ; pour aller loin : roue des ordres (Y) → « Aller à… ».
+			# le stick, et le moindre mouvement l'envoyait ailleurs. Avec le curseur de case
+			# (0.17.1), A ENVOIE l'unité active sur la case visée (le trajet est affiché) ;
+			# A sur une colonie l'ouvre, A sur une autre de nos unités la sélectionne.
 			if colonie_en(case) == null and _unite_a_saisir(case) != null \
 					and not (unite_active and case == unite_active.case):
 				selectionner(_unite_a_saisir(case))
+			elif _a_envoie_l_unite(case):
+				_viser(case)
 			else:
 				clic_sur_case(case)
 		elif event.pressed:
@@ -3369,6 +3389,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			if case != unite_active.case:
 				prevu = _trajet_prevu(unite_active, case)
 			trajet.cases = prevu
+	elif event is InputEventMouseMotion and Manette.mode_manette:
+		# Le curseur de case de la manette : le trajet de l'unité active jusqu'à la case
+		# visée s'affiche (A l'y enverra), comme pendant un glisser à la souris.
+		# (En curseur libre, L3, rien ne s'affiche : A y reste un simple clic.)
+		_montrer_trajet_manette(case_sous_souris())
 	elif event is InputEventMouseMotion and _glisse_depuis != Vector2i(-1, -1):
 		# Pendant le glisser : on affiche le trajet jusqu'à la case survolée.
 		var case := case_sous_souris()
@@ -3379,6 +3404,27 @@ func _unhandled_input(event: InputEvent) -> void:
 				trajet.queue_redraw()
 			else:
 				trajet.cases = _trajet_prevu(unite_active, case)
+
+
+## À la manette, avec le curseur de case : A sur cette case y envoie-t-il l'unité active ?
+## Oui, sauf sur une colonie (A l'ouvre), sur l'unité active elle-même, ou si l'unité
+## active est à bord d'un navire (A fait alors un clic normal).
+func _a_envoie_l_unite(case: Vector2i) -> bool:
+	return Manette.mode_case and unite_active != null and unite_active in unites \
+			and not unite_active.est_a_bord() and case != unite_active.case \
+			and carte.dans_la_carte(case.x, case.y) and colonie_en(case) == null \
+			and _unite_a_saisir(case) == null
+
+
+## Le trajet affiché sous le curseur de case de la manette (effacé là où A n'envoie pas).
+## (Recalculé à chaque pas du curseur : l'unité a pu bouger entre-temps, à la croix.)
+func _montrer_trajet_manette(case: Vector2i) -> void:
+	if not _a_envoie_l_unite(case):
+		if trajet.cible != Vector2i(-1, -1) or not trajet.cases.is_empty():
+			trajet.effacer()
+		return
+	trajet.cible = case
+	trajet.cases = _trajet_prevu(unite_active, case)
 
 
 ## Une de nos unités sur la case, qu'on peut saisir pour la faire glisser (ou null).

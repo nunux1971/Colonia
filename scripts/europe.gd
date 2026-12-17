@@ -206,6 +206,7 @@ func equiper(u: Unite, bien: String) -> String:
 	tresor -= cout
 	if bien == "Outils":
 		u.outils += quantite
+	u.annuler_ordres()        # (0.18.0) équipée autrement : ses ordres ne valent plus
 	u.changer_type(nouveau_type)
 	var message := "%d %s achetés (%d pièces d'or) : c'est maintenant un %s." % [quantite, bien.to_lower(), cout,
 			u.nom().to_lower()]

@@ -12,6 +12,58 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.18.0 — 17 décembre 2026 — des rivaux plus patients, des ordres visibles
+
+### Des rivaux plus patients aux niveaux faciles
+
+En Découvreur, au tour 36, les Anglais avaient déjà 4 colonies, dont une à 5 cases de la
+nôtre, et un corsaire pouvait sortir dès les premiers tours : les rivaux avançaient au même
+rythme à tous les niveaux. Les niveaux **Initiation**, **Découvreur** et **Explorateur** les
+freinent maintenant ; **Conquistador, Gouverneur et Vice-roi ne changent pas**.
+
+| | Initiation | Découvreur | Explorateur | Conquistador et plus |
+|---|---|---|---|---|
+| Départ des rivaux, de notre point de départ | 18 cases | 16 cases | 10 cases | 6 cases |
+| Immigration et croissance de leurs colonies | × 0,4 | × 0,5 | × 0,75 | × 1 |
+| Délai entre deux fondations d'une nation | 30 tours | 25 tours | 15 tours | aucun |
+| Leurs nouvelles colonies, des nôtres | 8 cases | 7 cases | 5 cases | 3 cases |
+| Premier corsaire possible | tour 80 | tour 50 | tour 25 | tour 1 |
+| Chance qu'un corsaire sorte | × 0,3 | × 0,5 | × 0,75 | × 1 |
+
+En Découvreur, un colon arrive ainsi tous les 24 tours (16 pour l'Angleterre, au lieu de
+12 et 8), et leurs nouvelles colonies restent hors de la zone de 5 cases où elles font
+monter la tension. (Si la carte n'a pas de côte assez loin, une nation revient aux 6 cases
+habituelles pour son départ.) Les sauvegardes se chargent ; le délai entre deux
+fondations compte à partir de la prochaine.
+
+Nouveau test : outils/test_rythme_rivaux.tscn (60 tours en Découvreur, puis en Conquistador).
+
+### Dans la colonie
+- **On voit les ordres des unités** : aux portes et dans l'onglet des unités présentes,
+  une unité fortifiée, en sentinelle, au travail… porte le même fanion que sur la carte,
+  avec sa lettre (F, S, T, R, C) ; l'infobulle et les listes de la manette le disent en
+  toutes lettres.
+- **Équiper ou déséquiper une unité annule ses ordres** : un pionnier fortifié en attendant
+  ses outils n'est plus fortifié quand il les reçoit ; de même pour les mousquets et les
+  chevaux, donnés ou rendus (et pour l'équipement acheté sur les quais d'Europe). Le message
+  le signale. Un équipement refusé ne change rien.
+
+Nouveau test : outils/test_ordres_colonie.tscn.
+
+## 0.17.1 — 17 décembre 2026
+
+### Corrections
+- **On ne pouvait plus déplacer une unité à la manette** sans passer par la roue : depuis
+  que A ne fait plus glisser, il ne restait que la croix (une case à la fois) ou
+  Y → « Aller à… ». Avec le curseur de case, le **trajet de l'unité active jusqu'à la case
+  visée s'affiche**, et **A l'y envoie** (en haute mer, un navire propose de partir pour
+  l'Europe). A sur une colonie l'ouvre toujours, A sur une autre de nos unités la choisit,
+  A sur l'unité active fait un clic normal. En curseur libre (L3), A reste un simple clic.
+- **Une frégate fantôme en mer** : un navire parti pour l'Europe pouvait laisser son image
+  sur la carte (immobile, impossible à choisir) si son animation de départ n'allait pas à
+  son terme — on croyait avoir deux frégates. L'image est maintenant retirée quoi qu'il
+  arrive, 3 secondes après le départ ; l'animation de départ s'arrête avec les autres.
+
 ## 0.17.0 — 17 décembre 2026 — l'impôt sans or, des guerres plus rares
 
 Après un premier essai avec une vraie manette, sur PC, et des parties entières jouées

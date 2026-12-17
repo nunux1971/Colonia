@@ -228,6 +228,8 @@ func _aide_portes(u: Unite) -> String:
 	var titre := u.nom()
 	if u.type == "pionnier":
 		titre += " (%d outils)" % u.outils
+	if u.texte_ordres() != "":
+		titre += " — %s" % u.texte_ordres()      # fortifié, en sentinelle… (0.18.0)
 	l.append(titre)
 	var poste := _meilleur_poste(u.specialite)
 	if poste != "":
@@ -341,8 +343,17 @@ func _sortir_comme(choix: int, h: Habitant, abandon := false) -> void:
 
 
 ## Des marchandises glissées depuis le stock SUR une unité aux portes.
+## Équipée autrement, l'unité perd ses ordres (fortifiée, sentinelle…) : on le dit.
 func equiper(u: Unite, bien: String) -> void:
-	_apres(colonie.equiper(u, bien))
+	var ordres := u.texte_ordres()
+	_apres(colonie.equiper(u, bien) + _ordres_perdus(u, ordres))
+
+
+## Le bout de message « elle n'est plus fortifiée » après un changement d'équipement.
+func _ordres_perdus(u: Unite, avant: String) -> String:
+	if avant == "" or u.texte_ordres() == avant:
+		return ""
+	return " Ses ordres (%s) sont annulés." % avant
 
 
 ## Le menu d'une unité aux portes : ce qu'on peut lui donner (si l'entrepôt en a assez)
@@ -447,7 +458,8 @@ func _confirmer_retrograder(u: Unite) -> void:
 
 
 func _desequiper(u: Unite, quoi: String) -> void:
-	_apres(colonie.desequiper(u, quoi))
+	var ordres := u.texte_ordres()
+	_apres(colonie.desequiper(u, quoi) + _ordres_perdus(u, ordres))
 
 
 func clic_case(d: Vector2i) -> void:
@@ -1672,11 +1684,7 @@ func _vue_unites() -> Control:
 			u.queue_redraw()
 			_apres("%s %s." % [u.nom(), "se fortifie" if u.fortifie else "quitte ses retranchements"])
 		j.clic_droit = _menu_ordres.bind(u)
-		if u.fortifie:
-			# Le « F » de l'original, dans un petit fanion bleu.
-			var f := _label("F", 18, Color.WHITE, true)
-			f.position = Vector2(40, 0)
-			j.add_child(f)
+		# (Le fanion « F », « S »… est posé par _jeton_unite, ici comme aux portes.)
 		rangee.add_child(j)
 	if aucune:
 		pile.add_child(_texte_onglet("Aucune unité sur la case de la colonie.", Color.WHITE))
@@ -1953,7 +1961,8 @@ func _rouvrir_colons() -> void:
 func liste_portes() -> void:
 	var options := []
 	for u in _aux_portes():
-		options.append([u.nom(), liste_equipement.bind(u)])
+		var ordres := u.texte_ordres()
+		options.append([u.nom() + ("  (%s)" % ordres if ordres != "" else ""), liste_equipement.bind(u)])
 	FenetreListe.ouvrir(self, "Équiper une unité", "Les unités qui attendent aux portes.", options)
 
 
