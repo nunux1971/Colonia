@@ -54,7 +54,10 @@ func _ready() -> void:
 	_menu(barre, "Vue", [
 		["Statut européen (port de %s)" % Europe.port(), "E", KEY_E], ["Trouver une colonie…", "", "trouver"], [],
 		["Zoom avant", "Z", "zoom+"], ["Zoom arrière", "X", "zoom-"], [],
-		["Centrer sur l'unité active", "C", KEY_C], ["Aide (toutes les touches)", "H", KEY_H],
+		["Centrer sur l'unité active", "C", KEY_C], ["Aide (toutes les touches)", "H", KEY_H], [],
+		["Effets d'image : complets / légers / aucun", "", "effets"],
+		["Vue 2.5D oui / non (essai)", "", "vue_25d"],
+		["Qualité 2.5D : haute / moyenne / basse", "", "qualite_25d"],
 	])
 	_menu(barre, "Ordres", [
 		["Attendre (unité suivante)", "W", "attendre"], ["Fortifier", "F", KEY_F], ["Sentinelle", "S", KEY_S], [],
@@ -162,6 +165,13 @@ func _executer(action: Variant) -> void:
 				jeu.mettre_a_jour_infos()
 			"revoir_conseils":
 				jeu.revoir_conseils()
+			"vue_25d":
+				jeu.basculer_vue_25d()
+			"qualite_25d":
+				jeu.changer_qualite_25d()
+			"effets":
+				if jeu.effets:
+					jeu.afficher_message("Effets d'image : %s." % jeu.effets.niveau_suivant())
 			"quitter":
 				get_tree().quit()
 			"trouver":

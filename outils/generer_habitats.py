@@ -151,28 +151,50 @@ def maison(d, x, y, w, h, prof, faitage, mur, r, cheminee=True, colombages=False
             d.px(xx, y - h, joint)
             if etage:
                 d.px(xx, y - h // 2, joint)
-    # Porte et fenêtres.
+    # Le pied des murs, à l'ombre ; l'arête gauche, au soleil.
+    for xx in range(x, x + w):
+        d.px(xx, y - 1, sombre(clair, 0.82))
+    for yy in range(y - h, y - 1):
+        d.px(x, yy, tuple(min(255, int(v * 1.08)) for v in clair[:3]) + (255,))
+    # Porte (avec son linteau) et fenêtres. Les VOLETS sont à la couleur de la nation
+    # (calque de teinte) ; une fenêtre sur trois est éclairée, d'un jaune chaud.
     porte = x + w // 2 - 1
     d.rect(porte, y - 4, porte + 1, y - 1, (64, 40, 22, 255))
-    vitre, cadre = (70, 96, 132, 255), (240, 232, 210, 255)
+    d.px(porte, y - 5, joint); d.px(porte + 1, y - 5, joint)
+    d.px(porte + 1, y - 3, (150, 120, 60, 255))                     # la poignée
+    vitre = (70, 96, 132, 255)
     for fx in (x + 1, x + w - 3):
         if w >= 7 and not (porte - 1 <= fx <= porte + 2):
-            d.px(fx, y - h + 2, vitre); d.px(fx + 1, y - h + 2, vitre)
-            d.px(fx, y - h + 3, sombre(vitre)); d.px(fx + 1, y - h + 3, sombre(vitre))
-            if etage:
-                d.px(fx, y - h // 2 + 2, vitre); d.px(fx + 1, y - h // 2 + 2, vitre)
+            rangs = [y - h + 2] + ([y - h // 2 + 2] if etage else [])
+            for fy in rangs:
+                allumee = r.random() < 0.33
+                v = (240, 200, 110, 255) if allumee else vitre
+                d.px(fx, fy, v); d.px(fx + 1, fy, v)
+                d.px(fx, fy + 1, sombre(v)); d.px(fx + 1, fy + 1, sombre(v))
+                if fx - 1 >= x:
+                    d.px(fx - 1, fy, GRIS, teinte=True); d.px(fx - 1, fy + 1, GRIS_FONCE, teinte=True)
+                if fx + 2 < x + w:
+                    d.px(fx + 2, fy, GRIS, teinte=True); d.px(fx + 2, fy + 1, GRIS_FONCE, teinte=True)
     # Le toit, teinté : pente avant éclairée, débord d'un pixel sur les côtés.
     d.poly([(x - 1, y - h), (x + w, y - h), fa_d, fa_g], GRIS_CLAIR, teinte=True)
     d.poly([(x - 1, y - h), (x + w, y - h), (x + w, y - h + 1), (x - 1, y - h + 1)], GRIS, teinte=True)
     # Le bout du toit côté pignon : une bande plus sombre.
     d.poly([(x + w, y - h), fa_d, (fa_d[0] + 1, fa_d[1] + 1), (x + w + 1, y - h + 1)], GRIS_FONCE, teinte=True)
-    # Quelques rangs de tuiles.
-    for k in range(1, faitage, 2):
-        yy = y - h - k + (0 if True else 0)
-        for xx in range(x, x + w):
-            if (xx + k) % 3 == 0:
-                d.px(xx + (ox // 2) * k // max(1, faitage), yy - (k * prof) // (4 * max(1, faitage)) + 0,
-                     BLANC, teinte=True)
+    # Des rangs de tuiles nets, parallèles à l'égout : une ligne plus sombre tous les deux
+    # pixels, décalée comme des tuiles ; le faîte accroche la lumière.
+    for k in range(1, faitage + 1):
+        t = k / max(1, faitage)
+        yy = round(y - h + (fa_g[1] - (y - h)) * t)
+        xg = round(x - 1 + (fa_g[0] - (x - 1)) * t)
+        xd = round(x + w + (fa_d[0] - (x + w)) * t)
+        for xx in range(xg, xd + 1):
+            if k == faitage:
+                d.px(xx, yy, BLANC, teinte=True)
+            elif k % 2 == 0 and (xx + k) % 3 != 0:
+                d.px(xx, yy, GRIS, teinte=True)
+    # Sous l'égout, une ombre sur le haut de la façade.
+    for xx in range(x, x + w):
+        d.px(xx, y - h + 1, sombre(clair, 0.7))
     if cheminee:
         cx = x + w - 3 + ox // 3
         cy = fa_d[1] + 1
@@ -202,6 +224,89 @@ def eglise(d, x, y, r, pierre=False):
     d.px(x + 3, y - 27, (230, 200, 90, 255)); d.px(x + 2, y - 26, (230, 200, 90, 255)); d.px(x + 4, y - 26, (230, 200, 90, 255))
 
 
+# ====================================================================== la vie du village
+
+VERT_POTAGER = [(70, 120, 46, 255), (104, 156, 60, 255), (52, 92, 38, 255)]
+BOIS_CLOTURE = (120, 86, 50, 255)
+
+
+def potager(d, x, y, w, h, r):
+    """Un potager clos : des rangs de légumes verts sur la terre, une barrière de bois."""
+    for yy in range(y, y + h):
+        for xx in range(x, x + w):
+            if (yy - y) % 2 == 0:
+                d.sol.putpixel((xx, yy), VERT_POTAGER[r.randint(0, 1)])
+            else:
+                d.sol.putpixel((xx, yy), (110, 84, 52, 255))
+    for xx in range(x - 1, x + w + 1):
+        if 0 <= xx < C:
+            d.sol.putpixel((xx, y + h), BOIS_CLOTURE)
+            if (xx - x) % 3 == 0:
+                d.sol.putpixel((xx, y + h - 1), BOIS_CLOTURE)
+    for yy in range(y, y + h + 1):
+        d.sol.putpixel((x - 1, yy), BOIS_CLOTURE); d.sol.putpixel((x + w, yy), BOIS_CLOTURE)
+
+
+def puits(d, x, y):
+    """Un puits de pierre et son petit toit."""
+    d.rect(x, y - 2, x + 3, y, (150, 144, 132, 255))
+    d.px(x, y - 2, (196, 190, 178, 255)); d.px(x + 3, y, (110, 104, 94, 255))
+    d.px(x + 1, y - 2, (40, 50, 70, 255)); d.px(x + 2, y - 2, (40, 50, 70, 255))   # l'eau
+    for yy in range(y - 6, y - 2):
+        d.px(x, yy, (100, 70, 40, 255)); d.px(x + 3, yy, (100, 70, 40, 255))
+    d.rect(x - 1, y - 7, x + 4, y - 7, GRIS, teinte=True)
+    d.rect(x, y - 8, x + 3, y - 8, GRIS_CLAIR, teinte=True)
+
+
+def tonneaux(d, x, y, n=2):
+    for i in range(n):
+        bx = x + i * 3
+        d.rect(bx, y - 3, bx + 2, y, (150, 100, 52, 255))
+        d.px(bx, y - 3, (186, 132, 76, 255)); d.px(bx + 2, y, (104, 68, 36, 255))
+        d.px(bx + 1, y - 2, (90, 86, 80, 255))
+
+
+def bois_coupe(d, x, y):
+    """Un tas de bûches."""
+    for j, n in enumerate((4, 3)):
+        for i in range(n):
+            bx, by = x + i * 2 + j, y - j * 2
+            d.px(bx, by, (150, 106, 60, 255)); d.px(bx + 1, by, (196, 160, 110, 255))
+            d.px(bx, by - 1, (120, 84, 46, 255)); d.px(bx + 1, by - 1, (150, 106, 60, 255))
+
+
+def arbre_fruitier(d, x, y, r):
+    """Un petit pommier rond, avec quelques fruits rouges."""
+    d.px(x, y, (92, 62, 34, 255)); d.px(x, y - 1, (92, 62, 34, 255))
+    for yy in range(y - 6, y - 1):
+        for xx in range(x - 3, x + 4):
+            dx, dy = (xx - x) / 3.4, (yy - (y - 4)) / 2.6
+            if dx * dx + dy * dy <= 1.0:
+                c = (78, 134, 50, 255) if dx + dy < 0.2 else (52, 98, 40, 255)
+                d.px(xx, yy, c)
+    for _ in range(3):
+        d.px(x + r.randint(-2, 2), y - r.randint(3, 5), (204, 52, 40, 255))
+
+
+def habitant(d, x, y, r):
+    """Un petit habitant (2 × 4 pixels) qui passe dans la rue."""
+    habit = r.choice([(170, 60, 50, 255), (60, 80, 140, 255), (200, 190, 160, 255), (110, 90, 60, 255)])
+    d.px(x, y - 3, (230, 196, 160, 255))                       # la tête
+    d.px(x, y - 2, habit); d.px(x + 1, y - 2, sombre(habit))
+    d.px(x, y - 1, habit); d.px(x + 1, y - 1, sombre(habit))
+    d.px(x, y, (60, 44, 30, 255))
+
+
+def moulin(d, x, y, r):
+    """Un moulin à vent de bois, ses quatre ailes en croix."""
+    maison(d, x, y, 5, 9, 4, 3, MUR_BOIS, r, cheminee=False)
+    cx, cy = x + 2, y - 11
+    for dx, dy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+        for k in range(1, 6):
+            d.px(cx + dx * k, cy + dy * k, (236, 226, 200, 255))
+    d.px(cx, cy, (90, 64, 40, 255))
+
+
 def drapeau(d, x, y, hauteur=11):
     for k in range(hauteur):
         d.px(x, y - k, (90, 64, 40, 255))
@@ -220,25 +325,43 @@ def colonie(niveau, graine):
     clairiere(d, 24, 32, 15 + 2 * niveau, 10 + niveau, TERRE, r)
     chemin(d, 24, 32, 24, 46, TERRE[1])
     if niveau == 0:
+        # Le HAMEAU : trois cabanes de rondins, un potager, du bois coupé, un pommier.
+        potager(d, 30, 31, 7, 5, r)
         maison(d, 13, 27, 8, 6, 6, 4, MUR_BOIS, r)
         maison(d, 26, 24, 9, 6, 6, 4, MUR_BOIS, r)
+        arbre_fruitier(d, 36, 26, r)
+        bois_coupe(d, 15, 33)
         maison(d, 22, 38, 9, 6, 6, 4, MUR_BOIS, r)
+        habitant(d, 33, 41, r)
         drapeau(d, 12, 39)
     elif niveau == 1:
+        # Le BOURG : l'église, des maisons à colombages, un puits sur la place, un potager.
+        potager(d, 4, 35, 6, 4, r)
         eglise(d, 19, 26, r)
         maison(d, 8, 31, 8, 6, 6, 4, MUR_BOIS, r)
         maison(d, 31, 27, 8, 7, 6, 4, MUR_CREPI, r, colombages=True)
+        puits(d, 23, 35)
+        habitant(d, 20, 36, r)
         maison(d, 12, 41, 9, 6, 6, 4, MUR_CREPI, r, colombages=True)
+        tonneaux(d, 22, 44)
         maison(d, 27, 41, 10, 7, 6, 5, MUR_BOIS, r)
+        habitant(d, 41, 43, r)
         drapeau(d, 40, 37)
     else:
+        # La VILLE : l'église de pierre, des maisons à étage, un moulin, la place animée.
+        moulin(d, 36, 19, r)
         eglise(d, 18, 24, r, pierre=True)
         maison(d, 5, 29, 9, 9, 6, 5, MUR_PIERRE, r, etage=True)
-        maison(d, 33, 24, 8, 7, 6, 4, MUR_CREPI, r, colombages=True)
-        maison(d, 32, 34, 10, 10, 7, 5, MUR_CREPI, r, colombages=True, etage=True)
+        maison(d, 31, 26, 8, 7, 6, 4, MUR_CREPI, r, colombages=True)
+        maison(d, 32, 36, 10, 10, 7, 5, MUR_CREPI, r, colombages=True, etage=True)
+        puits(d, 21, 35)
+        tonneaux(d, 25, 37, 3)
+        habitant(d, 18, 37, r)
+        habitant(d, 29, 39, r)
         maison(d, 7, 42, 10, 7, 6, 5, MUR_PIERRE, r)
-        maison(d, 21, 43, 9, 7, 6, 4, MUR_CREPI, r, colombages=True)
-        drapeau(d, 43, 44, 13)
+        maison(d, 21, 44, 9, 7, 6, 4, MUR_CREPI, r, colombages=True)
+        habitant(d, 18, 46, r)
+        drapeau(d, 43, 45, 13)
     d.contour()
     return d.images()
 

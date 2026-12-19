@@ -350,14 +350,14 @@ func _curseur_de_case(jeu: Jeu, stick: Vector2) -> void:
 		_stick_au_repos = true
 	# La carte suit : la case visée reste à distance des bords de l'écran.
 	var monde := (Vector2(_case) + Vector2(0.5, 0.5)) * RenduCarte.TAILLE
-	var ecran := jeu.get_viewport().get_canvas_transform() * monde
+	var ecran := jeu.vers_ecran(monde)
 	var vue := jeu.get_viewport_rect().size
 	var marge := Vector2(160, 120)
 	if ecran.x < marge.x or ecran.y < marge.y or ecran.x > vue.x - 340 - marge.x or ecran.y > vue.y - marge.y:
 		jeu.camera.position = monde
 		jeu.camera.limiter()
 		jeu.camera.force_update_scroll()
-		ecran = jeu.get_viewport().get_canvas_transform() * monde
+		ecran = jeu.vers_ecran(monde)
 	var fenetre := _vers_fenetre(ecran)
 	if fenetre.distance_to(_curseur) > 0.5:
 		_curseur = fenetre

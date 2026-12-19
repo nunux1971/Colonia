@@ -116,7 +116,8 @@ func _tests() -> void:
 	vraie.choisir(Vector2(1, 0.3))
 	for i in 4:
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("user://logs/test_roue.png")
+	if DisplayServer.get_name() != "headless":    # (sans écran, pas de capture possible)
+		get_viewport().get_texture().get_image().save_png("user://logs/test_roue.png")
 	vraie.fermer()
 
 	# --- Europe : Entrée (Start) fait partir le navire choisi

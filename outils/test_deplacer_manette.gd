@@ -111,21 +111,35 @@ func _tests() -> void:
 		jeu.selectionner(u)
 	verifier("le mode manette est actif", Manette.mode_manette and Manette.mode_case)
 
-	# --- le stick : le curseur rejoint l'unité, puis deux cases à droite
-	await _pas_de_curseur(Vector2(1, 0))
-	await _pas_de_curseur(Vector2(1, 0))
-	var visee: Vector2i = Manette._case
-	verifier("le curseur vise une case à droite de l'unité", visee.y == u.case.y and visee.x > u.case.x,
-			"curseur %s, unité %s" % [visee, u.case])
-	verifier("le curseur est bien sur cette case", jeu.case_sous_souris() == visee,
-			"%s / %s" % [jeu.case_sous_souris(), visee])
-	verifier("le trajet de l'unité s'affiche", not jeu.trajet.cases.is_empty() and jeu.trajet.cases[-1] == visee,
-			str(jeu.trajet.cases))
-
-	# --- A : l'unité y va
+	# SANS ÉCRAN (Godot lancé avec --headless, par exemple par le MCP) : la souris n'existe
+	# pas, le curseur de la manette (qui la déplace) ne peut pas viser. On vérifie alors la
+	# même logique directement : le trajet affiché pour une case, puis l'envoi de l'unité.
+	var sans_ecran := DisplayServer.get_name() == "headless"
+	var visee: Vector2i
 	var avant := u.case
-	await _bouton(JOY_BUTTON_A)
-	await _images(20)
+	if sans_ecran:
+		print("  (sans écran : pas de souris ; le trajet et l'envoi sont vérifiés directement)")
+		visee = u.case + Vector2i(2, 0)
+		jeu._montrer_trajet_manette(visee)
+		verifier("le trajet de l'unité s'affiche", not jeu.trajet.cases.is_empty() and jeu.trajet.cases[-1] == visee,
+				str(jeu.trajet.cases))
+		verifier("A y enverrait l'unité", jeu._a_envoie_l_unite(visee))
+		jeu._viser(visee)
+		await _images(20)
+	else:
+		# --- le stick : le curseur rejoint l'unité, puis deux cases à droite
+		await _pas_de_curseur(Vector2(1, 0))
+		await _pas_de_curseur(Vector2(1, 0))
+		visee = Manette._case
+		verifier("le curseur vise une case à droite de l'unité", visee.y == u.case.y and visee.x > u.case.x,
+				"curseur %s, unité %s" % [visee, u.case])
+		verifier("le curseur est bien sur cette case", jeu.case_sous_souris() == visee,
+				"%s / %s" % [jeu.case_sous_souris(), visee])
+		verifier("le trajet de l'unité s'affiche", not jeu.trajet.cases.is_empty() and jeu.trajet.cases[-1] == visee,
+				str(jeu.trajet.cases))
+		# --- A : l'unité y va
+		await _bouton(JOY_BUTTON_A)
+		await _images(20)
 	verifier("A envoie l'unité sur la case visée", u.case == visee or (u.case != avant and u.chemin.size() > 0),
 			"case %s, chemin %s" % [u.case, u.chemin])
 	verifier("le trajet affiché s'efface", jeu.trajet.cases.is_empty())

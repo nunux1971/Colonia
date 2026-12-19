@@ -22,9 +22,11 @@ func verifier(nom: String, condition: bool, detail := "") -> void:
 
 func _ready() -> void:
 	var avant := Regles.difficulte
+	var parametres_avant: Dictionary = Jeu.parametres.duplicate()
 	var bilan_facile: Dictionary = await _partie(DECOUVREUR)
 	var bilan_normal: Dictionary = await _partie(CONQUISTADOR)
 	Regles.difficulte = avant
+	Jeu.parametres = parametres_avant
 	verifier("Découvreur : moins de colonies rivales qu'en Conquistador (ou autant)",
 			bilan_facile["colonies"] <= bilan_normal["colonies"],
 			"%d contre %d" % [bilan_facile["colonies"], bilan_normal["colonies"]])
@@ -34,6 +36,9 @@ func _ready() -> void:
 
 ## Une partie neuve à ce niveau ; 60 tours des rivaux. Renvoie un petit bilan.
 func _partie(niveau: int) -> Dictionary:
+	# (Le jeu prend la difficulté dans Jeu.parametres en démarrant, comme depuis l'écran
+	# de titre : la régler seulement dans Regles serait écrasé.)
+	Jeu.parametres["difficulte"] = niveau
 	Regles.difficulte = niveau
 	var nom_niveau: String = Regles.DIFFICULTES[niveau]["nom"]
 	var jeu: Jeu = (load("res://scenes/jeu.tscn") as PackedScene).instantiate()

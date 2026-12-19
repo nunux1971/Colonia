@@ -12,6 +12,69 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.20.0 — 19 décembre 2026 — la vue 2.5D
+
+Un essai, à la manière des jeux « HD-2D » : la carte en relief, en lumière et en
+profondeur, sans rien changer aux règles. Tout est derrière des interrupteurs (menu Vue) :
+la vue normale reste celle d'avant.
+
+### Nouveautés
+- **Effets d'image sur la carte** (menu Vue → « Effets d'image », trois niveaux : complets,
+  légers, aucun ; gardé dans les réglages) : un flou de « maquette » en haut et en bas de
+  l'écran (la bande du milieu reste nette, comme dans les jeux HD-2D), un halo sur ce qui
+  brille, une lumière un peu plus chaude et contrastée, un léger vignettage. L'interface
+  n'est pas touchée ; rien n'est calculé sous l'écran d'une colonie ou de l'Europe.
+  (scripts/effets_ecran.gd, shaders/effets_ecran.gdshader)
+- **La vue 2.5D dans le jeu, étape 1** (menu Vue → « Vue 2.5D oui / non (essai) » ;
+  gardé dans les réglages ; éteinte par défaut) : la partie est posée sur un plateau 3D
+  en relief (collines et montagnes soulevées), vue par une caméra inclinée, avec le
+  soleil, les ombres, le flou de profondeur, un halo et une eau qui ondule. Les arbres,
+  collines et montagnes sont DEBOUT et font leur ombre ; ceux des cases inexplorées sont
+  cachés. Le jeu est le même : la caméra 3D suit celle du jeu (glisser, molette, suivre
+  l'unité, manette), et le clic vise la case sous le pointeur (un rayon jusqu'au
+  plateau). Le monde 2D du jeu est redessiné hors écran et sert de texture au plateau.
+- **La vue 2.5D, étape 2 : colonies, villages et unités DEBOUT.** Ils passent dans un
+  calque à part : le sol est redessiné sans eux, et une seconde image hors écran (fond
+  transparent) les dessine seuls. Chaque « figurine » est un rectangle debout qui découpe
+  son propre dessin du jeu : fanion et lettre des ordres, clignotement de l'unité active,
+  fumées, population, drapeaux, tout y est. Plus d'unité cachée sous une colline. Les noms
+  des colonies deviennent des textes 3D toujours lisibles par-dessus les arbres. Un clic
+  sur le haut d'une figurine vise SA case (et non le sol derrière elle). Sur les cases
+  inexplorées, rien ne dépasse du brouillard.
+- **La vue 2.5D, étape 3 (finitions)** : les collines restent peintes à plat sur le sol
+  soulevé (debout, elles ressemblaient à des chapeaux de champignon) — seuls les arbres et
+  les montagnes sont debout ; relief lissé et soleil plus haut (plus de bandes claires et
+  sombres au pied des montagnes) ; ombres adoucies ; noms des colonies un quart plus
+  petits ; unités 10 % plus grandes ; figurines et décors tournés entièrement vers la
+  caméra (bien verticaux, ils paraissaient tassés vu d'en haut) ; anticrénelage (MSAA et
+  contour des dessins lissé, sans flouter le pixel art) ; plus de bande bleu clair au-delà du bord de la
+  carte. **Qualité 2.5D** au menu Vue (gardée dans les réglages) : haute (tout), moyenne
+  (sans flou de profondeur), basse (sans ombres, flou, halo ni reflets) ; le message donne
+  les images par seconde du moment, pour comparer sur le Steam Deck.
+- Effets d'image (vue normale) adoucis : la bande nette du milieu passe à 62 % de l'écran
+  (complets) et 78 % (légers), le flou des bords est moins fort.
+- Vue 2.5D, réglages : la brume ne commence plus que derrière le point visé (elle voilait
+  tout l'écran), le halo ne touche plus que ce qui brille, l'image du sol garde ses vraies
+  couleurs (elle ressortait délavée), la nappe d'eau ne voile plus les navires.
+  (scripts/vue_25d.gd, shaders/vue25d_*.gdshader)
+- **Maquette 2.5D** (outils/maquette_25d.tscn, à part du jeu) : la carte de la partie en
+  cours posée sur un plateau 3D en relief, caméra inclinée, soleil et ombres, flou de
+  profondeur, halo, eau qui ondule ; arbres, collines et montagnes debout. Pour juger de la
+  direction avant de toucher au jeu.
+
+Nouveau test : outils/test_vue_25d.tscn.
+Les tests tournent aussi SANS ÉCRAN (Godot --headless, par exemple lancés par Claude via
+le MCP Godot et outils/godot_sans_ecran.sh) : ceux qui faisaient une capture d'écran la
+sautent alors, test_deplacer_manette vérifie sans souris, et test_rythme_rivaux règle
+enfin vraiment la difficulté (par Jeu.parametres, comme l'écran de titre).
+
+### Des colonies plus vivantes
+
+- Les maisons ont des volets à la couleur de la nation, quelques fenêtres éclairées, une porte avec linteau et poignée, des rangs de tuiles nets avec un faîte qui prend la lumière, et une ombre sous le toit et au pied des murs.
+- Le hameau a maintenant un potager clos, un tas de bûches, un pommier et un habitant.
+- Le bourg a un puits sur la place, un potager, des tonneaux et des passants.
+- La ville a un moulin à vent, un puits, des tonneaux et une place animée.
+
 ## 0.19.0 — 19 décembre 2026 — des terres plus riches
 
 ### Changements

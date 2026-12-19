@@ -140,5 +140,6 @@ func _tests() -> void:
 	FenetreBudget.ouvrir(jeu)
 	for i in 10:
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("user://logs/test_budget.png")
+	if DisplayServer.get_name() != "headless":    # (sans écran, pas de capture possible)
+		get_viewport().get_texture().get_image().save_png("user://logs/test_budget.png")
 	verifier("fenêtre ouverte", true)

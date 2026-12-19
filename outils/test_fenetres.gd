@@ -67,7 +67,8 @@ func _tests() -> void:
 	Manette._commander_fenetre(q, JOY_BUTTON_DPAD_DOWN)   # (rien de spécial : on vise)
 	await _attendre()
 	verifier("un cadre doré entoure le bouton visé", Manette._cadre_focus.has_area(), str(Manette._cadre_focus))
-	get_viewport().get_texture().get_image().save_png("user://logs/test_fenetres.png")
+	if DisplayServer.get_name() != "headless":    # (sans écran, pas de capture possible)
+		get_viewport().get_texture().get_image().save_png("user://logs/test_fenetres.png")
 	var vise_texte: String = (Manette._vise as Button).text if Manette._vise is Button else "?"
 	Manette._commander_fenetre(q, JOY_BUTTON_A)
 	await _attendre()

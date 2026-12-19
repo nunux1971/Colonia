@@ -234,6 +234,9 @@ func _ready() -> void:
 	sites_fondation = SitesFondation.new()
 	sites_fondation.z_index = 19
 	add_child(sites_fondation)
+	# --- les effets d'image (essai « 2.5D », 0.19.0) : par-dessus la carte, sous l'interface
+	effets = EffetsEcran.new()
+	add_child(effets)
 
 	# --- l'écran de colonie, sur sa propre couche (CanvasLayer) au-dessus de tout le reste
 	var couche := CanvasLayer.new()
@@ -292,6 +295,9 @@ func _ready() -> void:
 	panneau.preparer(self)
 	mettre_a_jour_infos()
 	_musique_du_moment()
+	# La vue 2.5D, si le joueur l'avait allumée (réglage gardé d'une partie à l'autre).
+	if ThemeJeu.reglage("vue_25d", false):
+		_regler_vue_25d.call_deferred(true)
 
 
 ## La musique qui convient : la marche pendant la guerre d'indépendance, le thème sinon.
@@ -2492,6 +2498,8 @@ func _montrer_annonce(titre: String, texte: String, bouton: String) -> void:
 func redessiner_case(case: Vector2i) -> void:
 	rendu.redessiner_zone(image_carte, carte, Rect2i(case, Vector2i.ONE))
 	texture_carte.update(image_carte)
+	if vue_25d != null and vue_25d.construite:
+		vue_25d.redessiner(case)
 
 
 ## Touches P (labourer, ou défricher si c'est une forêt) et R (route).
@@ -2615,6 +2623,50 @@ func avancer_travail(u: Unite) -> String:
 ## Les années passent comme dans l'original : une par tour au début.
 ## La teinte de la saison (voir appliquer_saison).
 var _teinte_saison: CanvasModulate
+## Les effets d'image : flou de maquette, halo, couleur, vignettage (menu Vue).
+var effets: EffetsEcran
+## La vue 2.5D (menu Vue), créée la première fois qu'on l'allume.
+var vue_25d: Vue25D
+
+
+## Menu Vue : la vue 2.5D oui / non (gardé dans les réglages).
+func basculer_vue_25d() -> void:
+	var oui := not (vue_25d != null and vue_25d.active)
+	_regler_vue_25d(oui)
+	ThemeJeu.enregistrer_reglage("vue_25d", oui)
+	afficher_message("Vue 2.5D : %s." % ("oui" if oui else "non"))
+
+
+func _regler_vue_25d(oui: bool) -> void:
+	if oui and vue_25d == null:
+		vue_25d = Vue25D.new()
+		vue_25d.jeu = self
+		add_child(vue_25d)
+	if vue_25d == null:
+		return
+	if oui:
+		vue_25d.activer()
+	else:
+		vue_25d.desactiver()
+
+
+## Menu Vue : la qualité de la vue 2.5D (haute, moyenne, basse), avec les images par
+## seconde du moment pour comparer.
+func changer_qualite_25d() -> void:
+	if vue_25d == null or not vue_25d.active:
+		afficher_message("Qualité 2.5D : allumez d'abord la vue 2.5D (menu Vue).")
+		return
+	var niveau := vue_25d.qualite_suivante()
+	afficher_message("Qualité 2.5D : %s. (%d images par seconde juste avant le changement.)" % [
+			niveau, Engine.get_frames_per_second()])
+
+
+## Où apparaît à l'écran un point de la carte (en pixels de carte), en vue normale comme
+## en vue 2.5D. (Le curseur de case de la manette s'en sert.)
+func vers_ecran(monde: Vector2) -> Vector2:
+	if vue_25d != null and vue_25d.active:
+		return vue_25d.vers_ecran(monde)
+	return get_viewport().get_canvas_transform() * monde
 
 
 ## Après 1600, le monde se teinte selon la saison : un peu doré en automne, frais au
@@ -3575,6 +3627,8 @@ func _placer_bulle() -> void:
 
 
 func case_sous_souris() -> Vector2i:
+	if vue_25d != null and vue_25d.active:
+		return vue_25d.case_sous(get_viewport().get_mouse_position())
 	# get_global_mouse_position : position de la souris en coordonnées de carte (zoom compris).
 	return Vector2i((get_global_mouse_position() / RenduCarte.TAILLE).floor())
 

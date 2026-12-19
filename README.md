@@ -105,6 +105,8 @@ outils/                  générateurs Python des graphismes et des sons, et les
   test_savoirs_europe.tscn pas de trappeur ni de planteur venu d'Europe
   test_ecole.tscn          un maître d'école sans élève le signale (une fois)
   test_ressources.tscn     plus de ressources précieuses, et des surprises en défrichant
+  maquette_25d.tscn        essai : la carte en 2.5D (plateau 3D, sprites debout, lumière)
+  test_vue_25d.tscn        la vue 2.5D du jeu : allumer, éteindre, viser la bonne case
   test_tresor_capture.tscn un convoi de trésor capturé pendant une question
   apercu_fleuves.tscn      trois cartes entières en PNG
   simulation_a…d.tscn      un joueur automatique joue une partie entière (1492-1850) et

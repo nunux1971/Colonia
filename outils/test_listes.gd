@@ -140,7 +140,8 @@ func _tests() -> void:
 	verifier("la cargaison propose les fourrures", cargaison.any(func(t: String) -> bool: return "fourrures" in t),
 			" | ".join(cargaison))
 	await _attendre()
-	get_viewport().get_texture().get_image().save_png("user://logs/test_listes.png")
+	if DisplayServer.get_name() != "headless":    # (sans écran, pas de capture possible)
+		get_viewport().get_texture().get_image().save_png("user://logs/test_listes.png")
 	_choisir("Charger 80 fourrures")
 	await _attendre(4)
 	verifier("80 fourrures à bord", navire.marchandises.size() == 1 and int(navire.marchandises[0]["quantite"]) == 80,
