@@ -34,15 +34,20 @@ const MARCHE_DEPART := {
 ## est fréquente). La plupart sont des colons libres, parfois un expert.
 const IMMIGRANTS := [
 	["", 34], ["serviteur", 14], ["criminel", 10],
-	["fermier", 3], ["pecheur", 3], ["bucheron", 3], ["trappeur", 3], ["mineur", 3], ["argentier", 3],
-	# (Pas de planteurs de tabac, de coton ni de canne : comme dans l'original, ce savoir
-	# s'apprend dans le Nouveau Monde, chez les Amérindiens ou à force de pratique.)
+	["fermier", 3], ["pecheur", 3], ["bucheron", 3], ["mineur", 3], ["argentier", 3],
+	# (Pas de trappeur ni de planteurs de tabac, de coton ou de canne : ces savoirs
+	# s'apprennent dans le Nouveau Monde, chez les Amérindiens ou au collège. Voir
+	# SAVOIRS_DU_NOUVEAU_MONDE.)
 	["charpentier", 3], ["forgeron", 3],
 	["armurier", 3], ["distillateur", 3], ["tabagiste", 3], ["tisserand", 3], ["pelletier", 3],
 	["homme_etat", 3], ["predicateur", 3], ["pionnier", 3], ["eclaireur", 3],
 	# Des soldats vétérans : avec leurs mousquets, et parfois aussi des chevaux (dragon).
 	["veteran", 3], ["dragon", 1],
 ]
+
+## Les savoirs qui n'existent pas en Europe (0.18.1) : ni immigrant, ni recrue, ni
+## formation. On les apprend chez les Amérindiens, ou d'un maître au collège.
+const SAVOIRS_DU_NOUVEAU_MONDE := ["trappeur", "sucrier", "tabaculteur", "cotonnier"]
 
 var tresor := 1000                  # (fixé par la difficulté : voir Jeu.nouvelle_partie)
 var impot := 0                      # en pourcentage, prélevé sur les ventes

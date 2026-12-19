@@ -100,9 +100,22 @@ def chapeau(t, genre, cx, haut):
         t.px(cx - 2, haut - 4, (60, 54, 50)); t.px(cx - 3, haut - 2, (60, 54, 50))
     elif genre == "nu":
         t.rect(cx - 3, haut, cx + 2, haut + 1, (70, 46, 26))
+    elif genre == "paille":                              # chapeau de paille (planteurs)
+        t.rect(cx - 6, haut + 1, cx + 5, haut + 2, (226, 198, 112))
+        t.ligne(cx - 6, haut + 2, cx + 5, haut + 2, (188, 160, 80))
+        t.rect(cx - 3, haut - 2, cx + 2, haut + 1, (236, 212, 130))
+        t.ligne(cx - 3, haut, cx + 2, haut, (150, 60, 40))          # ruban
+    elif genre == "raton":                               # bonnet en raton laveur, queue rayée
+        t.rect(cx - 3, haut - 2, cx + 2, haut + 1, (128, 112, 92))
+        t.px(cx - 2, haut - 2, (168, 152, 128)); t.px(cx, haut - 1, (168, 152, 128))
+        for k, c in enumerate([(70, 58, 46), (176, 160, 136), (70, 58, 46), (176, 160, 136), (40, 32, 26)]):
+            t.px(cx - 4 - k // 2, haut + 1 + k, c)
+            t.px(cx - 5 - k // 2, haut + 1 + k, c)
 
 
-def pieton(habit, coiffe="tricorne", objet=None, culotte=(222, 214, 192), baudrier=False, cheveux=(70, 46, 26)):
+
+def pieton(habit, coiffe="tricorne", objet=None, culotte=(222, 214, 192), baudrier=False, cheveux=(70, 46, 26),
+           tablier=None):
     """Un personnage debout, de trois quarts : tête, habit long, culottes, bottes."""
     t = Toile()
     cx = 16
@@ -120,6 +133,13 @@ def pieton(habit, coiffe="tricorne", objet=None, culotte=(222, 214, 192), baudri
     for y in (15, 17, 19):
         t.px(cx + 1, y, (232, 204, 96))
     t.rect(cx - 4, 18, cx + 3, 18, teinte(habit, 0.62))     # ceinture
+    if tablier:                                             # tablier de cuir des artisans
+        tc, to = teinte(tablier, 1.18), teinte(tablier, 0.72)
+        t.poly([(cx - 3, 14), (cx + 2, 14), (cx + 3, 24), (cx - 4, 24)], tablier)
+        t.ligne(cx - 3, 14, cx - 4, 24, tc)
+        t.ligne(cx + 2, 14, cx + 3, 24, to)
+        t.ligne(cx - 3, 13, cx - 1, 11, to); t.ligne(cx + 2, 13, cx, 11, to)      # bretelles
+        t.ligne(cx - 4, 18, cx + 3, 18, to)                                        # cordon
     if baudrier:                                            # baudriers blancs croisés
         for k in range(8):
             t.px(cx - 4 + k, 12 + k, (236, 232, 220))
@@ -213,6 +233,77 @@ def outil(t, objet, cx):
     elif objet == "chaines":
         for k in range(4):
             t.px(cx - 7 + k * 2, 21, (120, 120, 130)); t.px(cx - 6 + k * 2, 22, (90, 90, 100))
+    elif objet == "canne_sucre":                # trois hautes cannes à sucre, à nœuds
+        for dx, haut in ((5, 1), (8, 0), (11, 3)):
+            t.ligne(cx + dx, haut, cx + dx - 1, 23, (196, 206, 96))
+            for y in range(haut + 2, 23, 3):
+                t.px(cx + dx - (1 if y > 12 else 0), y, (120, 140, 50))
+        t.ligne(cx + 8, 0, cx + 12, -1, (90, 160, 60)); t.ligne(cx + 5, 1, cx + 2, 0, (90, 160, 60))
+        t.ligne(cx + 11, 3, cx + 14, 1, (90, 160, 60))
+    elif objet == "tabac_feuilles":             # un bâton de séchage : grandes feuilles pointues pendues
+        t.ligne(cx + 2, 4, cx + 13, 3, (120, 84, 40))
+        for x, c in ((cx + 3, (120, 160, 56)), (cx + 7, (170, 160, 60)), (cx + 11, (150, 110, 50))):
+            t.poly([(x - 2, 4), (x + 2, 4), (x + 1, 13), (x, 16), (x - 1, 13)], c)
+            t.ligne(x, 5, x, 14, teinte(c, 0.68))
+    elif objet == "coton_panier":               # tige de coton et panier de capsules
+        t.ligne(cx + 7, 8, cx + 6, 22, (100, 80, 50))
+        for x, y in ((cx + 6, 5), (cx + 9, 7), (cx + 5, 8)):
+            t.ellipse(x - 1, y - 1, x + 1, y + 1, (246, 246, 240))
+        t.rect(cx - 10, 19, cx - 5, 24, (176, 136, 76)); t.ligne(cx - 10, 21, cx - 5, 21, (140, 104, 56))
+        t.ellipse(cx - 10, 17, cx - 5, 20, (246, 246, 240))
+    elif objet == "cigare":                     # cigare à la bouche, fumée, boîte de cigares
+        t.ligne(cx + 2, 9, cx + 4, 9, (120, 72, 36)); t.px(cx + 5, 9, (236, 90, 40))
+        for x, y in ((cx + 6, 7), (cx + 7, 5), (cx + 6, 3)):
+            t.px(x, y, (220, 220, 220, 200))
+        t.rect(cx + 5, 15, cx + 11, 19, (150, 40, 34)); t.rect(cx + 6, 16, cx + 10, 17, (236, 206, 110))
+        t.ligne(cx + 5, 15, cx + 11, 15, (196, 80, 60))
+    elif objet == "piege":                      # ballot de peaux et piège de fer à mâchoires
+        t.ellipse(cx + 2, 9, cx + 10, 15, (140, 100, 60))
+        t.px(cx + 4, 10, (180, 140, 96)); t.px(cx + 7, 13, (100, 70, 40)); t.px(cx + 9, 11, (180, 140, 96))
+        t.d.arc((cx - 12, 17, cx - 4, 25), 180, 360, fill=(150, 152, 162, 255))
+        t.ligne(cx - 12, 21, cx - 4, 21, (110, 112, 120))
+        for x in range(cx - 11, cx - 4, 2):
+            t.px(x, 20, (214, 216, 226))
+    elif objet == "manteau":                    # un manteau de fourrure fini, présenté sur un cintre
+        fauve, fauve_o, blanc = (204, 156, 96), (160, 116, 64), (244, 240, 230)
+        t.ligne(cx + 5, 8, cx + 11, 8, (120, 84, 40)); t.px(cx + 8, 7, (120, 84, 40))
+        t.poly([(cx + 5, 9), (cx + 11, 9), (cx + 13, 23), (cx + 3, 23)], fauve)
+        t.ligne(cx + 8, 10, cx + 8, 22, fauve_o)
+        t.rect(cx + 5, 9, cx + 11, 10, blanc)                                     # col d'hermine
+        t.ligne(cx + 3, 23, cx + 13, 23, blanc)                                   # bordure
+        t.ligne(cx + 7, 11, cx + 6, 22, blanc)                                    # parement
+        t.px(cx + 10, 14, fauve_o); t.px(cx + 11, 18, fauve_o)
+    elif objet == "fer_cheval":                 # marteau levé et fer rougi
+        t.ligne(cx + 7, 12, cx + 5, 22, bois)
+        t.rect(cx + 5, 8, cx + 10, 12, fer); t.ligne(cx + 5, 8, cx + 10, 8, fer_c)
+        t.d.arc((cx - 11, 17, cx - 5, 23), 200, 340, fill=(236, 120, 40, 255))
+        t.d.arc((cx - 10, 18, cx - 6, 22), 200, 340, fill=(252, 210, 110, 255))
+    elif objet == "mousquet_neuf":              # un mousquet neuf tenu à l'horizontale
+        t.ligne(cx - 9, 17, cx + 11, 14, (100, 64, 30), 2)
+        t.ligne(cx - 1, 15, cx + 12, 13, fer)
+        t.ligne(cx + 12, 13, cx + 13, 13, fer_c)
+        t.rect(cx - 10, 17, cx - 7, 19, (80, 50, 24))                              # crosse
+    elif objet == "tonneau_bouteille":          # tonneau de rhum et bouteille
+        t.rect(cx + 5, 16, cx + 10, 22, (140, 92, 46)); t.ligne(cx + 5, 18, cx + 10, 18, fer)
+        t.ligne(cx + 5, 21, cx + 10, 21, fer)
+        t.rect(cx - 8, 15, cx - 6, 20, (60, 130, 70)); t.px(cx - 7, 14, (60, 130, 70))
+        t.px(cx - 7, 13, (150, 110, 60)); t.px(cx - 8, 16, (140, 200, 150))
+    elif objet == "lingot":                     # pic et lingot d'argent étincelant
+        t.ligne(cx + 7, 10, cx + 6, 24, bois)
+        t.ligne(cx + 4, 9, cx + 11, 12, fer)
+        t.poly([(cx - 10, 21), (cx - 5, 21), (cx - 6, 18), (cx - 9, 18)], (210, 214, 230))
+        t.ligne(cx - 9, 18, cx - 6, 18, (250, 250, 255))
+        t.px(cx - 11, 16, (255, 255, 255)); t.px(cx - 12, 15, (230, 236, 255)); t.px(cx - 10, 15, (230, 236, 255))
+    elif objet == "seau":                       # un seau d'eau (serviteur)
+        t.rect(cx - 10, 19, cx - 6, 23, (140, 100, 56)); t.ligne(cx - 10, 21, cx - 6, 21, fer)
+        t.d.arc((cx - 10, 16, cx - 6, 22), 180, 360, fill=(90, 90, 100, 255))
+        t.ligne(cx - 9, 19, cx - 7, 19, (120, 170, 220))
+    elif objet == "boulet":                     # fers aux poignets et boulet au pied
+        t.ligne(cx - 6, 20, cx + 6, 20, (120, 120, 130))
+        t.px(cx - 6, 20, (180, 180, 190)); t.px(cx + 6, 20, (180, 180, 190))
+        for k in range(4):
+            t.px(cx + 3 + k, 25 + (k % 2), (110, 110, 120))
+        t.ellipse(cx + 7, 24, cx + 11, 28, (54, 54, 60)); t.px(cx + 8, 25, (110, 110, 120))
     elif objet == "arc":
         t.d.arc((cx + 3, 4, cx + 11, 24), 270, 90, fill=(120, 76, 32, 255))
         t.ligne(cx + 7, 4, cx + 7, 24, (220, 210, 180))
@@ -259,6 +350,12 @@ def cavalier(habit, coiffe="shako", arme=True, robe=(134, 86, 46), baudrier=Fals
     return t.finir(ombre=(16, 29, 12, 2))
 
 
+# Les MAÎTRES ARTISANS (ceux des ateliers) portent un tablier de cuir : on les distingue
+# d'un coup d'œil des gens des champs, même quand le produit se ressemble (le planteur de
+# tabac tient des feuilles, le maître tabagiste fume un cigare devant sa boîte de cigares).
+ARTISANS = ("charpentier", "forgeron", "armurier", "distillateur", "tabagiste", "tisserand", "pelletier")
+TABLIER = (120, 82, 46)
+
 # Même ordre que Regles.ORDRE_SPECIALITES : (clé, couleur de l'habit, coiffe, outil).
 SPECIALITES = [
     ("", (232, 228, 214), "tricorne", "baluchon"),
@@ -267,23 +364,23 @@ SPECIALITES = [
     ("fermier", (176, 140, 60), "large", "fourche"),
     ("pecheur", (60, 110, 150), "bonnet", "canne"),
     ("bucheron", (150, 50, 40), "bonnet", "hache"),
-    ("trappeur", (120, 100, 70), "toque", "peaux"),
+    ("trappeur", (112, 96, 64), "raton", "piege"),
     ("mineur", (90, 90, 96), "large", "lanterne"),
-    ("argentier", (170, 172, 186), "large", "argent"),
-    ("sucrier", (110, 160, 80), "large", "plante"),
-    ("tabaculteur", (140, 110, 50), "large", "plante"),
-    ("cotonnier", (214, 206, 150), "large", "coton"),
+    ("argentier", (60, 72, 100), "large", "lingot"),
+    ("sucrier", (96, 150, 70), "paille", "canne_sucre"),
+    ("tabaculteur", (196, 168, 96), "paille", "tabac_feuilles"),
+    ("cotonnier", (214, 206, 150), "paille", "coton_panier"),
     ("charpentier", (160, 110, 50), "tricorne", "scie"),
-    ("forgeron", (70, 70, 76), "nu", "marteau"),
-    ("armurier", (80, 90, 120), "tricorne", "marteau"),
-    ("distillateur", (130, 70, 40), "tricorne", "tonneau"),
-    ("tabagiste", (110, 80, 50), "tricorne", "plante"),
+    ("forgeron", (70, 70, 76), "nu", "fer_cheval"),
+    ("armurier", (80, 90, 120), "tricorne", "mousquet_neuf"),
+    ("distillateur", (130, 70, 40), "tricorne", "tonneau_bouteille"),
+    ("tabagiste", (120, 44, 44), "tricorne", "cigare"),
     ("tisserand", (190, 80, 100), "tricorne", "rouleau"),
-    ("pelletier", (130, 90, 60), "toque", "peaux"),
+    ("pelletier", (70, 56, 46), "tricorne", "manteau"),
     ("homme_etat", (60, 50, 90), "tricorne", "plume"),
     ("predicateur", (40, 36, 36), "large", "croix"),
-    ("serviteur", (150, 140, 120), "nu", None),
-    ("criminel", (110, 100, 90), "nu", "chaines"),
+    ("serviteur", (150, 140, 120), "nu", "seau"),
+    ("criminel", (110, 100, 90), "nu", "boulet"),
     ("converti", (176, 120, 80), "nu", "arc"),
     ("veteran", (40, 78, 190), "tricorne", None),
     ("continental", (26, 40, 96), "tricorne", None),
@@ -298,7 +395,8 @@ def personnages():
         culotte = (236, 222, 180) if cle == "continental" else (222, 214, 192)
         coiffe_soldat = "tricorne" if cle in ("veteran", "continental") else ("ourson" if cle == "royal" else "shako")
         cheveux = (24, 20, 16) if cle == "converti" else (70, 46, 26)
-        images.append(pieton(couleur, coiffe, objet, culotte, baudrier=militaire, cheveux=cheveux))
+        images.append(pieton(couleur, coiffe, objet, culotte, baudrier=militaire, cheveux=cheveux,
+                             tablier=TABLIER if cle in ARTISANS else None))
         images.append(pieton(couleur, coiffe if coiffe != "nu" else "large", "pioche", culotte, cheveux=cheveux))
         images.append(pieton(couleur, coiffe_soldat, "mousquet", culotte, baudrier=True, cheveux=cheveux))
         images.append(cavalier(couleur, coiffe_soldat, True, baudrier=True))

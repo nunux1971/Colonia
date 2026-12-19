@@ -314,10 +314,49 @@ func ressource_en(x: int, y: int) -> int:
 	return ressource[indice(x, y)]
 
 
-## Sème les ressources sur la carte (une fois, à la création). Sur chaque case, on regarde
-## quelles ressources auraient un sens (celles dont le bien y est déjà produit : du tabac
-## là où pousse le tabac, du poisson sur l'océan près des côtes…), et on en pose une de
-## temps en temps, jamais deux trop près l'une de l'autre.
+## Les ressources PRÉCIEUSES (0.19.0) : les cultures et les filons, qui font la richesse
+## d'une colonie. Elles sont plus fréquentes que les chênes et le gibier, et on peut en
+## découvrir en défrichant.
+const BIENS_PRECIEUX := ["Tabac", "Coton", "Sucre", "Minerai", "Argent"]
+## Chance qu'un défrichage révèle une ressource précieuse (tabac sauvage, filon…).
+const CHANCE_DECOUVERTE := 0.3
+
+
+## Les ressources qui auraient un sens sur cette case : celles dont le bien y est déjà
+## produit (du tabac là où pousse le tabac, du poisson sur l'océan près des côtes…).
+## « precieuses_seulement » : seulement les cultures et les filons.
+func ressources_possibles(x: int, y: int, precieuses_seulement := false) -> Array[int]:
+	var possibles: Array[int] = []
+	var t := terrain_en(x, y)
+	if t == "ocean":
+		if precieuses_seulement:
+			return possibles
+		# Le poisson : sur l'océan, seulement à deux pas d'une côte.
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				if not est_eau(x + dx, y + dy):
+					possibles.append(1)
+					return possibles
+	elif not t in EAUX:
+		var rendement := Regles.rendement_case(self, x, y)
+		for k in range(2, Regles.RESSOURCES.size()):
+			var bien: String = Regles.RESSOURCES[k]["bien"]
+			if precieuses_seulement and not bien in BIENS_PRECIEUX:
+				continue
+			# Chênes et gibier : seulement dans une vraie forêt (pas sur des collines
+			# ou des montagnes boisées, où l'on ne voit pas d'arbres).
+			if bien in ["Bois", "Fourrures"] and relief_en(x, y) > 0:
+				continue
+			if rendement.has(bien):
+				possibles.append(k)
+	return possibles
+
+
+## Sème les ressources sur la carte (une fois, à la création) : sur chaque case, de temps
+## en temps une ressource qui y a un sens, jamais deux côte à côte. Depuis la 0.19.0, il y
+## en a davantage, surtout des précieuses (tabac, coton, canne, minerai, argent) : une case
+## qui peut en porter une en reçoit une une fois sur dix, et quand le choix existe, les
+## précieuses passent trois fois sur quatre devant les chênes et le gibier.
 func placer_ressources(graine: int) -> void:
 	ressource.resize(largeur * hauteur)
 	ressource.fill(0)
@@ -325,37 +364,44 @@ func placer_ressources(graine: int) -> void:
 	hasard.seed = graine
 	for y in range(1, hauteur - 1):
 		for x in range(largeur):
-			var possibles: Array[int] = []
-			var t := terrain_en(x, y)
-			if t == "ocean":
-				# Le poisson : sur l'océan, seulement à deux pas d'une côte.
-				var cote := false
-				for dy in range(-2, 3):
-					for dx in range(-2, 3):
-						if not est_eau(x + dx, y + dy):
-							cote = true
-				if cote:
-					possibles.append(1)
-			elif not t in EAUX:
-				var rendement := Regles.rendement_case(self, x, y)
-				for k in range(2, Regles.RESSOURCES.size()):
-					var bien: String = Regles.RESSOURCES[k]["bien"]
-					# Chênes et gibier : seulement dans une vraie forêt (pas sur des collines
-					# ou des montagnes boisées, où l'on ne voit pas d'arbres).
-					if bien in ["Bois", "Fourrures"] and relief_en(x, y) > 0:
-						continue
-					if rendement.has(bien):
-						possibles.append(k)
-			if possibles.is_empty() or hasard.randf() > 0.07:
+			var possibles := ressources_possibles(x, y)
+			if possibles.is_empty():
 				continue
-			# Pas deux ressources à moins de 3 cases.
-			var seule := true
-			for dy in range(-2, 3):
-				for dx in range(-2, 3):
-					if ressource_en(x + dx, y + dy) > 0:
-						seule = false
-			if seule:
-				ressource[indice(x, y)] = possibles[hasard.randi_range(0, possibles.size() - 1)]
+			var precieuses: Array[int] = []
+			for k in possibles:
+				if Regles.RESSOURCES[k]["bien"] in BIENS_PRECIEUX:
+					precieuses.append(k)
+			if hasard.randf() > (0.10 if not precieuses.is_empty() else 0.07):
+				continue
+			# Pas deux ressources côte à côte.
+			if _ressource_autour(x, y, 1):
+				continue
+			var choix := precieuses if not precieuses.is_empty() and hasard.randf() < 0.75 else possibles
+			ressource[indice(x, y)] = choix[hasard.randi_range(0, choix.size() - 1)]
+
+
+## Une ressource à « rayon » cases ou moins de (x, y) ?
+func _ressource_autour(x: int, y: int, rayon: int) -> bool:
+	for dy in range(-rayon, rayon + 1):
+		for dx in range(-rayon, rayon + 1):
+			if (dx != 0 or dy != 0) and dans_la_carte(x + dx, y + dy) and ressource_en(x + dx, y + dy) > 0:
+				return true
+	return false
+
+
+## Une SURPRISE en défrichant (0.19.0) : une fois sur trois environ, la terre dégagée
+## révèle une ressource précieuse qui a un sens ici (tabac sauvage sur un herbage, coton
+## sur une prairie, un filon dans le désert…). Renvoie son numéro, ou 0. La case doit
+## déjà être défrichée (retirer_foret) : c'est le rendement SANS la forêt qui compte.
+func decouvrir_ressource(x: int, y: int, tirage: float, choix: float) -> int:
+	if ressource_en(x, y) > 0 or tirage >= CHANCE_DECOUVERTE:
+		return 0
+	var possibles := ressources_possibles(x, y, true)
+	if possibles.is_empty():
+		return 0
+	var k: int = possibles[mini(int(choix * possibles.size()), possibles.size() - 1)]
+	ressource[indice(x, y)] = k
+	return k
 
 
 ## Retire les chênes et le gibier posés sur des collines ou des montagnes (les premières

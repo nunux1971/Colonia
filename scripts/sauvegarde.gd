@@ -429,7 +429,9 @@ static func europe_depuis(d: Dictionary, e: Europe, jeu: Jeu) -> void:
 				"volume": int(m["volume"]), "cumul": int(m["cumul"])}
 	e.candidats.clear()
 	for spe in d["candidats"]:
-		e.candidats.append(spe)
+		# (Une sauvegarde d'avant la 0.18.1 peut proposer un trappeur sur les quais : ce
+		# savoir n'existe plus en Europe, on tire un autre candidat.)
+		e.candidats.append(e._tirer_immigrant() if spe in Europe.SAVOIRS_DU_NOUVEAU_MONDE else spe)
 	for ud in d["quais"]:
 		e.quais.append(unite_depuis(ud, jeu))
 	for ud in d["navires_au_port"]:

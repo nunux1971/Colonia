@@ -12,6 +12,63 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.19.0 — 19 décembre 2026 — des terres plus riches
+
+### Changements
+- **Plus de ressources précieuses sur les nouvelles cartes** : tabac sauvage, coton
+  sauvage, canne à sucre, filons de minerai et d'argent. Une case qui peut porter une
+  ressource en reçoit une une fois sur dix (au lieu d'une sur quatorze) ; quand le choix
+  existe, les précieuses passent trois fois sur quatre devant les chênes et le gibier ;
+  deux ressources ne peuvent plus être côte à côte (avant : pas à moins de 3 cases). Les
+  parties en cours gardent leur carte.
+- **Une surprise en défrichant** : une fois sur trois environ, la terre dégagée par un
+  pionnier révèle une ressource précieuse qui a un sens à cet endroit (tabac sauvage sur un
+  herbage, coton sur une prairie ou une plaine, canne sur une savane ou un marécage, filon
+  de minerai…). « Surprise : sous les arbres, on découvre du tabac sauvage ! » — avec une
+  petite fanfare. Vaut aussi pour les parties en cours.
+
+Nouveau test : outils/test_ressources.tscn.
+
+## 0.18.1 — 19 décembre 2026
+
+### Corrections
+- **Des unités jamais jouées** : Entrée (ou Start, ou le bouton « Fin du tour ») finissait
+  le tour même quand des unités attendaient encore. Les unités sont proposées dans l'ordre
+  de leur arrivée : les colons aux portes d'une colonie, arrivés tard, n'étaient jamais
+  atteints (un journal de partie l'a montré : 45 unités en attente à chaque fin de tour,
+  dont les 3 colons de Beaupré). Désormais, tant qu'une unité peut encore jouer, le jeu la
+  montre et demande « Finir le tour quand même ? » (« Jouer cette unité » / « Finir le
+  tour » ; Entrée une seconde fois : finir). Sans unité en attente, le tour finit aussitôt.
+  Pour qu'une unité ne soit plus proposée : la fortifier (F) ou la mettre en sentinelle (S).
+- **Un maître d'école sans élève le signale** : quand il n'y a plus ni colon libre, ni
+  serviteur, ni petit criminel à former dans la colonie, les nouvelles de la colonie le
+  disent une fois (« … n'a plus d'élève … Retirez-le de l'école pour qu'il travaille
+  ailleurs. »), et l'infobulle de l'école le rappelle. Pareil pour un maître dont le savoir
+  demande un collège ou une université. Il reprend dès qu'un élève entre dans la colonie.
+- **Le trappeur ne vient plus d'Europe** : comme les planteurs, c'est un savoir du Nouveau
+  Monde. Il n'est plus parmi les immigrants ni les recrues des quais (il n'était déjà pas à
+  l'académie) ; on l'apprend chez les Amérindiens ou au collège. Une sauvegarde qui en
+  proposait un sur les quais le remplace par un autre candidat au chargement.
+
+### Graphismes
+- **Des métiers qu'on distingue d'un coup d'œil** (un défaut de l'original) : les maîtres
+  artisans portent un tablier de cuir ; les planteurs, un chapeau de paille. Chacun tient
+  ce qui le distingue : hautes cannes à sucre, feuilles de tabac pendues au séchoir, panier
+  de coton ; le maître tabagiste fume un cigare devant sa boîte de cigares ; le trappeur
+  (bonnet de raton laveur) a son piège, le maître fourreur présente un manteau à col d’hermine ;
+  le forgeron, un fer rougi ; l'armurier, un mousquet neuf à l'horizontale ; le
+  distillateur, une bouteille ; le mineur d'argent, un lingot étincelant ; le serviteur,
+  un seau ; le petit criminel, ses fers et son boulet.
+  (outils/generer_unites.py → assets/tuiles/personnages.png)
+- **Des forêts et des collines plus vivantes sur la carte** : les feuillus ont une ramure
+  en touffes (chaque touffe éclairée en haut à gauche, sombre dessous), quelques reflets de
+  soleil, un tronc plus épais éclairé d'un côté ; les collines ont de l'herbe, une crête
+  qui accroche la lumière et quelques cailloux. Mêmes tailles et mêmes points d'ancrage :
+  la carte se compose comme avant. (outils/generer_decors.py → assets/tuiles/decors.png)
+
+Nouveaux tests : outils/test_fin_du_tour.tscn, outils/test_savoirs_europe.tscn,
+outils/test_ecole.tscn.
+
 ## 0.18.0 — 17 décembre 2026 — des rivaux plus patients, des ordres visibles
 
 ### Des rivaux plus patients aux niveaux faciles

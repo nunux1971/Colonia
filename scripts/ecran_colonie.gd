@@ -1281,7 +1281,12 @@ func _batiment(cle: String, r: Dictionary) -> Control:
 	if cle == "ecole":
 		var lignes := PackedStringArray()
 		for maitre in occupants:
-			lignes.append("%s : %d / %d tours" % [maitre.nom(), maitre.enseignement, Regles.DUREE_ENSEIGNEMENT])
+			var inactif := colonie.raison_maitre_inactif(maitre)
+			if inactif != "":
+				lignes.append("%s %s" % [maitre.nom(), inactif])      # (0.18.1) il n'enseigne rien
+			else:
+				lignes.append("%s : %d / %d tours" % [maitre.nom(), mini(maitre.enseignement, Regles.DUREE_ENSEIGNEMENT),
+						Regles.DUREE_ENSEIGNEMENT])
 		zone.tooltip_text = (colonie.nom_batiment(cle) + "\nGlissez ici un expert : il formera les colons de la colonie\n" +
 				"(criminel → serviteur → colon libre → expert), un élève tous les %d tours.\n" +
 				"École : fermier, pêcheur, bûcheron, mineur, charpentier.\nCollège : planteurs, trappeur, mineur d'argent, artisans, éclaireur, pionnier, vétéran.\n" +
@@ -2019,4 +2024,3 @@ func liste_cargaison(t: Unite) -> void:
 					encore.call(embarquer_au_port.bind(t, u)) if t.places_libres() > 0 else Callable()])
 	FenetreListe.ouvrir(self, "%s   (%d / %d)" % [t.nom(), t.capacite() - t.places_libres(), t.capacite()],
 			"Chaque choix charge ou décharge une cale, puis la liste revient.", options)
-

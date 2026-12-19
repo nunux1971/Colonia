@@ -46,11 +46,12 @@ const RESSOURCES := [
 	{"nom": "Banc de poissons", "bien": "Nourriture"},
 	{"nom": "Chênes centenaires", "bien": "Bois"},
 	{"nom": "Gibier abondant", "bien": "Fourrures"},
-	{"nom": "Tabac sauvage", "bien": "Tabac"},
-	{"nom": "Coton sauvage", "bien": "Coton"},
-	{"nom": "Canne à sucre", "bien": "Sucre"},
-	{"nom": "Filon de minerai", "bien": "Minerai"},
-	{"nom": "Filon d'argent", "bien": "Argent"},
+	# (« un » : le nom avec son article, pour « on découvre du tabac sauvage ! ».)
+	{"nom": "Tabac sauvage", "bien": "Tabac", "un": "du tabac sauvage"},
+	{"nom": "Coton sauvage", "bien": "Coton", "un": "du coton sauvage"},
+	{"nom": "Canne à sucre", "bien": "Sucre", "un": "de la canne à sucre"},
+	{"nom": "Filon de minerai", "bien": "Minerai", "un": "un filon de minerai"},
+	{"nom": "Filon d'argent", "bien": "Argent", "un": "un filon d'argent"},
 ]
 
 ## Nourriture d'une case boisée, selon le terrain.

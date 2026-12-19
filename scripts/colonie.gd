@@ -864,6 +864,8 @@ func tour(carte: DonneesCarte) -> Dictionary:
 ## Ce qu'un maître d'école enseigne, comme dans l'original : un petit criminel devient
 ## serviteur, un serviteur devient colon libre, un colon libre prend la spécialité du maître.
 ## Les plus « bas » passent en premier. Renvoie les nouvelles.
+## Un maître qui n'a personne à former le fait savoir UNE fois (0.18.1), le tour où il
+## aurait dû finir sa leçon : on pense ainsi à le remettre au travail ailleurs.
 func _enseigner() -> Array[String]:
 	var annonces: Array[String] = []
 	var maitres := dans_batiment("ecole")
@@ -871,20 +873,17 @@ func _enseigner() -> Array[String]:
 		maitre.enseignement += 1
 		if maitre.enseignement < Regles.DUREE_ENSEIGNEMENT:
 			continue
-		var eleve: Habitant = null
-		# (Un maître dont le savoir dépasse le niveau de l'école attend, sans élève.)
-		if Regles.NIVEAU_SAVOIR.get(maitre.specialite, 9) > niveau_batiment("ecole"):
+		# (DUREE : il vient de finir sa leçon ; DUREE + 1 : il attendait depuis une sauvegarde
+		# d'avant la 0.18.1 ; au-delà, il attendait déjà et on l'a déjà dit.)
+		var premiere_fois := maitre.enseignement <= Regles.DUREE_ENSEIGNEMENT + 1
+		var inactif := raison_maitre_inactif(maitre)
+		if inactif != "":
+			maitre.enseignement = Regles.DUREE_ENSEIGNEMENT + 1    # il attend
+			if premiere_fois:
+				annonces.append("École de %s : %s %s Retirez-le de l'école pour qu'il travaille ailleurs." % [
+						nom, maitre.nom(), inactif])
 			continue
-		for niveau in ["criminel", "serviteur", ""]:
-			for h in habitants:
-				if h.specialite == niveau and not h in maitres:
-					eleve = h
-					break
-			if eleve:
-				break
-		if eleve == null:
-			maitre.enseignement = Regles.DUREE_ENSEIGNEMENT    # il attend un élève
-			continue
+		var eleve := _eleve()
 		maitre.enseignement = 0
 		var avant := eleve.nom()
 		match eleve.specialite:
@@ -896,6 +895,28 @@ func _enseigner() -> Array[String]:
 				eleve.specialite = maitre.specialite
 		annonces.append("École de %s : %s devient %s." % [nom, avant.to_lower(), eleve.nom().to_lower()])
 	return annonces
+
+
+## Le prochain élève de l'école : un petit criminel d'abord, puis un serviteur, puis un
+## colon libre (jamais un maître). null : personne à former.
+func _eleve() -> Habitant:
+	var maitres := dans_batiment("ecole")
+	for niveau in ["criminel", "serviteur", ""]:
+		for h in habitants:
+			if h.specialite == niveau and not h in maitres:
+				return h
+	return null
+
+
+## Pourquoi ce maître d'école ne peut enseigner personne ("" : il le peut). Sert à
+## l'annoncer (une fois) et à l'infobulle de l'école.
+func raison_maitre_inactif(maitre: Habitant) -> String:
+	if Regles.NIVEAU_SAVOIR.get(maitre.specialite, 9) > niveau_batiment("ecole"):
+		return "ne peut pas enseigner son savoir ici : il faut %s." % ("un collège"
+				if Regles.NIVEAU_SAVOIR.get(maitre.specialite, 9) == 2 else "une université")
+	if _eleve() == null:
+		return "n'a plus d'élève : il n'y a plus ni colon libre, ni serviteur, ni petit criminel à former dans la colonie."
+	return ""
 
 
 ## Les constructions possibles, dans l'ordre conseillé. « carte » sert à savoir si la

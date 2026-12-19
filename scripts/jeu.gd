@@ -46,7 +46,7 @@ aussi accès aux menus du haut (rapports, partie, Colonizopédie…).
 ÉCRAN TACTILE : toucher = clic, glisser le doigt = faire glisser, appui long = clic droit.
 
 Flèches / pavé numérique : déplacer l'unité active
-Espace : passer   ·   Entrée : fin du tour   ·   C : centrer
+Espace : passer   ·   Entrée : fin du tour (s'il reste des unités à jouer, le jeu demande)   ·   C : centrer
 B : fonder une colonie (ou y entrer)
 F : fortifier (un navire : au port)   ·   S : sentinelle
 T : route commerciale (chariot ou navire)   ·   W : attendre   ·   Maj+D : disperser
@@ -131,6 +131,8 @@ var tour := 0
 var _glisse_depuis := Vector2i(-1, -1)
 ## « Aller à… » choisi dans la roue des ordres : le prochain clic (A) donne la destination.
 var viser_destination := false
+## La question « Finir le tour quand même ? », quand elle est ouverte.
+var _question_fin_du_tour: ConfirmationDialog = null
 ## Le trajet affiché en pointillés pendant le glisser (voir la classe Trajet en bas).
 var trajet: Trajet
 ## Les bons endroits pour fonder, éclairés pour les débutants (voir sites_fondation.gd).
@@ -301,7 +303,7 @@ func _musique_du_moment() -> void:
 func _construire_interface() -> void:
 	panneau = PanneauLateral.new()
 	couche_interface.add_child(panneau)
-	panneau.fin_du_tour_demandee.connect(fin_du_tour)
+	panneau.fin_du_tour_demandee.connect(demander_fin_du_tour)
 	panneau.aide_demandee.connect(afficher_aide)
 	panneau.messages_demandes.connect(afficher_journal)
 
@@ -382,7 +384,7 @@ func ordres_roue() -> Array:
 		ordres.append(["Attendre", attendre])
 		ordres.append(["Passer le tour", touche.call(KEY_SPACE)])
 	else:
-		ordres.append(["Fin du tour", fin_du_tour])
+		ordres.append(["Fin du tour", demander_fin_du_tour])
 	ordres.append(["Port d'Europe", ouvrir_europe])
 	ordres.append(["Impôt colonial", FenetreBudget.ouvrir.bind(self)])
 	ordres.append(["Menus…", menu_jeu.liste_menus])
@@ -783,10 +785,57 @@ func actualiser_visibilite() -> void:
 ## Les unités à bord d'un navire ne comptent pas : elles attendent le débarquement.
 func unite_suivante() -> Unite:
 	for u in unites:
-		if u.mouvements_restants > 0 and not u.est_a_bord() and u.travail == "" and u.chemin.is_empty() \
-				and not u.fortifie and not u.sentinelle and not u.explorer and u.route.is_empty():
+		if peut_encore_jouer(u):
 			return u
 	return null
+
+
+## Une unité qui attend nos ordres ce tour-ci : des mouvements, pas à bord, et aucun
+## ordre en cours (travail, trajet, fortifiée, sentinelle, exploration, route commerciale).
+func peut_encore_jouer(u: Unite) -> bool:
+	return u.mouvements_restants > 0 and not u.est_a_bord() and u.travail == "" and u.chemin.is_empty() \
+			and not u.fortifie and not u.sentinelle and not u.explorer and u.route.is_empty()
+
+
+## La fin du tour DEMANDÉE par le joueur (Entrée, Start, le bouton, la roue). Tant qu'une
+## unité peut encore jouer, le tour ne finit pas sans qu'on le confirme (0.18.1) : le jeu
+## montre l'unité qui attend, et demande « Finir le tour quand même ? ». (Entrée une
+## seconde fois : oui.) Sans unité en attente, le tour finit aussitôt, comme avant.
+func demander_fin_du_tour() -> void:
+	if is_instance_valid(_question_fin_du_tour):
+		return                                  # la question est déjà posée
+	var attente: Array[Unite] = []
+	for u in unites:
+		if peut_encore_jouer(u):
+			attente.append(u)
+	if attente.is_empty():
+		fin_du_tour()
+		return
+	if unite_active == null or not unite_active in attente:
+		selectionner(attente[0])
+	var u := unite_active
+	var ou := colonie_en(u.case)
+	var fenetre := ConfirmationDialog.new()
+	_question_fin_du_tour = fenetre
+	fenetre.title = "Fin du tour ?"
+	var autres := attente.size() - 1
+	fenetre.dialog_text = "%s%s attend encore vos ordres%s.\n\nFinir le tour quand même ?" % [u.nom(),
+			" (à %s)" % ou.nom if ou else "",
+			"" if autres == 0 else ", et %d autre%s unité%s aussi" % [autres, "" if autres == 1 else "s", "" if autres == 1 else "s"]]
+	fenetre.ok_button_text = "Finir le tour"
+	fenetre.cancel_button_text = "Jouer cette unité"
+	# (Deux fenêtres « exclusives » ne s'ouvrent pas ensemble : on cache celle-ci avant que
+	# la fin du tour n'ouvre les siennes.)
+	fenetre.confirmed.connect(func() -> void:
+		fenetre.hide()
+		fenetre.queue_free()
+		fin_du_tour.call_deferred())
+	fenetre.canceled.connect(func() -> void:
+		fenetre.queue_free()
+		if is_instance_valid(u) and u in unites:
+			selectionner(u))
+	add_child(fenetre)
+	fenetre.popup_centered()
 
 
 ## Une unité qui nous menace : soldats et navires d'une nation en guerre avec nous, troupes
@@ -2531,6 +2580,12 @@ func avancer_travail(u: Unite) -> String:
 			var bois := maxi(20, 10 * int(Regles.rendement_case(carte, x, y).get("Bois", 0)))
 			carte.retirer_foret(x, y)
 			message = "Forêt défrichée."
+			# Une surprise (0.19.0) : la terre dégagée révèle parfois une ressource précieuse.
+			var trouvee := carte.decouvrir_ressource(x, y, randf(), randf())
+			var surprise := ""
+			if trouvee > 0:
+				surprise = " Surprise : sous les arbres, on découvre %s !" % Regles.RESSOURCES[trouvee].get("un", "une ressource")
+				Sons.jouer("fanfare", -6.0)
 			var proche: Colonie = null
 			for c in colonies:
 				var d := maxi(absi(c.case.x - x), absi(c.case.y - y))
@@ -2540,6 +2595,7 @@ func avancer_travail(u: Unite) -> String:
 				proche.entrepot["Bois"] += bois
 				message = "Forêt défrichée : %s reçoit %d bois." % [proche.nom, bois]
 				proche.nouvelles.append("%d bois du défrichage" % bois)   # vu en entrant dans la colonie
+			message += surprise
 		"labourer":
 			carte.labourer(x, y)
 			message = "Une terre a été labourée."
@@ -3248,7 +3304,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if DIRECTIONS_TOUCHES.has(event.keycode):
 			deplacer_unite_active(DIRECTIONS_TOUCHES[event.keycode])
 		elif event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
-			fin_du_tour()
+			demander_fin_du_tour()
 		elif event.keycode == KEY_SPACE and unite_active:
 			# Espace : l'unité ne bouge plus ce tour-ci.
 			unite_active.mouvements_restants = 0

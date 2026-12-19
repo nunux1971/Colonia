@@ -398,19 +398,57 @@ def disque_eclaire(t, cx, cy, rx, ry, teintes, r, rugueux=0.0):
             t.px(x, y, teintes[i])
 
 
+def feuillage(t, cx, cy, rx, ry, teintes, r, touffes=7):
+    """Une ramure EN TOUFFES : un volume rond éclairé d'en haut à gauche, dont la surface
+    est faite de petites touffes de feuilles (chacune claire en haut à gauche, sombre en
+    bas à droite), avec quelques reflets de soleil. Le bord est découpé par les touffes."""
+    n = len(teintes)
+    paquets = [(cx + r.uniform(-0.75, 0.75) * rx, cy + r.uniform(-0.75, 0.6) * ry, r.uniform(1.8, 2.8))
+               for _ in range(touffes)]
+    for y in range(int(cy - ry) - 2, int(cy + ry) + 3):
+        for x in range(int(cx - rx) - 2, int(cx + rx) + 3):
+            dx, dy = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
+            d2 = dx * dx + dy * dy
+            relief = 0.0
+            bosse = False
+            for px_, py_, pr in paquets:                 # la touffe la plus proche
+                ex, ey = (x + 0.5 - px_) / pr, (y + 0.5 - py_) / pr
+                e2 = ex * ex + ey * ey
+                if e2 < 1.0:
+                    relief = max(relief, (-0.6 * ex - 0.7 * ey) * (1 - e2) * 0.55 + 0.08)
+                    bosse = True
+            if d2 > 1.0 and not (bosse and d2 < 1.35):
+                continue
+            nz = math.sqrt(max(0.0, 1 - min(d2, 1)))
+            lum = (-0.6 * dx - 0.75 * dy + 0.85 * nz) / 1.45 + relief
+            lum += (BAYER4[y % 4][x % 4] - 0.5) * 0.18
+            i = int(np.clip((lum + 0.02) / 1.0 * n, 0, n - 1))
+            t.px(x, y, teintes[i])
+    # Des reflets : quelques feuilles en plein soleil, en haut à gauche.
+    for _ in range(4):
+        x, y = int(cx - rx * r.uniform(0.1, 0.6)), int(cy - ry * r.uniform(0.2, 0.7))
+        if not t.vide(x, y):
+            t.px(x, y, teinte(teintes[-1], 1.12))
+
+
 def feuillu(r, teintes, tronc=(92, 62, 34), taille=1.0):
     t = Toile()
     ax, ay = ANCRE
     h = int(5 * taille)
-    for j in range(h):                               # le tronc
-        t.px(ax, ay - j, tronc); t.px(ax - 1, ay - j, teinte(tronc, 0.75))
-    rx, ry = 6.5 * taille, 5.5 * taille
+    for j in range(h):                               # le tronc, éclairé à gauche
+        t.px(ax, ay - j, tronc); t.px(ax - 1, ay - j, teinte(tronc, 1.25)); t.px(ax + 1, ay - j, teinte(tronc, 0.7))
+    t.px(ax - 2, ay, teinte(tronc, 0.9)); t.px(ax + 2, ay, teinte(tronc, 0.7))        # racines
+    rx, ry = 6.8 * taille, 5.8 * taille
     cy = ay - h - ry + 2
-    # La ramure : 3 à 4 boules qui se chevauchent.
-    boules = [(0, 0, 1.0)] + [(r.uniform(-3.5, 3.5) * taille, r.uniform(-3.5, 0.5) * taille, r.uniform(0.6, 0.8))
-                             for _ in range(r.randint(2, 3))]
-    for bx, by, s in sorted(boules, key=lambda b: b[1]):
-        disque_eclaire(t, ax + bx, cy + by, rx * s, ry * s, teintes, r, 0.35)
+    # La ramure : une grande masse, et parfois une ou deux plus petites qui la débordent.
+    masses = [(0, 0, 1.0)] + [(r.uniform(-3.5, 3.5) * taille, r.uniform(-3.0, 0.5) * taille, r.uniform(0.55, 0.7))
+                              for _ in range(r.randint(0, 2))]
+    for bx, by, s in sorted(masses, key=lambda b: -b[2]):
+        feuillage(t, ax + bx, cy + by, rx * s, ry * s, teintes, r, touffes=int(7 * s) + 2)
+    # L'ombre de la ramure sur le haut du tronc.
+    for j in range(h - 2, h):
+        if t.vide(ax, ay - j) or tuple(t.a[ay - j, ax, :3]) == tronc:
+            t.px(ax, ay - j, teinte(tronc, 0.6))
     t.contour()
     t.ombre_portee()
     return t.a
@@ -521,11 +559,27 @@ def colline(r, teintes):
             lum = (-0.7 * dx - 0.5 * dy + 0.6 * nz) / 1.2 + (BAYER4[y % 4][x % 4] - 0.5) * 0.25
             i = int(np.clip((lum + 0.2) * n, 0, n - 1))
             t.px(x, y, teintes[i])
-    # Quelques touffes et rochers sur la pente.
-    for _ in range(4):
-        x, y = int(cx + r.uniform(-rx * 0.6, rx * 0.6)), int(cy - r.uniform(1, ry * 0.7))
-        if not t.vide(x, y):
-            t.px(x, y, teinte(teintes[0], 0.8)); t.px(x + 1, y, teinte(teintes[0], 0.8))
+    # L'herbe : de petits traits verticaux sombres et clairs, plus serrés à l'ombre.
+    for _ in range(int(rx * ry * 0.35)):
+        x, y = int(cx + r.uniform(-rx * 0.85, rx * 0.85)), int(cy - r.uniform(0.5, ry * 0.9))
+        if t.vide(x, y) or t.vide(x, y - 1):
+            continue
+        clair = x < cx - rx * 0.1 and r.random() < 0.6
+        t.px(x, y, teinte(teintes[-1], 1.08) if clair else teinte(teintes[0], 0.86))
+    # Le liseré éclairé du sommet (le soleil accroche la crête), et des touffes qui dépassent.
+    for x in range(int(cx - rx), int(cx + rx) + 1):
+        for y in range(int(cy - ry) - 1, int(cy) + 1):
+            if not t.vide(x, y):
+                if x < cx + rx * 0.3:
+                    t.px(x, y, teinte(teintes[-1], 1.06))
+                if r.random() < 0.25 and y > 1:
+                    t.px(x, y - 1, teintes[-2] if x < cx else teintes[1])
+                break
+    # Deux ou trois cailloux sur le flanc.
+    for _ in range(r.randint(1, 3)):
+        x, y = int(cx + r.uniform(-rx * 0.5, rx * 0.6)), int(cy - r.uniform(1, ry * 0.5))
+        if not t.vide(x, y) and not t.vide(x + 1, y):
+            t.px(x, y, (176, 170, 158)); t.px(x + 1, y, (120, 114, 104)); t.px(x, y + 1, (100, 94, 86))
     t.contour()
     t.sans_contour_dessous(int(cy) + 1)
     t.ombre_portee(5, 0, 0.35)
@@ -591,11 +645,11 @@ def decors():
       ligne 8 : montagnes enneigées (4) + petites (4)
       ligne 9 : montagnes du désert (4) + petites (4)"""
     r = random.Random(2024)
-    feuillus = [(34, 78, 30), (50, 104, 38), (74, 132, 50), (104, 160, 64)]
-    sombres = [(26, 58, 30), (36, 76, 36), (50, 96, 44), (70, 118, 54)]
+    feuillus = [(28, 66, 28), (40, 88, 34), (56, 112, 42), (78, 136, 52), (106, 160, 64), (140, 184, 82)]
+    sombres = [(20, 48, 28), (28, 64, 34), (38, 82, 40), (52, 100, 48), (70, 120, 56), (94, 140, 66)]
     sapins = [(20, 50, 34), (30, 68, 42), (44, 88, 52), (64, 110, 62)]
-    herbe = [(70, 90, 40), (98, 116, 50), (126, 140, 62), (156, 164, 82)]
-    aride = [(126, 100, 60), (154, 126, 76), (182, 154, 96), (206, 182, 120)]
+    herbe = [(62, 88, 38), (84, 112, 46), (108, 136, 56), (134, 158, 68), (162, 178, 88)]
+    aride = [(118, 92, 56), (146, 118, 72), (174, 146, 92), (198, 172, 114), (220, 198, 140)]
     roche = [(70, 66, 64), (96, 90, 84), (132, 124, 114), (168, 160, 148)]
     roche_rouge = [(110, 66, 44), (140, 88, 58), (178, 120, 80), (206, 152, 106)]
     images = []

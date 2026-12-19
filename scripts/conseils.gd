@@ -23,7 +23,7 @@ const TEXTES := {
 	"ruine": ["Rumeurs et ruines",
 		"Les ruines et les rumeurs cachent des trésors, des colons, parfois des dangers. Un éclaireur (à cheval) en tire le meilleur parti et ne craint pas grand-chose.\n\nAstuce : clic droit sur un éclaireur → « Explorer automatiquement »."],
 	"pionnier": ["Le pionnier",
-		"Avec ses outils, il aménage le terrain :\n  P ou L : défricher une forêt, ou labourer une terre (+1 nourriture) ;\n  R : tracer une route (+1 à la production, déplacements plus rapides).\n\nChaque chantier consomme 20 outils. Le bois d'un défrichage va à la colonie voisine."],
+		"Avec ses outils, il aménage le terrain :\n  P ou L : défricher une forêt, ou labourer une terre (+1 nourriture) ;\n  R : tracer une route (+1 à la production, déplacements plus rapides).\n\nChaque chantier consomme 20 outils. Le bois d'un défrichage va à la colonie voisine, et la terre dégagée réserve parfois une surprise : tabac sauvage, coton, canne à sucre ou filon."],
 	"eclaireur": ["L'éclaireur",
 		"Rapide et curieux : il visite les villages (parler au chef), fouille les ruines, découvre la carte.\n\nClic droit → « Explorer automatiquement » pour qu'il explore tout seul."],
 	"congres": ["Le Congrès continental",

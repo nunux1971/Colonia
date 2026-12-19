@@ -96,7 +96,7 @@ func terrain() -> void:
 	elif c.relief_en(case.x, case.y) == 1:
 		lignes.append("Collines (déplacement lent, défense +50 %).")
 	if c.foret_en(case.x, case.y):
-		lignes.append("Forêt (bois et fourrures ; un pionnier peut la défricher).")
+		lignes.append("Forêt (bois et fourrures ; un pionnier peut la défricher, et y découvrir parfois du tabac, du coton, de la canne ou un filon).")
 	var r := c.ressource_en(case.x, case.y)
 	if r > 0:
 		lignes.append("Ressource : %s (production de %s doublée)." % [Regles.RESSOURCES[r]["nom"],
@@ -354,7 +354,7 @@ const PAGES_UNITES := [
 		["colon", "fermier", "Fermier : +2 de nourriture sur une case de terre. Prairies et plaines, labourées si possible."],
 		["colon", "pecheur", "Pêcheur : +2 de nourriture sur une case d'eau (il faut des docks). Les bancs de poissons sont idéaux."],
 		["colon", "bucheron", "Bûcheron : double le bois d'une case de forêt. Le bois devient marteaux chez le charpentier."],
-		["colon", "trappeur", "Trappeur : double les fourrures d’une case de forêt (encore mieux sur du gibier abondant)."],
+		["colon", "trappeur", "Trappeur : double les fourrures d’une case de forêt (encore mieux sur du gibier abondant). Un savoir du Nouveau Monde : on ne le trouve pas en Europe, on l'apprend chez les Amérindiens ou au collège."],
 		["colon", "mineur", "Mineur : double le minerai des collines et des montagnes. Le minerai devient outils à la forge."],
 		["colon", "argentier", "Mineur d'argent : double l'argent d'une montagne ; sur un filon d'argent, c'est la fortune."],
 		["colon", "sucrier", "Planteur de canne : double le sucre (savanes et marécages)."],
