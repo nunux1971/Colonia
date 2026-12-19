@@ -23,7 +23,8 @@ import math
 from generer_batiments import (L, SOL, RONDIN, RONDIN_O, RONDIN_C, CREPI, CREPI_O, POUTRE, BRIQUE,
                                BRIQUE_O, BRIQUE_C, PIERRE, PIERRE_O, PIERRE_C, TUILE, TUILE_O,
                                ARDOISE, ARDOISE_O, BARDEAU, BARDEAU_O, VITRE, PORTE, tonneaux,
-                               rondins, enclume, ratelier, sechoir_tabac, etoffes, peaux)
+                               rondins, enclume, ratelier, sechoir_tabac, etoffes, peaux,
+                               cote, pan_du_fond, teinte_bat, PROF_X, PROF_Y)
 
 CHAUME, CHAUME_O = (196, 168, 96), (160, 132, 70)
 CUIVRE, CUIVRE_C, CUIVRE_O = (196, 116, 60), (232, 160, 96), (140, 76, 40)
@@ -36,48 +37,77 @@ OCRE, OCRE_O = (222, 196, 130), (190, 162, 100)
 # ====================================================================== briques de base
 
 def murs(d, x0, x1, haut, style):
-    """Les murs d'un bâtiment, du sol jusqu'à SOL - haut. Renvoie le haut du mur."""
+    """Les murs d'un bâtiment, du sol jusqu'à SOL - haut : la façade, et (0.25.0, vue de
+    trois quarts) le mur de côté à droite, à l'ombre. Renvoie le haut du mur.
+    Retient la couleur du mur (d.mur) : le pignon du toit est fait du même mur."""
     y = SOL - haut
     if style == "rondin":
         d.rect(x0, y, x1, SOL - 1, RONDIN)
         for yy in range(y + 2, SOL, 3):
             d.ligne(x0, yy, x1, yy, RONDIN_O)
             d.px(x0, yy - 1, RONDIN_C); d.px(x1, yy - 1, RONDIN_C)
+        d.mur = (RONDIN, "rondin")
     elif style == "colombage" or style == "ocre":
-        fond, ombre = (CREPI, CREPI_O) if style == "colombage" else (OCRE, OCRE_O)
+        fond = CREPI if style == "colombage" else OCRE
         d.rect(x0, y, x1, SOL - 1, fond)
-        d.rect(x1 - 3, y, x1, SOL - 1, ombre)
         for x in range(x0, x1 + 1, 7):
             d.ligne(x, y, x, SOL - 1, POUTRE)
         d.ligne(x0, y, x1, y, POUTRE)
         d.ligne(x0, y + haut // 2, x1, y + haut // 2, POUTRE)
+        d.ligne(x1, y, x1, SOL - 1, POUTRE)
+        d.mur = (fond, "colombage")
     elif style == "brique":
         d.rect(x0, y, x1, SOL - 1, BRIQUE)
-        d.rect(x1 - 3, y, x1, SOL - 1, BRIQUE_O)
         for yy in range(y + 2, SOL, 3):
-            for x in range(x0 + (yy % 2) * 2, x1 - 3, 5):
+            for x in range(x0 + (yy % 2) * 2, x1, 5):
                 d.px(x, yy, BRIQUE_O)
+        d.mur = (BRIQUE, "brique")
     elif style == "pierre":
         d.rect(x0, y, x1, SOL - 1, PIERRE)
-        d.rect(x1 - 3, y, x1, SOL - 1, PIERRE_O)
         for yy in range(y + 3, SOL, 4):
             for x in range(x0 + (yy // 4 % 2) * 3, x1 - 3, 7):
                 d.ligne(x, yy, x + 5, yy, PIERRE_O)
+        d.mur = (PIERRE, "pierre")
+    cote(d, x1, y, d.mur[0], d.mur[1])
     return y
 
 
 def toit(d, x0, x1, y, h, couleur, ombre, deborde=3):
-    """Un toit à deux pans (pignon de face)."""
+    """Un toit à deux pans, PIGNON DE FACE (0.25.0, vue de trois quarts) : le pan droit
+    s'enfonce vers le fond ; devant, le pignon est fait du mur de la maison (d.mur),
+    bordé de deux planches de rive, avec un petit œil-de-bœuf."""
     m = (x0 + x1) // 2
-    d.poly([(x0 - deborde, y), (m, y - h), (x1 + deborde, y)], couleur)
-    for k in range(2, h, 2):
-        d.ligne(x0 - deborde + k * (m - x0 + deborde) // h, y - k, x1 + deborde - k * (x1 + deborde - m) // h,
-                y - k, ombre)
+    pan_du_fond(d, (m, y - h), (x1 + deborde, y), couleur, ombre)
+    mur = getattr(d, "mur", None)
+    if mur is None:
+        d.poly([(x0 - deborde, y), (m, y - h), (x1 + deborde, y)], couleur)
+        for k in range(2, h, 2):
+            d.ligne(x0 - deborde + k * (m - x0 + deborde) // h, y - k,
+                    x1 + deborde - k * (x1 + deborde - m) // h, y - k, ombre)
+        return
+    d.poly([(x0, y), (m, y - h + 2), (x1, y)], mur[0])
+    if mur[1] == "rondin":
+        for yy in range(y - 1, y - h + 2, -3):
+            demi = (yy - (y - h + 2)) * (x1 - x0) // (2 * max(1, h - 2))
+            d.ligne(m - demi + 1, yy, m + demi - 1, yy, RONDIN_O)
+    elif mur[1] == "colombage":
+        d.ligne(m, y - h + 2, m, y, POUTRE)
+    d.ligne(x0 - deborde, y, m, y - h, couleur, 2)              # les planches de rive
+    d.ligne(m, y - h, x1 + deborde, y, couleur, 2)
+    d.ligne(x0 - deborde, y + 1, m, y - h + 1, ombre)
+    if h >= 9:
+        d.rect(m - 1, y - h // 2 - 1, m + 1, y - h // 2 + 1, teinte_bat(VITRE, 0.8))   # l'œil-de-bœuf
+    d.mur = None
 
 
 def toit_long(d, x0, x1, y, h, couleur, ombre):
-    """Un toit vu de long : un trapèze."""
+    """Un toit vu de long : un trapèze ; à droite (0.25.0), sa croupe à l'ombre recule
+    vers le fond, et le faîte se prolonge."""
+    d.poly([(x1 - h, y - h), (x1 + 2, y), (x1 + 2 + PROF_X, y - PROF_Y), (x1 - h + PROF_X, y - h - PROF_Y),
+            (x0 + h + PROF_X, y - h - PROF_Y), (x0 + h, y - h)], teinte_bat(couleur, 0.78))
+    d.ligne(x0 + h + PROF_X, y - h - PROF_Y, x1 - h + PROF_X, y - h - PROF_Y, teinte_bat(couleur, 1.2))
     d.poly([(x0 - 2, y), (x0 + h, y - h), (x1 - h, y - h), (x1 + 2, y)], couleur)
+    d.mur = None
     d.ligne(x0 + h, y - h, x1 - h, y - h, ombre)
     for k in range(2, h, 2):
         d.ligne(x0 - 2 + k, y - k, x1 + 2 - k, y - k, ombre)
@@ -216,6 +246,8 @@ def charpentier(d, n):
         d.rect(4, y - 12, 40, y - 1, RONDIN)                         # l'étage de bois
         for yy in range(y - 10, y, 3):
             d.ligne(4, yy, 40, yy, RONDIN_O)
+        cote(d, 40, y - 12, RONDIN, "rondin", y_bas=y - 1)
+        d.mur = (RONDIN, "rondin")
         toit(d, 4, 40, y - 12, 12, BARDEAU, BARDEAU_O)
         fenetres(d, 9, 40, y + 4, 9)
         porte(d, 22, 10, 5)

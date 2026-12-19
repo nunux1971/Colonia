@@ -22,7 +22,7 @@ from PIL import Image
 from generer_batiments import (Dessin, L, H, SOL, OUT, CONTOUR, TERRE, TERRE_O, RONDIN, RONDIN_O,
                                RONDIN_C, CREPI, CREPI_O, POUTRE, BRIQUE, BRIQUE_O, PIERRE, PIERRE_O,
                                PIERRE_C, TUILE, TUILE_O, ARDOISE, ARDOISE_O, BARDEAU, BARDEAU_O,
-                               VITRE, PORTE, tonneaux)
+                               VITRE, PORTE, tonneaux, cote, pan_du_fond, teinte_bat, PROF_X, PROF_Y)
 
 FEUILLES = [(52, 96, 44), (70, 122, 54), (96, 148, 66), (128, 172, 84)]
 TRONC = (96, 66, 38)
@@ -107,6 +107,9 @@ def entrepot(agrandi):
     d.rect(x0, y, x1, SOL - 1, RONDIN)
     for yy in range(y + 2, SOL, 3):
         d.ligne(x0, yy, x1, yy, RONDIN_O)
+    if not agrandi:                                             # vue de trois quarts (0.25.0)
+        cote(d, x1, y, RONDIN, "rondin")
+    pan_du_fond(d, ((x0 + x1) // 2, y - 12), (x1 + 3, y), BARDEAU_O, teinte_bat(BARDEAU_O, 0.85))
     d.poly([(x0 - 3, y), ((x0 + x1) // 2, y - 12), (x1 + 3, y)], BARDEAU)
     for k in range(2, 12, 3):
         d.ligne(x0 - 3 + k * 2, y - k, x1 + 3 - k * 2, y - k, BARDEAU_O)
@@ -117,9 +120,11 @@ def entrepot(agrandi):
     d.rect(m - 3, y - 8, m + 3, y - 4, PORTE)                   # la lucarne du grenier
     if agrandi:
         d.rect(x1 + 1, y + 6, x1 + 26, SOL - 1, CREPI)          # l'aile en colombages
-        d.rect(x1 + 22, y + 6, x1 + 26, SOL - 1, CREPI_O)
+        cote(d, x1 + 26, y + 6, CREPI, "colombage")
         for x in range(x1 + 1, x1 + 27, 6):
             d.ligne(x, y + 6, x, SOL - 1, POUTRE)
+        d.poly([(x1 + 24, y - 1), (x1 + 29, y + 6), (x1 + 29 + PROF_X, y + 6 - PROF_Y), (x1 + 24 + PROF_X, y - 1 - PROF_Y),
+                (x1 + 6 + PROF_X, y - 1 - PROF_Y), (x1 + 6, y - 1)], TUILE_O)
         d.poly([(x1 - 1, y + 6), (x1 + 6, y - 1), (x1 + 24, y - 1), (x1 + 29, y + 6)], TUILE)
     # Des caisses et des sacs devant.
     for x, h in ((x1 + 2 if not agrandi else 2, 6), (x1 + 9 if not agrandi else 8, 5)):
@@ -135,10 +140,11 @@ def presse(journal):
     haut = 20 if not journal else 28
     y = SOL - haut
     d.rect(26, y, 70, SOL - 1, BRIQUE)
-    d.rect(64, y, 70, SOL - 1, BRIQUE_O)
     for yy in range(y + 3, SOL, 4):
-        for x in range(26 + (yy // 4) % 2 * 3, 64, 6):
+        for x in range(26 + (yy // 4) % 2 * 3, 70, 6):
             d.px(x, yy, BRIQUE_O)
+    cote(d, 70, y, BRIQUE, "brique")                            # vue de trois quarts (0.25.0)
+    pan_du_fond(d, (48, y - 10), (73, y), ARDOISE_O, teinte_bat(ARDOISE_O, 0.85))
     d.poly([(23, y), (48, y - 10), (73, y)], ARDOISE)
     d.ligne(23, y, 48, y - 10, ARDOISE_O)
     d.rect(42, SOL - 11, 52, SOL - 1, PORTE)
@@ -156,9 +162,9 @@ def presse(journal):
         d.ligne(44, ys + 3, 52, ys - 1, (60, 50, 40))
         d.px(52, ys - 1, (120, 120, 160))
     # Des feuilles qui sèchent sur un fil, à côté.
-    d.ligne(74, SOL - 18, 90, SOL - 18, (90, 80, 70))
-    d.ligne(74, SOL - 18, 74, SOL - 1, POUTRE); d.ligne(90, SOL - 18, 90, SOL - 1, POUTRE)
-    for x in range(76, 89, 4):
+    d.ligne(82, SOL - 18, 92, SOL - 18, (90, 80, 70))
+    d.ligne(82, SOL - 18, 82, SOL - 1, POUTRE); d.ligne(92, SOL - 18, 92, SOL - 1, POUTRE)
+    for x in range(84, 91, 4):
         d.rect(x, SOL - 17, x + 2, SOL - 13, (240, 236, 222))
     return fini(d)
 

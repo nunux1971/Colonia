@@ -210,6 +210,64 @@ def eclairer(a):
     return a
 
 
+# ====================================================================== la profondeur (vue de trois quarts)
+
+## 0.25.0 : comme dans l'original, les bâtiments sont vus de TROIS QUARTS. La façade reste
+## de face ; on voit en plus le mur de côté (à droite, à l'ombre : le soleil vient d'en
+## haut à gauche) et le pan du toit qui s'enfonce vers le fond. Le fond recule de PROF_X
+## pixels vers la droite et de PROF_Y vers le haut.
+PROF_X, PROF_Y = 8, 4
+
+
+def teinte_bat(c, f):
+    return tuple(max(0, min(255, int(v * f))) for v in c[:3])
+
+
+def cote(d, x1, y_haut, couleur, motif=None, y_bas=SOL - 1):
+    """Le mur de CÔTÉ, à droite de la façade (x1 = son dernier pixel) : un parallélogramme
+    à l'ombre, qui monte vers le fond. « motif » : "rondin", "brique", "pierre",
+    "colombage" ou None."""
+    ombre = teinte_bat(couleur, 0.72)
+    x0 = x1 + 1
+    d.poly([(x0, y_bas), (x0 + PROF_X - 1, y_bas - PROF_Y), (x0 + PROF_X - 1, y_haut - PROF_Y),
+            (x0, y_haut)], ombre)
+    joint = teinte_bat(couleur, 0.56)
+    for k in range(PROF_X):
+        x = x0 + k
+        dy = k * PROF_Y // PROF_X
+        if motif == "rondin":
+            for yy in range(y_haut + 2, y_bas + 1, 3):
+                d.px(x, yy - dy, joint)
+        elif motif == "brique":
+            for yy in range(y_haut + 2, y_bas + 1, 3):
+                if (k + yy) % 5 == 0:
+                    d.px(x, yy - dy, joint)
+        elif motif == "pierre":
+            for yy in range(y_haut + 3, y_bas + 1, 4):
+                if (k + yy // 4) % 6:
+                    d.px(x, yy - dy, joint)
+        elif motif == "colombage":
+            d.px(x, y_haut - dy, POUTRE)
+            d.px(x, (y_haut + y_bas) // 2 - dy, POUTRE)
+    if motif == "colombage":
+        d.ligne(x0 + PROF_X - 1, y_haut - PROF_Y, x0 + PROF_X - 1, y_bas - PROF_Y, POUTRE)
+    # Une petite fenêtre sur le côté, si le mur est assez haut.
+    if y_bas - y_haut >= 12:
+        fx, fy = x0 + 3, y_haut + 4 - 3 * PROF_Y // PROF_X
+        d.rect(fx, fy, fx + 2, fy + 3, teinte_bat(VITRE, 0.8))
+
+
+def pan_du_fond(d, sommet, coin, couleur, lignes=None):
+    """Le pan du toit qui s'enfonce vers le fond, à droite : de l'arête (du sommet du
+    pignon jusqu'au coin de l'avant-toit) vers le fond. À dessiner AVANT le pignon."""
+    (xs, ys), (xc, yc) = sommet, coin
+    d.poly([(xs, ys), (xc, yc), (xc + PROF_X, yc - PROF_Y), (xs + PROF_X, ys - PROF_Y)], couleur)
+    if lignes:
+        for k in range(2, PROF_X, 3):                     # les rangs de tuiles, vers le fond
+            d.ligne(xs + k, ys - k * PROF_Y // PROF_X, xc + k, yc - k * PROF_Y // PROF_X, lignes)
+    d.ligne(xs, ys, xs + PROF_X, ys - PROF_Y, teinte_bat(couleur, 1.25))   # le faîte, au soleil
+
+
 # ====================================================================== architectures
 
 def cabane(d, x0, x1, haut=18, toit=10):
@@ -219,7 +277,9 @@ def cabane(d, x0, x1, haut=18, toit=10):
     for y in range(y_toit + 2, SOL, 3):
         d.ligne(x0, y, x1, y, RONDIN_O)
         d.px(x0, y - 1, RONDIN_C); d.px(x1, y - 1, RONDIN_C)
+    cote(d, x1, y_toit, RONDIN, "rondin")
     milieu = (x0 + x1) // 2
+    pan_du_fond(d, (milieu, y_toit - toit), (x1 + 3, y_toit), BARDEAU_O, teinte_bat(BARDEAU_O, 0.85))
     d.poly([(x0 - 3, y_toit), (milieu, y_toit - toit), (x1 + 3, y_toit)], BARDEAU)
     for k in range(2, toit, 3):
         d.ligne(x0 - 3 + k * 3 // 2, y_toit - k, x1 + 3 - k * 3 // 2, y_toit - k, BARDEAU_O)
@@ -413,14 +473,16 @@ def lucarne_poulie(d, cx, y_toit):
 def hotel_de_ville(d):
     y = SOL - 20
     d.rect(14, y, 82, SOL - 1, PIERRE)
-    d.rect(76, y, 82, SOL - 1, PIERRE_O)
+    cote(d, 82, y, PIERRE, "pierre")
     for x in range(20, 76, 10):                          # arcades
         d.rect(x, SOL - 10, x + 6, SOL - 1, (110, 96, 80))
         d.d.ellipse((x, SOL - 13, x + 6, SOL - 7), fill=(110, 96, 80))
     for x in range(20, 76, 10):
         d.rect(x + 1, y + 4, x + 5, y + 8, VITRE)
+    pan_du_fond(d, (48, y - 8), (84, y), ARDOISE_O, teinte_bat(ARDOISE_O, 0.85))
     d.poly([(12, y), (48, y - 8), (84, y)], ARDOISE)
     d.rect(42, y - 13, 54, y, PIERRE)                    # beffroi
+    cote(d, 54, y - 13, PIERRE, None, y_bas=y - 9)
     d.d.ellipse((44, y - 11, 52, y - 3), fill=(240, 236, 220))
     d.ligne(48, y - 7, 48, y - 10, (40, 40, 40)); d.ligne(48, y - 7, 50, y - 7, (40, 40, 40))
     d.poly([(40, y - 13), (48, y - 19), (56, y - 13)], ARDOISE)
@@ -437,7 +499,8 @@ def chapelle(d, niveau):
     else:
         y = SOL - 20
         d.rect(24, y, 72, SOL - 1, PIERRE)
-        d.rect(66, y, 72, SOL - 1, PIERRE_O)
+        cote(d, 72, y, PIERRE, "pierre")
+        pan_du_fond(d, (48, y - 12), (74, y), ARDOISE_O, teinte_bat(ARDOISE_O, 0.85))
         d.poly([(22, y), (48, y - 12), (74, y)], ARDOISE)
         for x in (30, 60):                               # vitraux
             d.rect(x, y + 4, x + 5, y + 14, (120, 90, 160))
@@ -445,6 +508,8 @@ def chapelle(d, niveau):
         d.rect(42, SOL - 12, 54, SOL - 1, PORTE)
         d.d.ellipse((42, SOL - 16, 54, SOL - 8), fill=PORTE)
         d.rect(10, y - 8, 22, SOL - 1, PIERRE)           # clocher et flèche
+        d.poly([(23, y - 8), (26, y - 10), (26, y + 1), (23, y + 3)], PIERRE_O)   # son côté
+        d.poly([(16, y - 20), (24, y - 8), (27, y - 10), (19, y - 22)], ARDOISE_O)
         d.poly([(8, y - 8), (16, y - 20), (24, y - 8)], ARDOISE)
         d.ligne(16, y - 20, 16, y - 24, (210, 180, 90)); d.ligne(14, y - 22, 18, y - 22, (210, 180, 90))
 
@@ -460,15 +525,19 @@ def ecole(d, niveau):
     elif niveau == 2:
         y = SOL - 20
         d.rect(18, y, 78, SOL - 1, PIERRE_C)
+        cote(d, 78, y, PIERRE_C, None)
         for x in range(22, 78, 9):                       # colonnade
             d.rect(x, y + 4, x + 3, SOL - 1, (236, 230, 214))
             d.ligne(x + 3, y + 4, x + 3, SOL - 1, PIERRE_O)
         d.rect(16, y, 80, y + 3, PIERRE)
+        pan_du_fond(d, (48, y - 12), (80, y), ARDOISE, teinte_bat(ARDOISE, 0.85))
         d.poly([(16, y), (48, y - 12), (80, y)], PIERRE)
         d.poly([(24, y - 1), (48, y - 9), (72, y - 1)], PIERRE_C)
     else:
         y = SOL - 18
         d.rect(10, y, 86, SOL - 1, PIERRE_C)
+        cote(d, 86, y, PIERRE_C, None)
+        d.poly([(88, y), (88 + PROF_X - 2, y - PROF_Y), (88 + PROF_X - 2, y + 5 - PROF_Y), (88, y + 5)], PIERRE_O)
         for x in range(14, 86, 8):
             d.rect(x, y + 6, x + 3, SOL - 1, (236, 230, 214))
             d.ligne(x + 3, y + 6, x + 3, SOL - 1, PIERRE_O)
@@ -511,7 +580,9 @@ def douane_image():
     d = Dessin()
     y = SOL - 22
     d.rect(18, y, 70, SOL - 1, PIERRE)
-    d.rect(64, y, 70, SOL - 1, PIERRE_O)
+    cote(d, 70, y + 3, PIERRE, "pierre")                        # vue de trois quarts (0.25.0)
+    pan_du_fond(d, (44, y - 12), (74, y), ARDOISE_O, teinte_bat(ARDOISE_O, 0.85))
+    d.poly([(74, y), (74 + PROF_X, y - PROF_Y), (74 + PROF_X, y + 2 - PROF_Y), (74, y + 2)], PIERRE_O)
     d.poly([(14, y), (44, y - 12), (74, y)], PIERRE_C)          # le fronton
     d.ligne(14, y, 44, y - 12, PIERRE_O); d.ligne(44, y - 12, 74, y, PIERRE_O)
     d.rect(14, y, 74, y + 2, PIERRE_O)                          # l'entablement
@@ -528,8 +599,8 @@ def douane_image():
     d.ligne(40, y - 6, 48, y - 6, (70, 50, 30))
     d.px(40, y - 4, (70, 50, 30)); d.px(48, y - 4, (70, 50, 30))
     # Le mât et le pavillon.
-    d.ligne(75, y - 14, 75, SOL - 1, (90, 70, 50))
-    d.poly([(76, y - 14), (85, y - 12), (76, y - 9)], (60, 80, 180))
+    d.ligne(80, y - 14, 80, SOL - 1, (90, 70, 50))
+    d.poly([(81, y - 14), (90, y - 12), (81, y - 9)], (60, 80, 180))
     # Les marchandises qui attendent : caisses et tonneaux.
     d.rect(4, SOL - 7, 11, SOL - 1, RONDIN); d.ligne(4, SOL - 7, 11, SOL - 1, RONDIN_O)
     d.ligne(11, SOL - 7, 4, SOL - 1, RONDIN_O)

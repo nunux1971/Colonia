@@ -12,6 +12,20 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.25.0 — 19 décembre 2026 — la ville de trois quarts
+
+### L'écran de la colonie
+- Comme dans l'original, les bâtiments de la ville sont vus de TROIS QUARTS : la façade
+  de face, et en plus le mur de côté (à droite, à l'ombre, avec ses rondins, briques,
+  pierres ou colombages, et une petite fenêtre) et le pan du toit qui s'enfonce vers le
+  fond. Cela vaut pour les 30 ateliers, l'hôtel de ville, la chapelle, l'école, la
+  douane, l'entrepôt et la presse.
+- Les toits à pignon de face montrent leur pignon fait du mur de la maison, avec ses
+  planches de rive et un œil-de-bœuf. Les longs toits ont une croupe qui recule vers le
+  fond.
+- Les accessoires des métiers (roue à aubes, tonneaux, enclume…) restent dessinés de face,
+  devant le bâtiment.
+
 ## 0.24.0 — 19 décembre 2026 — une ville plus vivante
 
 ### L'écran de la colonie
