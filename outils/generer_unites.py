@@ -347,7 +347,39 @@ def cavalier(habit, coiffe="shako", arme=True, robe=(134, 86, 46), baudrier=Fals
     if arme:                                          # mousquet porté droit
         t.ligne(11, 0, 10, 16, (100, 64, 30))
         t.ligne(11, 0, 11, 2, (214, 216, 226))
+    _harnacher(t, robe, ro, rc, crin, arme)
     return t.finir(ombre=(16, 29, 12, 2))
+
+
+def _harnacher(t, robe, ro, rc, crin, arme):
+    """Les détails du cheval et de sa sellerie (0.22.0), sans toucher à la silhouette :
+    une robe modelée, des articulations, une crinière et une queue en mèches, la bride,
+    l'étrier, et selon le cavalier un sabre au côté (dragon) ou un paquetage (éclaireur)."""
+    # La robe : un reflet sur la croupe et l'épaule, une ombre sous le ventre.
+    t.ligne(8, 16, 10, 16, teinte(robe, 1.35)); t.px(22, 16, teinte(robe, 1.35))
+    t.ligne(10, 23, 21, 23, teinte(robe, 0.55))
+    # Les genoux et les jarrets, et le bas des jambes plus clair (balzanes) sur l'avant.
+    for x in (8, 11, 20, 23):
+        t.px(x, 25, teinte(robe, 0.6))
+    t.ligne(23, 26, 24, 26, (226, 218, 200)); t.ligne(11, 26, 12, 26, (226, 218, 200))
+    # La crinière et la queue en mèches : quelques pixels plus clairs.
+    t.px(23, 10, teinte(crin, 1.8)); t.px(24, 9, teinte(crin, 1.8))
+    t.px(5, 18, teinte(crin, 1.8)); t.px(4, 21, teinte(crin, 1.8))
+    # La tête : le chanfrein éclairé, la bride de cuir.
+    t.ligne(29, 11, 30, 12, rc)
+    t.ligne(27, 9, 27, 12, (60, 40, 20)); t.ligne(27, 12, 30, 13, (60, 40, 20))
+    t.px(30, 13, (200, 200, 210))                     # le mors
+    # La selle et l'étrier.
+    t.ligne(11, 14, 17, 14, (96, 60, 30))
+    t.px(13, 22, (180, 180, 190)); t.px(17, 22, (180, 180, 190))
+    if arme:
+        # Le sabre du dragon, au côté : fourreau noir, garde dorée.
+        t.ligne(9, 19, 13, 24, (30, 26, 24)); t.ligne(10, 19, 14, 24, (150, 150, 160))
+        t.px(13, 18, (230, 196, 90)); t.px(12, 18, (230, 196, 90))
+    else:
+        # Le paquetage de l'éclaireur : une couverture roulée derrière la selle.
+        t.rect(8, 13, 10, 15, (150, 60, 50)); t.ligne(8, 13, 10, 13, (190, 90, 76))
+        t.px(9, 14, (80, 50, 30))
 
 
 # Les MAÎTRES ARTISANS (ceux des ateliers) portent un tablier de cuir : on les distingue
@@ -447,7 +479,7 @@ def mat(t, x, haut, bas):
     t.ligne(x, haut, x, bas, BOIS[3])
 
 
-# --- Les détails qui font un vrai navire (ajoutés en 0.21.0). Tous sont dessinés en
+# --- Les détails qui font un vrai navire (ajoutés en 0.22.0). Tous sont dessinés en
 # demi-transparence ou SUR la coque déjà peinte : ils ne changent pas la silhouette, donc
 # ni le contour, ni la place du drapeau que le jeu pose en haut du grand mât (Unite.MATS).
 
@@ -683,7 +715,7 @@ def chariot():
     for x in (21, 23, 26, 28):
         t.ligne(x, 21, x, 26, ro); t.px(x, 27, (34, 24, 14))
     t.ligne(20, 18, 21, 18, (60, 40, 20))
-    # Les détails (0.21.0) : la robe éclairée, la crinière et la queue, le collier et les
+    # Les détails (0.22.0) : la robe éclairée, la crinière et la queue, le collier et les
     # traits du harnais, le cocher sous la bâche, des cordes sur la bâche.
     t.ligne(21, 15, 26, 15, (168, 116, 70))                            # dos au soleil
     t.ligne(27, 13, 29, 9, (40, 26, 14)); t.px(26, 14, (40, 26, 14))   # crinière
@@ -742,6 +774,23 @@ def canon():
     t.ligne(9, 21, 17, 21, (130, 88, 44)); t.ligne(13, 17, 13, 25, (130, 88, 44))
     for x, y in ((21, 25), (23, 25), (22, 24)):                         # boulets
         t.px(x, y, (40, 40, 44))
+    # Les détails (0.22.0) : les frettes et la bouche renforcée du fût, la lumière du
+    # bronze, la roue cerclée de fer, le moyeu, l'écouvillon posé sur l'affût, un baril
+    # de poudre.
+    for k in (16, 21, 25):                                              # frettes
+        y = 13 - (k - 11) * 5 // 16
+        t.ligne(k, y - 1, k, y + 3, (110, 112, 120))
+    t.ligne(14, 13, 24, 10, (196, 198, 206))                           # le reflet
+    t.ellipse(8, 16, 18, 26, (70, 44, 20))
+    t.d.ellipse((8, 16, 18, 26), outline=(90, 90, 98, 255))            # le cercle de fer
+    t.d.ellipse((10, 18, 16, 24), outline=(130, 88, 44, 255))
+    for x0, y0, x1, y1 in ((9, 21, 17, 21), (13, 17, 13, 25), (10, 18, 16, 24), (10, 24, 16, 18)):
+        t.ligne(x0, y0, x1, y1, (130, 88, 44))
+    t.rect(12, 20, 14, 22, (90, 90, 98)); t.px(12, 20, (150, 150, 160))   # le moyeu
+    t.ligne(3, 19, 14, 11, (150, 110, 60))                             # l'écouvillon
+    t.rect(2, 18, 3, 20, (60, 40, 30))
+    t.rect(24, 19, 27, 23, (120, 76, 36)); t.ligne(24, 19, 27, 19, (160, 110, 60))   # baril
+    t.ligne(24, 21, 27, 21, (70, 70, 76))
     return t.finir(ombre=(15, 27, 12, 2))
 
 

@@ -12,6 +12,15 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.23.0 — 19 décembre 2026 — des cavaliers et des canons plus beaux
+
+### Graphismes
+- Les chevaux des dragons et des éclaireurs ont une robe modelée, une crinière et une
+  queue en mèches, une bride, des étriers et des balzanes. Le dragon porte un sabre au
+  côté, et l'éclaireur une couverture roulée derrière la selle.
+- L'artillerie a un fût fretté qui accroche la lumière, une roue cerclée de fer avec son
+  moyeu, un écouvillon et un baril de poudre.
+
 ## 0.22.0 — 19 décembre 2026 — des navires plus beaux
 
 ### Graphismes
