@@ -447,6 +447,73 @@ def mat(t, x, haut, bas):
     t.ligne(x, haut, x, bas, BOIS[3])
 
 
+# --- Les détails qui font un vrai navire (ajoutés en 0.21.0). Tous sont dessinés en
+# demi-transparence ou SUR la coque déjà peinte : ils ne changent pas la silhouette, donc
+# ni le contour, ni la place du drapeau que le jeu pose en haut du grand mât (Unite.MATS).
+
+CORDAGE = (54, 38, 24, 150)
+OR = (232, 196, 90)
+
+
+def haubans(t, mats, x_arriere, x_avant, y_pont):
+    """Le gréement : des haubans du haut de chaque mât vers le pont, de part et d'autre,
+    et l'étai qui relie les mâts entre eux. À dessiner AVANT les voiles (elles les cachent
+    en partie, comme en vrai)."""
+    for x, haut in mats:
+        t.ligne(x, haut + 1, max(x_arriere, x - 5), y_pont, CORDAGE)
+        t.ligne(x, haut + 1, min(x_avant, x + 5), y_pont, CORDAGE)
+    for (xa, ha), (xb, hb) in zip(mats, mats[1:]):
+        t.ligne(xa, ha + 1, xb, hb + 2, CORDAGE)
+    xd, hd = mats[-1]
+    t.ligne(xd, hd + 2, x_avant + 3, y_pont - 4, CORDAGE)          # vers le beaupré
+
+
+def coutures(t, x0, y0, x1, y1):
+    """Les laizes de la voile : une couture plus sombre tous les 3 pixels, et une ombre
+    sous la vergue."""
+    for x in range(x0 + 2, x1, 3):
+        for y in range(y0 + 1, y1 + 1):
+            c = t.im.getpixel((x, y)) if 0 <= x < T and 0 <= y < T else (0, 0, 0, 0)
+            if c[3] == 255 and c[:3] in [v for v in VOILE] + [(74, 72, 72), (54, 52, 52)]:
+                t.px(x, y, teinte(c, 0.9))
+    for x in range(x0, x1 + 1):
+        c = t.im.getpixel((x, y0 + 1)) if 0 <= x < T and 0 <= y0 + 1 < T else (0, 0, 0, 0)
+        if c[3] == 255:
+            t.px(x, y0 + 1, teinte(c, 0.86))
+
+
+def bordages(t, y_pont, y_quille, couleurs=BOIS):
+    """Les planches de la coque : une ligne plus sombre tous les deux pixels, avec des
+    joints décalés ; seulement sur le bois de base (pas sur les sabords ni les bandes)."""
+    base = couleurs[0]
+    for y in range(y_pont + 1, y_quille - 1):
+        if (y - y_pont) % 2:
+            continue
+        for x in range(T):
+            c = t.im.getpixel((x, y))
+            if c[3] == 255 and c[:3] == tuple(base):
+                if (x + y * 3) % 9 != 0:
+                    t.px(x, y, teinte(base, 0.84))
+
+
+def poupe(t, x0, y_pont, hauteur, sabords_rouges=False):
+    """Le château arrière : une rangée de fenêtres dorées et une moulure d'or."""
+    if hauteur >= 3:
+        for x in range(x0 + 1, x0 + 6, 2):
+            t.px(x, y_pont - hauteur + 2, OR)
+    t.ligne(x0, y_pont - 1, x0 + 6, y_pont - 1, teinte(OR, 0.8))
+
+
+def figure_de_proue(t, x1, y_pont):
+    t.px(x1, y_pont + 1, OR); t.px(x1 + 1, y_pont, OR)
+
+
+def flamme(t, x, y, longueur=3, couleur=(200, 40, 36)):
+    """Une petite flamme (banderole) au vent, en haut d'un mât de misaine ou d'artimon."""
+    for k in range(longueur):
+        t.px(x + 1 + k, y + (k // 2) % 2, couleur)
+
+
 VAGUES = [(236, 244, 255, 255), (180, 210, 240, 200)]
 
 
@@ -463,64 +530,109 @@ def sillage(y, x0, x1):
             pts.append((x, y - 1, VAGUES[0])); pts.append((x, y, VAGUES[1]))
     for k in range(3):                                   # la vague d'étrave
         pts.append((x1 - k, y - 2 - k, VAGUES[0]))
+    for x in range(x0 + 3, x1 - 3):                      # le reflet sombre de la coque
+        if (x * 7) % 5:
+            pts.append((x, y + 1, (10, 24, 50, 90)))
+    for k in range(4):                                   # le sillage, derrière (à gauche)
+        pts.append((x0 - k + 1, y - (k % 2), VAGUES[1]))
     return pts
 
 
 def caravelle():
     t = Toile()
+    haubans(t, [(12, 5), (21, 2)], 4, 28, 20)
     mat(t, 12, 5, 20); mat(t, 21, 2, 20)
     t.poly([(11, 6), (11, 19), (4, 19)], VOILE[0])               # voile latine
     t.ligne(10, 9, 10, 18, VOILE[1])
+    t.ligne(11, 6, 4, 19, VOILE[2])                              # la ralingue, à l'ombre
     voile(t, 15, 5, 26, 16)
+    coutures(t, 15, 5, 26, 16)
+    t.ligne(20, 8, 20, 13, (196, 40, 40)); t.ligne(18, 10, 22, 10, (196, 40, 40))
     t.poly([(21, 0), (25, 1), (21, 2)], (220, 40, 40))           # flamme
     coque(t, 3, 29, 20, 26, chateau_arriere=3, sabords=3)
+    bordages(t, 20, 26)
+    poupe(t, 3, 20, 3)
+    figure_de_proue(t, 29, 20)
     return t.finir(ombre=None, sillage=sillage(28, 2, 30))
 
 
 def marchand():
     t = Toile()
+    haubans(t, [(11, 4), (21, 2)], 3, 28, 19)
     mat(t, 11, 4, 19); mat(t, 21, 2, 19)
     voile(t, 6, 5, 15, 11); voile(t, 6, 13, 15, 17)
     voile(t, 16, 3, 26, 10); voile(t, 16, 12, 26, 17)
+    for v in ((6, 5, 15, 11), (6, 13, 15, 17), (16, 3, 26, 10), (16, 12, 26, 17)):
+        coutures(t, *v)
+
+    flamme(t, 11, 3)
     coque(t, 2, 29, 19, 26, chateau_arriere=3, bande=(220, 190, 110))
+    bordages(t, 19, 26)
+    poupe(t, 2, 19, 3)
     for x in (8, 14, 20):                                        # caisses sur le pont
         t.rect(x, 17, x + 2, 18, (170, 130, 70))
+        t.px(x, 17, (204, 168, 106))
+    t.rect(24, 17, 25, 18, (110, 70, 34)); t.px(24, 17, (150, 100, 52))   # un tonneau
     return t.finir(ombre=None, sillage=sillage(28, 1, 30))
 
 
 def galion():
     t = Toile()
+    haubans(t, [(8, 5), (16, 1), (24, 4)], 2, 29, 18)
     mat(t, 8, 5, 18); mat(t, 16, 1, 18); mat(t, 24, 4, 18)
     voile(t, 4, 6, 11, 11); voile(t, 4, 13, 11, 16)
     voile(t, 12, 2, 20, 8); voile(t, 12, 10, 20, 16)
     voile(t, 21, 5, 28, 10); voile(t, 21, 12, 28, 16)
+    for v in ((4, 6, 11, 11), (4, 13, 11, 16), (12, 2, 20, 8), (12, 10, 20, 16), (21, 5, 28, 10), (21, 12, 28, 16)):
+        coutures(t, *v)
     for x0 in (4, 12, 21):                                       # croix rouges
         t.ligne(x0 + 3, 11 if x0 != 12 else 9, x0 + 3, 16, (200, 40, 40))
+    t.ligne(13, 12, 19, 12, (200, 40, 40))                       # la grande croix
+
+    flamme(t, 8, 4); flamme(t, 24, 3)
     coque(t, 1, 30, 18, 27, chateau_arriere=5, chateau_avant=2, sabords=5, bande=(220, 190, 80))
+    bordages(t, 18, 27)
+    poupe(t, 1, 18, 5)
+    figure_de_proue(t, 30, 18)
     return t.finir(ombre=None, sillage=sillage(29, 0, 31))
 
 
 def corsaire():
     t = Toile()
     sombre = [(74, 72, 72), (54, 52, 52), (40, 38, 38)]
+    haubans(t, [(12, 3), (21, 1)], 4, 28, 19)
     mat(t, 12, 3, 19); mat(t, 21, 1, 19)
     voile(t, 7, 4, 16, 10, sombre); voile(t, 7, 12, 16, 17, sombre)
     voile(t, 17, 2, 27, 9, sombre); voile(t, 17, 11, 27, 17, sombre)
+    for v in ((7, 4, 16, 10), (7, 12, 16, 17), (17, 2, 27, 9), (17, 11, 27, 17)):
+        coutures(t, *v)
+    for x, y in ((9, 7), (13, 15), (24, 5), (19, 14)):           # des voiles rapiécées
+        t.px(x, y, (104, 96, 84)); t.px(x + 1, y, (104, 96, 84))
+
     t.poly([(21, 0), (26, 0), (26, 2), (21, 2)], (20, 20, 20))   # pavillon noir
     t.px(23, 1, (240, 240, 240))
     coque(t, 3, 29, 19, 25, sabords=4, couleurs=[(72, 54, 40), (48, 34, 24), (104, 80, 60), (30, 20, 12)])
+    bordages(t, 19, 25, [(72, 54, 40), (48, 34, 24), (104, 80, 60), (30, 20, 12)])
     return t.finir(ombre=None, sillage=sillage(27, 2, 30))
 
 
 def fregate():
     t = Toile()
+    haubans(t, [(8, 4), (16, 0), (24, 3)], 2, 29, 17)
     mat(t, 8, 4, 17); mat(t, 16, 0, 17); mat(t, 24, 3, 17)
     for x0, x1 in ((4, 12), (12, 20), (20, 28)):
         haut = 1 if x0 == 12 else 4
         voile(t, x0 + 1, haut + 1, x1 - 1, haut + 5)
         voile(t, x0, haut + 7, x1, haut + 12 if x0 != 12 else 15)
-    coque(t, 1, 30, 18, 25, chateau_arriere=3, sabords=7, bande=(236, 226, 196),
-          couleurs=[(70, 56, 46), (46, 34, 26), (110, 90, 70), (28, 18, 10)])
+        coutures(t, x0 + 1, haut + 1, x1 - 1, haut + 5)
+        coutures(t, x0, haut + 7, x1, haut + 12 if x0 != 12 else 15)
+
+    flamme(t, 8, 3); flamme(t, 24, 2)
+    sombre = [(70, 56, 46), (46, 34, 26), (110, 90, 70), (28, 18, 10)]
+    coque(t, 1, 30, 18, 25, chateau_arriere=3, sabords=7, bande=(236, 226, 196), couleurs=sombre)
+    bordages(t, 18, 25, sombre)
+    poupe(t, 1, 18, 3)
+    figure_de_proue(t, 30, 18)
     return t.finir(ombre=None, sillage=sillage(27, 0, 31))
 
 
@@ -528,10 +640,14 @@ def vaisseau():
     """Le VAISSEAU DE LIGNE du roi (guerre d'indépendance) : trois mâts, voiles hautes,
     coque noire à deux bandes jaunes percées de sabords, et une longue flamme rouge."""
     t = Toile()
+    haubans(t, [(7, 3), (16, 0), (25, 2)], 1, 30, 16)
     mat(t, 7, 3, 16); mat(t, 16, 0, 16); mat(t, 25, 2, 16)
     for x0, x1, haut in ((3, 11, 3), (12, 21, 1), (21, 29, 2)):
         voile(t, x0 + 1, haut + 1, x1 - 1, haut + 4)
         voile(t, x0, haut + 6, x1, 14)
+        coutures(t, x0 + 1, haut + 1, x1 - 1, haut + 4)
+        coutures(t, x0, haut + 6, x1, 14)
+
     t.ligne(16, 0, 21, 0, (200, 30, 30)); t.ligne(16, 1, 19, 1, (200, 30, 30))   # flamme
     noir = [(40, 36, 34), (26, 22, 20), (70, 64, 58), (12, 8, 6)]
     coque(t, 0, 31, 16, 26, chateau_arriere=4, chateau_avant=2, couleurs=noir)
@@ -540,6 +656,9 @@ def vaisseau():
         t.ligne(1, y + 1, 29, y + 1, (214, 176, 60))
         for x in range(4, 28, 3):
             t.rect(x, y, x + 1, y + 1, (20, 12, 6))
+            t.px(x, y, (150, 40, 30))                     # le rouge de l'intérieur des sabords
+    poupe(t, 0, 16, 4)
+    figure_de_proue(t, 30, 16)
     return t.finir(ombre=None, sillage=sillage(28, 0, 31))
 
 
@@ -564,6 +683,21 @@ def chariot():
     for x in (21, 23, 26, 28):
         t.ligne(x, 21, x, 26, ro); t.px(x, 27, (34, 24, 14))
     t.ligne(20, 18, 21, 18, (60, 40, 20))
+    # Les détails (0.21.0) : la robe éclairée, la crinière et la queue, le collier et les
+    # traits du harnais, le cocher sous la bâche, des cordes sur la bâche.
+    t.ligne(21, 15, 26, 15, (168, 116, 70))                            # dos au soleil
+    t.ligne(27, 13, 29, 9, (40, 26, 14)); t.px(26, 14, (40, 26, 14))   # crinière
+    t.ligne(20, 16, 19, 21, (40, 26, 14))                              # queue
+    t.ligne(26, 14, 28, 18, (150, 40, 30))                             # collier rouge
+    t.ligne(20, 17, 26, 16, (64, 40, 20))                              # le trait
+    t.px(31, 12, (64, 40, 20))                                         # la bride
+    for x in (6, 16):
+        t.px(x, 11, (150, 130, 100)); t.px(x, 15, (150, 130, 100))     # cordes de la bâche
+    t.rect(16, 12, 18, 16, (70, 54, 40))                               # l'ouverture avant
+    t.px(17, 13, (234, 186, 142)); t.rect(16, 14, 18, 16, (60, 80, 140))   # le cocher
+    t.px(17, 12, (150, 110, 60))                                       # son chapeau
+    for cx in (5, 17):
+        t.px(cx, 23, (170, 120, 64))                                   # le moyeu
     return t.finir(ombre=(16, 28, 15, 2))
 
 

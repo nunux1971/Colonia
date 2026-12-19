@@ -12,6 +12,24 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.22.0 — 19 décembre 2026 — des navires plus beaux
+
+### Graphismes
+- Les navires ont des voiles cousues en laizes, avec une ombre sous la vergue. Leur
+  coque montre ses planches. Le château arrière a des fenêtres et une moulure dorées, et
+  la proue une figure dorée.
+- Le gréement (haubans et étais) apparaît entre les voiles, et des flammes rouges flottent
+  aux mâts de misaine et d'artimon. La silhouette ne change pas : le drapeau de la nation
+  reste à sa place.
+- Chaque navire a sa touche :
+  - la caravelle porte la croix rouge sur sa grande voile, le galion une grande croix ;
+  - le marchand a des caisses et un tonneau sur le pont ;
+  - le corsaire a des voiles rapiécées ;
+  - le vaisseau de ligne montre le rouge de ses sabords.
+- Sur l'eau, chaque navire a un reflet sombre sous la coque et un sillage derrière lui.
+- Le chariot a un cocher sous la bâche, des cordes sur la bâche, et un cheval avec
+  crinière, queue, collier rouge et harnais.
+
 ## 0.21.0 — 19 décembre 2026 — une carte plus lisible
 
 ### Une carte plus claire
