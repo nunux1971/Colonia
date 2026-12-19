@@ -988,7 +988,13 @@ func _draw() -> void:
 	# (Aligné à droite : on mesure la largeur du nombre avec get_string_size.)
 	var police := ThemeJeu.charger_police()
 	var pop := str(population())
-	var x := TAILLE - 2 - police.get_string_size(pop, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE).x
+	var largeur := police.get_string_size(pop, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE).x
+	var x := TAILLE - 2 - largeur
+	# Le chiffre est posé sur une petite PLAQUE sombre bordée de la couleur de la nation :
+	# lisible sur des toits de n'importe quelle couleur (le cyan se perdait sur le bleu).
+	var plaque := Rect2(x - 2, 0, largeur + 3, 11)
+	draw_rect(plaque.grow(1), couleur_nation.darkened(0.2))
+	draw_rect(plaque, Color(0.08, 0.06, 0.05, 0.92))
 	draw_string_outline(police, Vector2(x, 9), pop, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE, 2, Color.BLACK)
 	var couleur_pop := Color(0.4, 1, 1)
 	if proprietaire == "":

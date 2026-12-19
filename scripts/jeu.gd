@@ -57,7 +57,7 @@ V : vers l'Europe   ·   E : écran de l'Europe
 D : diplomatie   ·   I : affaires indiennes   ·   K : Congrès   ·   J : bilan (score)
 O : impôt colonial (léger : colons heureux ; lourd : des cloches pour l'indépendance)
 F2 : écran de titre (nouvelle partie)   ·   F5 / F9 : sauver / charger   ·   F11 : plein écran
-M : musique oui / non   ·   N : bruitages oui / non
+M : musique oui / non   ·   N : bruitages oui / non   ·   Tab : réduire / rouvrir l'objectif
 Clic : choisir une unité, ouvrir une colonie
 Molette : zoom   ·   Clic droit maintenu : faire glisser la carte   ·   Clic droit : ordres des unités
 Mini-carte : cliquer pour s'y rendre"""
@@ -2648,6 +2648,9 @@ func _regler_vue_25d(oui: bool) -> void:
 		vue_25d.activer()
 	else:
 		vue_25d.desactiver()
+	Unite.fanion_contre_la_figurine = oui
+	for u in unites + unites_rivales:
+		u.queue_redraw()
 
 
 ## Menu Vue : la qualité de la vue 2.5D (haute, moyenne, basse), avec les images par
@@ -3854,6 +3857,14 @@ func basculer_objectifs() -> void:
 	ThemeJeu.enregistrer_reglage("objectifs_choix", oui)
 	afficher_message("Objectifs : %s." % ("oui" if oui else "non"))
 	_suivre_objectifs()
+
+
+## Tab (ou le menu Jeu) : l'objectif se réduit en un petit onglet, ou se rouvre.
+func reduire_objectif() -> void:
+	if _cadre_objectif == null or not _cadre_objectif.visible:
+		afficher_message("Pas d'objectif affiché (menu Jeu → « Objectifs oui / non »).")
+		return
+	_cadre_objectif.basculer()
 
 
 ## Le JOURNAL des messages du tour (vidé au début de chaque nouveau tour).

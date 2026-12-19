@@ -309,11 +309,23 @@ func _riviere(cible: Image, pos: Vector2i, carte: DonneesCarte, x: int, y: int) 
 
 
 ## Un tronçon de route vers chaque voisin qui a lui aussi une route, puis le carrefour.
+## Une DIAGONALE n'est pas dessinée quand les deux côtés qui l'encadrent (nord et est pour
+## le nord-est…) ont déjà une route : on passe par l'angle. Sinon, autour des colonies, un
+## réseau dense se couvrait de croix et devenait un grillage. (Le dessin seul change : la
+## route compte toujours pour le déplacement en diagonale.)
+const COTES_DES_DIAGONALES := [[0, 1], [1, 2], [2, 3], [3, 0]]
+
 func _routes_de_la_case(cible: Image, pos: Vector2i, carte: DonneesCarte, x: int, y: int) -> void:
+	var voisins: Array[bool] = []
 	for k in 8:
 		var d: Vector2i = DECALAGES[k]
-		if carte.dans_la_carte(x + d.x, y + d.y) and carte.route_en(x + d.x, y + d.y):
-			cible.blend_rect(_routes[k], RECT, pos)
+		voisins.append(carte.dans_la_carte(x + d.x, y + d.y) and carte.route_en(x + d.x, y + d.y))
+	for k in 8:
+		if not voisins[k]:
+			continue
+		if k >= 4 and voisins[COTES_DES_DIAGONALES[k - 4][0]] and voisins[COTES_DES_DIAGONALES[k - 4][1]]:
+			continue
+		cible.blend_rect(_routes[k], RECT, pos)
 	cible.blend_rect(_routes[8], RECT, pos)
 
 

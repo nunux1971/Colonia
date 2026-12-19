@@ -230,27 +230,39 @@ func _un_habitant(condition: Callable) -> bool:
 
 ## Le cadre de l'objectif : une FENÊTRE FLOTTANTE, au-dessus de tout (la carte, l'écran
 ## de la colonie, celui de l'Europe). On la déplace en la faisant glisser ; elle se
-## souvient de sa place. Un simple clic la replie (le titre seul) ou la déplie.
+## souvient de sa place. Un simple clic (ou la touche Tab) la RÉDUIT en un petit onglet
+## « Objectif 3/18 », qui ne gêne plus ; un clic sur l'onglet (ou Tab) la rouvre.
+## Réduite, elle le reste d'une partie à l'autre, même quand un nouvel objectif arrive
+## (l'onglet brille alors un instant).
 class Cadre extends PanelContainer:
 	var _titre: Label
 	var _consigne: Label
 	var _progres: Label
 	var replie := false
 	var _dernier_titre := ""
+	## Pour récrire le titre quand on réduit ou rouvre : le numéro, le total et le titre.
+	var _numero := 0
+	var _total := 0
+	var _nom := ""
+	var _style_ouvert: StyleBox
+	var _style_onglet: StyleBox
 	## Le glisser en cours : où la souris a appuyé (par rapport au cadre), et si elle a
 	## assez bougé pour que ce soit un déplacement plutôt qu'un clic.
 	var _prise := Vector2(-1, -1)
 	var _deplace := false
 
 	func _init() -> void:
-		add_theme_stylebox_override("panel", ThemeJeu.style_cadre(18))   # (le texte ne colle pas au bord)
+		_style_ouvert = ThemeJeu.style_cadre(18)       # (le texte ne colle pas au bord)
+		_style_onglet = ThemeJeu.style_cadre(8)
+		replie = bool(ThemeJeu.reglage("objectif_replie", false))
+		add_theme_stylebox_override("panel", _style_onglet if replie else _style_ouvert)
 		var place: Array = ThemeJeu.reglage("objectif_place", [10, MenuJeu.HAUTEUR + 8])
 		position = Vector2(float(place[0]), float(place[1]))
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		mouse_default_cursor_shape = Control.CURSOR_MOVE
-		tooltip_text = ("Faites glisser pour déplacer.  Clic : replier ou déplier.\n"
-				+ "(Menu Jeu → « Objectifs oui / non » pour le cacher.)")
+		tooltip_text = ("Faites glisser pour déplacer.  Clic ou Tab : réduire ou rouvrir.\n"
+				+ "(Menu Jeu → « Objectifs oui / non » pour le supprimer.)")
 		var pile := VBoxContainer.new()
 		pile.add_theme_constant_override("separation", 2)
 		pile.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -276,11 +288,8 @@ class Cadre extends PanelContainer:
 				_prise = e.position
 				_deplace = false
 			else:
-				if not _deplace:                  # un simple clic : replier / déplier
-					replie = not replie
-					_consigne.visible = not replie
-					_progres.visible = not replie and _progres.text != ""
-					reset_size()
+				if not _deplace:                  # un simple clic : réduire / rouvrir
+					basculer()
 				else:
 					ThemeJeu.enregistrer_reglage("objectif_place", [position.x, position.y])
 				_prise = Vector2(-1, -1)
@@ -290,6 +299,35 @@ class Cadre extends PanelContainer:
 				_deplace = true
 				position = _dans_l_ecran(position + e.position - _prise)
 			accept_event()
+
+	## Tab, partout (carte, colonie, Europe) : on lit la touche AVANT l'interface, sauf
+	## quand on écrit dans un champ de texte (le nom d'une colonie…).
+	func _input(e: InputEvent) -> void:
+		if not visible or not (e is InputEventKey) or not e.pressed or e.echo or e.keycode != KEY_TAB:
+			return
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus is LineEdit or focus is TextEdit:
+			return
+		basculer()
+		get_viewport().set_input_as_handled()
+
+	## Réduit en onglet, ou rouvre. Le choix est gardé dans les réglages.
+	func basculer() -> void:
+		replie = not replie
+		ThemeJeu.enregistrer_reglage("objectif_replie", replie)
+		_appliquer()
+
+	## Montre le cadre complet, ou le petit onglet.
+	func _appliquer() -> void:
+		add_theme_stylebox_override("panel", _style_onglet if replie else _style_ouvert)
+		if replie:
+			_titre.text = "Objectif %d/%d   (Tab)" % [_numero, _total]
+		else:
+			_titre.text = "Objectif %d / %d : %s" % [_numero, _total, _nom]
+		_consigne.visible = not replie
+		_progres.visible = not replie and _progres.text != ""
+		reset_size()
+		position = _dans_l_ecran(position)
 
 	## Jamais hors de l'écran (même après un changement de taille de fenêtre).
 	func _dans_l_ecran(p: Vector2) -> Vector2:
@@ -301,18 +339,14 @@ class Cadre extends PanelContainer:
 		_consigne.add_theme_font_size_override("font_size", ThemeJeu.taille_lecture())
 		_progres.add_theme_font_size_override("font_size", ThemeJeu.taille_lecture())
 		_consigne.custom_minimum_size.x = 640 if ThemeJeu.grand_texte() else 480
-		_titre.text = "Objectif %d / %d : %s" % [numero, total, titre]
+		_numero = numero
+		_total = total
+		_nom = titre
 		_consigne.text = consigne
-		_consigne.visible = not replie
 		_progres.text = progres
-		_progres.visible = not replie and progres != ""
-		# Un nouvel objectif : le cadre se déplie et brille un instant, pour qu'on le voie.
+		_appliquer()
+		# Un nouvel objectif : le cadre (ou l'onglet, s'il est réduit) brille un instant.
 		if titre != _dernier_titre:
 			_dernier_titre = titre
-			replie = false
-			_consigne.visible = true
-			_progres.visible = progres != ""
 			modulate = Color(1.6, 1.5, 1.0)
 			create_tween().tween_property(self, "modulate", Color.WHITE, 1.2)
-		reset_size()
-		position = _dans_l_ecran(position)

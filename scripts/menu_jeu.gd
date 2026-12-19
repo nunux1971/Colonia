@@ -46,7 +46,7 @@ func _ready() -> void:
 		["Plein écran oui / non", "F11", KEY_F11],
 		["Nouvelles des colonies oui / non", "", "rapport_colonies"],
 		["Conseils oui / non", "", "conseils"], ["Revoir tous les conseils", "", "revoir_conseils"],
-		["Objectifs oui / non", "", "objectifs"], ["Grand texte oui / non", "", "grand_texte"], [],
+		["Objectifs oui / non", "", "objectifs"], ["Objectif : réduire / rouvrir", "Tab", "objectif_reduire"], ["Grand texte oui / non", "", "grand_texte"], [],
 		["Déclarer l'indépendance…", "", "independance"], [],
 		["Se retirer (fin de partie et score)", "", "retirer"],
 		["Écran de titre", "F2", KEY_F2], ["Quitter le jeu", "", "quitter"],
@@ -159,6 +159,8 @@ func _executer(action: Variant) -> void:
 				jeu.basculer_conseils()
 			"objectifs":
 				jeu.basculer_objectifs()
+			"objectif_reduire":
+				jeu.reduire_objectif()
 			"grand_texte":
 				ThemeJeu.basculer_grand_texte()
 				jeu.afficher_message("Grand texte : %s." % ("oui" if ThemeJeu.grand_texte() else "non"))

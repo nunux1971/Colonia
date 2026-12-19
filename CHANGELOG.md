@@ -12,6 +12,24 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.21.0 — 19 décembre 2026 — une carte plus lisible
+
+### Une carte plus claire
+
+- Le chiffre de population est posé sur une petite plaque sombre bordée de la couleur
+  de la nation : lisible sur des toits de n'importe quelle couleur.
+- Les routes sont plus claires et plus étroites. Une diagonale n'est plus dessinée quand
+  les deux côtés de l'angle ont déjà une route : autour des colonies, le réseau ne fait
+  plus un grillage de croix. Seul le dessin change, pas les déplacements.
+- En vue 2.5D, le fanion d'une unité se colle contre la figurine au lieu de flotter dans
+  le coin de la case (les navires le gardent dans le coin).
+- La fenêtre de l'objectif se RÉDUIT en un petit onglet « Objectif 3/18 » d'un clic ou
+  avec la touche **Tab** (aussi : menu Jeu → « Objectif : réduire / rouvrir »), sur la
+  carte comme dans la colonie ou en Europe. Elle reste réduite d'une partie à l'autre, et
+  un nouvel objectif fait seulement briller l'onglet.
+
+Nouveau test : outils/test_objectif_onglet.tscn.
+
 ## 0.20.0 — 19 décembre 2026 — la vue 2.5D
 
 Un essai, à la manière des jeux « HD-2D » : la carte en relief, en lumière et en

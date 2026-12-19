@@ -694,11 +694,12 @@ def labour(graine):
 
 def routes():
     """9 calques : un tronçon du centre vers chacune des 8 directions (N E S O NE SE SO NO),
-    puis le carrefour. Une piste de terre avec deux ornières, aux bords tramés."""
+    puis le carrefour. Une piste de terre claire et plus étroite (5 à 6 pixels), avec deux ornières
+    et des bords tramés : un réseau de routes dense ne fait plus un grillage sombre."""
     c = T / 2 - 0.5
     bouts = [(c, -1.5), (T + 0.5, c), (c, T + 0.5), (-1.5, c),
              (T + 0.5, -1.5), (T + 0.5, T + 0.5), (-1.5, T + 0.5), (-1.5, -1.5)]
-    terre, bord, orniere, clair = (156, 122, 78), (120, 92, 56), (110, 82, 50), (186, 156, 110)
+    terre, bord, orniere, clair = (176, 148, 104), (146, 116, 76), (140, 110, 72), (200, 176, 130)
     b = bayer(T, T)
     images = []
     for k in range(9):
@@ -716,10 +717,10 @@ def routes():
                     if t_le_long < 0 or t_le_long > 1:
                         continue
                     d = abs((x - c) * vy - (y - c) * vx) / longueur
-                if d > 3.2 or (d > 2.4 and b[y, x] < 0.5):
+                if d > 2.8 or (d > 2.1 and b[y, x] < 0.5):
                     continue
-                col = bord if d > 2.0 else terre
-                if 0.6 < d < 1.4 and k != 8:
+                col = bord if d > 1.7 else terre
+                if 0.6 < d < 1.3 and k != 8:
                     col = orniere
                 if d < 0.5 and (x + y) % 3 == 0:
                     col = clair

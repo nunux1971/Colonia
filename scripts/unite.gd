@@ -53,6 +53,10 @@ const OUTILS_PAR_TRAVAIL := 20
 ## Le résultat est un AtlasTexture : un « morceau » d'une grande image. On le garde
 ## en cache pour ne pas le recréer à chaque image affichée.
 static var _cache_sprites := {}
+## En vue 2.5D, la figurine est debout et étroite : le fanion, dans le coin de la case,
+## semblait flotter à côté d'elle. On le rapproche alors de son épaule (voir _draw).
+## Les navires, qui remplissent leur case, gardent le fanion dans le coin.
+static var fanion_contre_la_figurine := false
 ## La place des navires et du canon dans unites.png (voir outils/generer_tuiles.py, unites()).
 const INDEX_UNITES := {"caravelle": 0, "artillerie": 6, "marchand": 7, "galion": 8, "corsaire": 9, "fregate": 10,
 		"chariot": 11, "tresor": 12, "vaisseau": 13}
@@ -512,14 +516,15 @@ func _draw() -> void:
 	# Fanion : un petit rectangle de la couleur de la nation, cerclé de noir.
 	# Il s'assombrit quand l'unité n'a plus de mouvements, comme dans l'original.
 	var couleur := couleur_nation if mouvements_restants > 0 else couleur_nation.darkened(0.55)
-	var fanion := Rect2(1, 1, 7, 9)
+	var coin := Vector2(5, 7) if fanion_contre_la_figurine and not est_navire() else Vector2.ZERO
+	var fanion := Rect2(coin + Vector2(1, 1), Vector2(7, 9))
 	draw_rect(fanion.grow(1), Color(0.06, 0.05, 0.04))
 	draw_rect(fanion, couleur)
-	draw_rect(Rect2(1, 1, 7, 1), couleur.lightened(0.35))   # reflet sur le haut
+	draw_rect(Rect2(fanion.position, Vector2(7, 1)), couleur.lightened(0.35))   # reflet sur le haut
 	# Une lettre blanche sur le fanion, comme dans l'original : T = au travail, F = fortifiée.
 	var lettre := lettre_ordres()
 	if lettre != "":
-		draw_string(ThemeJeu.charger_police(), Vector2(2, 9), lettre, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE, Color.WHITE)
+		draw_string(ThemeJeu.charger_police(), coin + Vector2(2, 9), lettre, HORIZONTAL_ALIGNMENT_LEFT, -1, ThemeJeu.PETITE, Color.WHITE)
 
 	# Navire : un petit carré par cale occupée, en haut à droite :
 	# blanc pour un passager, brun pour une marchandise.
