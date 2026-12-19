@@ -55,7 +55,8 @@ class Dessin:
         """Contour doux, puis une petite cour de terre battue sous le bâtiment, au bord
         tramé ; le ciel reste TRANSPARENT : le bâtiment se pose sur le sable de la ville
         (écran de colonie), comme dans l'original."""
-        a = np.array(self.im)
+        a = eclairer(np.array(self.im))
+        a = verdure(a)
         plein = a[:, :, 3] > 0
         g = np.zeros_like(plein)
         g[1:, :] |= plein[:-1, :]; g[:-1, :] |= plein[1:, :]
@@ -72,9 +73,141 @@ class Dessin:
                     continue
                 c = TERRE if (x * 7 + y * 3) % 11 else TERRE_O
                 fond[y, x] = (*c, 255)
+        # L'ombre portée (0.24.0) : le soleil vient d'en haut à gauche, chaque bâtiment
+        # jette son ombre sur la cour, à sa droite et à son pied.
+        haut_de = np.where(plein[:SOL - 1].any(axis=0))[0]
+        if len(haut_de):
+            debout = np.zeros(L, bool)
+            debout[haut_de] = True
+            for x in range(L):
+                portee = debout[max(0, x - 8):x].any() and not debout[x]
+                for y in range(SOL - 1, H):
+                    if fond[y, x, 3] == 0:
+                        continue
+                    pres = debout[x] and y <= SOL
+                    if portee or pres:
+                        fond[y, x, :3] = (fond[y, x, :3] * 0.74).astype(np.uint8)
         fond[bord] = (*CONTOUR, 255)
         fond[plein] = a[plein]
         return fond
+
+
+FEUILLAGE = [(52, 96, 44), (70, 122, 54), (96, 148, 66), (128, 172, 84)]
+
+
+def verdure(a):
+    """La VERDURE au pied des bâtiments (0.24.0), comme dans l'original : un buisson à
+    chaque coin du bâtiment, et parfois des brins d'herbe le long du mur. Le tirage dépend
+    du dessin lui-même : le même bâtiment a toujours les mêmes buissons."""
+    a = a.copy()
+    h, w = a.shape[:2]
+    r = random.Random(int(a[:, :, :3].sum()) % 100003)
+    rangee = a[SOL - 2, :, 3] > 0
+    colonnes = np.where(rangee)[0]
+    if len(colonnes) == 0:
+        return a
+    gauche, droite = int(colonnes.min()), int(colonnes.max())
+
+    def buisson(cx, largeur, hauteur):
+        for y in range(SOL - hauteur, SOL + 1):
+            for x in range(cx - largeur, cx + largeur + 1):
+                dx, dy = (x - cx) / (largeur + 0.5), (y - (SOL - hauteur / 2)) / (hauteur / 2 + 0.5)
+                if dx * dx + dy * dy > 1 or not (0 <= x < w and 0 <= y < h):
+                    continue
+                k = 3 if dx + dy < -0.7 else (2 if dx + dy < 0 else (1 if dx + dy < 0.7 else 0))
+                if r.random() < 0.15:
+                    k = max(0, k - 1)
+                a[y, x] = (*FEUILLAGE[k], 255)
+        for _ in range(largeur // 2):                                  # quelques fleurs
+            if r.random() < 0.4:
+                x, y = cx + r.randint(-largeur + 1, largeur - 1), SOL - r.randint(1, hauteur - 1)
+                if 0 <= x < w and a[y, x, 3]:
+                    a[y, x] = (*r.choice([(230, 90, 80), (240, 220, 110), (250, 246, 236)]), 255)
+
+    def arbre(cx, sapin):
+        """Un arbre DERRIÈRE le bâtiment : il ne pousse que sur les pixels encore vides."""
+        hauteur = r.randint(16, 24)
+        vide = a[:, :, 3] == 0
+        for y in range(SOL - 4, SOL + 1):                                 # le tronc
+            for x in (cx, cx + 1):
+                if 0 <= x < w and vide[y, x]:
+                    a[y, x] = (96, 66, 38, 255) if x == cx else (70, 46, 26, 255)
+        for y in range(SOL - hauteur, SOL - 3):
+            t = (y - (SOL - hauteur)) / (hauteur - 3)
+            demi = (1 + t * 5.5) if sapin else 6 * math.sin(math.pi * min(1, t * 1.1 + 0.05))
+            for x in range(int(cx - demi), int(cx + demi) + 2):
+                if not (0 <= x < w and vide[y, x]):
+                    continue
+                k = 3 if x < cx - demi / 3 else (2 if x < cx + demi / 3 else 1)
+                if sapin and (y - (SOL - hauteur)) % 4 == 3:
+                    k = 0
+                if r.random() < 0.12:
+                    k = max(0, k - 1)
+                a[y, x] = (*FEUILLAGE[k], 255)
+
+    # Un arbre d'un côté, s'il y a la place (ou à moitié caché derrière le toit).
+    if gauche >= 8 and r.random() < 0.7:
+        arbre(gauche - 3, r.random() < 0.4)
+    elif droite <= w - 9 and r.random() < 0.7:
+        arbre(droite + 2, r.random() < 0.4)
+    buisson(gauche + r.randint(0, 2), r.randint(4, 5), r.randint(5, 7))
+    buisson(droite - r.randint(0, 2), r.randint(4, 6), r.randint(5, 8))
+    # Des brins d'herbe au pied du mur, ici et là.
+    for x in range(gauche + 5, droite - 5):
+        if r.random() < 0.18 and a[SOL - 1, x, 3]:
+            a[SOL - 1, x] = (*FEUILLAGE[2], 255)
+            if r.random() < 0.5:
+                a[SOL - 2, x] = (*FEUILLAGE[3], 255)
+    return a
+
+
+# Les familles de couleurs, pour l'éclairage (voir eclairer).
+MURS = {RONDIN, RONDIN_O, RONDIN_C, CREPI, CREPI_O, BRIQUE, BRIQUE_O, BRIQUE_C, PIERRE, PIERRE_O, PIERRE_C}
+TOITS = {TUILE, TUILE_O, ARDOISE, ARDOISE_O, BARDEAU, BARDEAU_O}
+
+
+def eclairer(a):
+    """L'ÉCLAIRAGE des bâtiments (0.24.0), passé sur le dessin fini, sans changer sa
+    silhouette : le soleil vient d'en haut à gauche.
+    - sous l'avancée du toit, une bande d'ombre sur le haut du mur ;
+    - le bord droit des murs passe à l'ombre (le volume), le bord gauche s'éclaire ;
+    - le faîte des toits accroche la lumière ;
+    - chaque vitre a un reflet de ciel dans son coin haut gauche ;
+    - le pied des murs s'assombrit un peu, là où il touche le sol."""
+    a = a.copy()
+    h, w = a.shape[:2]
+    couleur = [[tuple(int(v) for v in a[y, x, :3]) if a[y, x, 3] else None for x in range(w)] for y in range(h)]
+
+    def fois(y, x, f):
+        a[y, x, :3] = np.clip(a[y, x, :3].astype(float) * f, 0, 255).astype(np.uint8)
+
+    for y in range(h):
+        for x in range(w):
+            c = couleur[y][x]
+            if c is None:
+                continue
+            dessus = couleur[y - 1][x] if y > 0 else None
+            dessus2 = couleur[y - 2][x] if y > 1 else None
+            if c in MURS:
+                if dessus in TOITS or dessus2 in TOITS:
+                    fois(y, x, 0.72)
+                elif x + 2 < w and (couleur[y][x + 1] not in MURS or couleur[y][x + 2] not in MURS) \
+                        and couleur[y][x + 1] != VITRE:
+                    fois(y, x, 0.8)
+                elif x > 0 and couleur[y][x - 1] is None:
+                    fois(y, x, 1.14)
+                if y >= SOL - 2:
+                    fois(y, x, 0.9)
+            elif c in TOITS:
+                if dessus is None:
+                    fois(y, x, 1.18)
+            elif c == VITRE:
+                gauche = couleur[y][x - 1] if x > 0 else None
+                if gauche != VITRE and dessus != VITRE:
+                    a[y, x, :3] = (176, 200, 222)
+                elif dessus != VITRE:
+                    a[y, x, :3] = (130, 152, 178)
+    return a
 
 
 # ====================================================================== architectures

@@ -12,6 +12,24 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.24.0 — 19 décembre 2026 — une ville plus vivante
+
+### L'écran de la colonie
+- Comme dans l'original, la verdure entoure les bâtiments : un buisson fleuri à chaque
+  coin, des brins d'herbe au pied des murs, et souvent un arbre (feuillu ou sapin) qui
+  dépasse derrière le toit.
+- Les bâtiments sont éclairés par un soleil venu d'en haut à gauche :
+  - une ombre sous l'avancée du toit, et un faîte qui prend la lumière ;
+  - le bord droit des murs à l'ombre, ce qui donne du volume ;
+  - un reflet de ciel dans les vitres ;
+  - une ombre portée sur la cour.
+- Le sable de la ville est moucheté de touffes d'herbe, de fleurs et de cailloux. Les rues
+  ont des ornières, un milieu bombé, des cailloux et une lisière d'herbe.
+- Au bas de la ville, sous la dernière rue, il y a maintenant un potager, un puits et un
+  verger.
+- L'entrepôt est fait de casiers de planches peintes (en bleu, et en vert pour ce que
+  vend la douane), avec un cadre en biseau et des clous, au lieu de cases unies.
+
 ## 0.23.0 — 19 décembre 2026 — des cavaliers et des canons plus beaux
 
 ### Graphismes

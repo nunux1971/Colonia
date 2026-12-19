@@ -306,26 +306,125 @@ RUES = (150, 315, 480)
 
 
 def sol_libre():
-    """Le sable de la ville (1010 × 630, dessiné à moitié puis doublé), et trois rues de
-    terre battue où passent les passants."""
+    """Le sable de la ville (1010 × 630, dessiné à moitié puis doublé) et trois rues de
+    terre où passent les passants.
+    0.24.0 : un sol plus vivant. Les rues ont des ornières, des cailloux et une lisière
+    d'herbe ; le sable est moucheté de touffes et de fleurs ; et la bande vide au bas de
+    la ville (sous la dernière rue) devient un potager et un verger clos, avec un puits."""
     w, h = 505, 315
     r = np.random.default_rng(5)
     a = np.zeros((h, w, 3), np.uint8)
     bruit = r.random((h, w))
-    sable = [(214, 190, 140), (226, 204, 156), (236, 218, 174), (244, 230, 192)]
+    sable = [(208, 186, 138), (220, 200, 152), (230, 212, 166), (238, 222, 180)]
     yy, xx = np.mgrid[0:h, 0:w]
     lisse = (np.sin(xx / 23.0) + np.sin(yy / 17.0 + xx / 41.0)) * 0.25 + 0.5
     niveau = np.clip(lisse * 0.7 + bruit * 0.3, 0, 0.999)
     a[:] = np.array(sable)[(niveau * 4).astype(int)]
+
+    # Comme dans l'original : le sable reste nu, seulement moucheté de touffes d'herbe,
+    # de quelques fleurs et de cailloux (la verdure est autour des bâtiments).
+    herbe = np.zeros((h, w), bool)
+    for _ in range(420):
+        x, y = r.integers(2, w - 2), r.integers(3, h - 1)
+        a[y, x] = (120, 146, 74); a[y - 1, x] = (138, 160, 84)
+        if r.random() < 0.5:
+            a[y, x + 1] = (104, 132, 66); a[y - 2, x] = (150, 170, 96)
+        herbe[y, x] = True
+    for _ in range(70):
+        x, y = r.integers(1, w - 1), r.integers(1, h - 1)
+        a[y, x] = [(214, 92, 74), (236, 206, 90), (244, 240, 228)][r.integers(0, 3)]
+    # Des cailloux sur la terre.
+    for _ in range(260):
+        x, y = r.integers(1, w - 1), r.integers(1, h - 1)
+        if not herbe[y, x]:
+            a[y, x] = (170, 156, 132); a[y, x - 1] = (196, 184, 160)
+
     for ligne in RUES:
         y0 = ligne // 2
         bord = y0 - 5 + 1.5 * np.sin(xx / 13.0 + y0)
         bas = y0 + 6 + 1.5 * np.sin(xx / 9.0 + 2 * y0)
         rue = (yy >= bord) & (yy <= bas)
         a[rue] = np.array([(170, 132, 88), (182, 144, 98)])[(bruit[rue] > 0.5).astype(int)]
+        # Le milieu, bombé, plus clair ; deux ornières de roues, plus sombres.
+        milieu = rue & (np.abs(yy - (bord + bas) / 2) < 1.0)
+        a[milieu] = (190, 154, 108)
+        for decal in (-2.6, 2.6):
+            orniere = rue & (np.abs(yy - ((bord + bas) / 2 + decal)) < 0.6) & (bruit > 0.12)
+            a[orniere] = (148, 112, 72)
         bords = rue & ~(np.roll(rue, 1, 0) & np.roll(rue, -1, 0))
         a[bords] = (146, 112, 74)
+        # La lisière : des brins d'herbe qui débordent sur le bord des rues.
+        for x in range(w):
+            for y_bord, sens in ((int(bord[0, x]) - 1, -1), (int(bas[0, x]) + 1, 1)):
+                if 0 <= y_bord < h and bruit[y_bord, x] < 0.45:
+                    a[y_bord, x] = (128, 150, 80)
+                    if bruit[y_bord, x] < 0.15 and 0 <= y_bord + sens < h:
+                        a[y_bord + sens, x] = (110, 138, 70)
+        for _ in range(90):                                  # des cailloux dans la rue
+            x = r.integers(1, w - 1)
+            y = int(r.uniform(bord[0, x] + 1, bas[0, x]))
+            a[y, x] = (204, 190, 166); a[y + 1, x] = (130, 100, 66)
+
+    # (Le mur de défense, posé par-dessus, commence vers y = 283 : on reste au-dessus.)
+    potager(a, r, 24, 254, 200, 22)
+    puits_du_sol(a, 250, 265)
+    potager(a, r, 290, 253, 112, 24, vergers=True)
     Image.fromarray(a, "RGB").resize((1010, 630), Image.NEAREST).save(os.path.join(OUT, "sol_ville_libre.png"))
+
+
+def potager(a, r, x0, y0, largeur, hauteur, vergers=False):
+    """Un potager clos d'une barrière de bois : des rangs de légumes (ou, en verger, des
+    pommiers en quinconce) sur la terre brune."""
+    terre = [(150, 112, 70), (136, 100, 62)]
+    for y in range(y0, y0 + hauteur):
+        for x in range(x0, x0 + largeur):
+            a[y, x] = terre[(x + y) % 2 == 0 and (x * 7 + y) % 5 == 0]
+    if not vergers:
+        legumes = [(92, 140, 56), (120, 164, 70), (176, 82, 60), (220, 180, 70)]
+        for i, y in enumerate(range(y0 + 3, y0 + hauteur - 2, 4)):
+            couleur = legumes[0] if i % 3 else legumes[(i // 3) % 2 + 2]
+            for x in range(x0 + 2, x0 + largeur - 2):
+                if (x + i) % 3:
+                    a[y, x] = legumes[1] if (x + i) % 3 == 1 else legumes[0]
+                    a[y - 1, x] = legumes[1] if r.random() < 0.3 else a[y - 1, x]
+                if i % 3 == 0 and x % 6 == 0:
+                    a[y, x] = couleur
+    else:
+        for j, y in enumerate(range(y0 + 12, y0 + hauteur, 13)):
+            for x in range(x0 + 8 + (j % 2) * 9, x0 + largeur - 6, 18):
+                for dy in range(-5, 1):
+                    for dx in range(-4, 5):
+                        if dx * dx / 16 + (dy + 2.5) ** 2 / 9 <= 1:
+                            a[y + dy - 2, x + dx] = (76, 128, 52) if dx + dy < -1 else (58, 104, 44)
+                a[y - 1:y + 2, x] = (96, 66, 38)
+                for k in range(3):
+                    a[y - 5 + r.integers(0, 4), x + r.integers(-3, 4)] = (206, 54, 42)
+    bois = (126, 88, 52)
+    for x in range(x0 - 1, x0 + largeur + 1):
+        for y in (y0 - 1, y0 + hauteur):
+            a[y, x] = bois
+            if (x - x0) % 5 == 0:
+                a[y - 1, x] = (152, 112, 70)
+    for y in range(y0 - 1, y0 + hauteur + 1):
+        a[y, x0 - 1] = bois; a[y, x0 + largeur] = bois
+    for y in range(y0 + hauteur // 2 - 2, y0 + hauteur // 2 + 3):    # la porte du potager
+        a[y, x0 + largeur] = (176, 140, 96)
+
+
+def puits_du_sol(a, cx, cy):
+    """Un puits de pierre, vu d'en haut, avec son seau."""
+    for y in range(cy - 7, cy + 8):
+        for x in range(cx - 7, cx + 8):
+            d = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
+            if d <= 7:
+                a[y, x] = (176, 170, 156) if d > 4.5 else ((40, 60, 90) if d <= 3.5 else (120, 114, 104))
+                if d > 4.5 and (x + y) % 3 == 0:
+                    a[y, x] = (146, 140, 128)
+    for y in range(cy - 5, cy + 6):                                # l'ombre, à droite
+        x = cx + 8
+        a[y, x] = (a[y, x] * 0.8).astype(np.uint8)
+    a[cy - 1:cy + 2, cx + 9:cx + 12] = (120, 84, 50)               # le seau
+    a[cy - 1, cx + 9:cx + 12] = (170, 170, 178)
 
 
 def generer():

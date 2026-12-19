@@ -1475,15 +1475,10 @@ func _entrepot(_r: Dictionary) -> Control:
 	ligne.add_theme_constant_override("separation", 3)
 	ligne.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zone.add_child(ligne)
-	var case_bleue := StyleBoxFlat.new()
-	case_bleue.bg_color = Color(0.28, 0.40, 0.78)
-	case_bleue.border_color = Color(0.62, 0.74, 1.0)
-	case_bleue.set_border_width_all(1)
-	# Les marchandises que la DOUANE vend toute seule : une case verte, bien visible.
-	var case_douane := StyleBoxFlat.new()
-	case_douane.bg_color = Color(0.20, 0.52, 0.30)
-	case_douane.border_color = Color(0.62, 0.95, 0.66)
-	case_douane.set_border_width_all(2)
+	# Chaque marchandise a son CASIER de planches peintes en bleu, comme l'entrepôt de
+	# l'original ; ce que la DOUANE vend toute seule est peint en vert, bien visible.
+	var case_bleue := _style_casier(Color8(64, 96, 178))
+	var case_douane := _style_casier(Color8(54, 132, 76))
 	var douane: bool = "douane" in colonie.construits
 	for bien in Regles.MARCHANDISES:
 		var fond := PanelContainer.new()
@@ -1510,6 +1505,49 @@ func _entrepot(_r: Dictionary) -> Control:
 				Color(1, 0.85, 0.3) if plein else Color.WHITE))
 		ligne.add_child(fond)
 	return zone
+
+
+static var _casiers := {}
+
+
+## Le style d'un casier de l'entrepôt (0.24.0) : des planches peintes avec leurs joints,
+## un cadre en biseau (lumière en haut à gauche), un clou à chaque coin. Dessiné ici, en
+## petits pixels doublés, plutôt que dans un fichier : une seule fonction pour les deux
+## couleurs.
+static func _style_casier(peinture: Color) -> StyleBoxTexture:
+	if not _casiers.has(peinture):
+		var t := 32
+		var im := Image.create_empty(t, t, false, Image.FORMAT_RGB8)
+		for y in t:
+			var f := 0.48 if y % 5 == 0 else (0.62 if int(y / 5.0) % 2 else 0.68)
+			for x in t:
+				var g := f * (0.92 if (x * 7 + y * 13) % 23 == 0 else 1.0)   # le veinage
+				im.set_pixel(x, y, peinture * g)
+		for k in t:
+			for e in 3:
+				im.set_pixel(k, e, peinture * 0.95)
+				im.set_pixel(e, k, peinture * 0.95)
+				im.set_pixel(k, t - 1 - e, peinture * 0.55)
+				im.set_pixel(t - 1 - e, k, peinture * 0.55)
+		for k in t:
+			im.set_pixel(k, 0, peinture.lightened(0.35))
+			im.set_pixel(0, k, peinture.lightened(0.35))
+			im.set_pixel(k, t - 1, peinture * 0.4)
+			im.set_pixel(t - 1, k, peinture * 0.4)
+		for k in range(3, t - 3):
+			im.set_pixel(k, 3, peinture * 0.4)          # l'ombre du cadre sur les planches
+			im.set_pixel(3, k, peinture * 0.45)
+		for c in [Vector2i(1, 1), Vector2i(t - 2, 1), Vector2i(1, t - 2), Vector2i(t - 2, t - 2)]:
+			im.set_pixelv(c, Color8(200, 200, 206))     # les clous
+		for i in 4:
+			im.set_pixel([0, t - 1, 0, t - 1][i], [0, 0, t - 1, t - 1][i], peinture * 0.75)
+		im.resize(t * 2, t * 2, Image.INTERPOLATE_NEAREST)
+		var st := StyleBoxTexture.new()
+		st.texture = ImageTexture.create_from_image(im)
+		st.set_texture_margin_all(6)
+		st.set_content_margin_all(3)
+		_casiers[peinture] = st
+	return _casiers[peinture]
 
 
 # ------------------------------------------------------------------ le cadre à trois onglets
