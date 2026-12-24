@@ -12,6 +12,28 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.26.0 — 24 décembre 2026 — l'écran tactile
+
+### L'écran tactile (Steam Deck…)
+- Nouveau réglage dans le menu Vue → « Écran tactile : géré par le jeu / par le
+  système ».
+  - Géré par le jeu (comme avant) : un toucher fait un clic, un glisser fait glisser,
+    et un appui long fait un clic droit.
+  - Géré par le système : c'est Godot qui change le doigt en souris, sans appui long.
+    C'est un recours si le doigt ne répond pas sur une machine.
+- Le journal (logs/godot.log) note les 40 premiers touchers et clics de la partie :
+  leur sorte, leur position, et si le système annonce un écran tactile. Cela permet de
+  voir ce que le Steam Deck envoie vraiment au jeu.
+
+Nouveau test : outils/test_tactile.tscn (un toucher sur l'écran et dans une fenêtre,
+l'appui long, le réglage « système »).
+
+### Corrections
+- Les filons de minerai n'apparaissent plus que dans les collines et les montagnes, comme
+  dans l'original : ni sur les cartes neuves, ni en surprise au défrichage. Un désert, une
+  toundra ou un marais donnent toujours un peu de minerai, mais sans filon. Dans une
+  sauvegarde, un filon mal placé (en plaine ou en forêt) disparaît au chargement.
+
 ## 0.25.0 — 19 décembre 2026 — la ville de trois quarts
 
 ### L'écran de la colonie

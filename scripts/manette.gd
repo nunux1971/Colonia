@@ -78,6 +78,7 @@ const DORE_VISE := Color(1.35, 1.15, 0.55)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Input.emulate_mouse_from_touch = tactile_systeme()
 	# Les fenêtres de Godot réagissent d'elles-mêmes à la manette (A = valider…) : avec
 	# nos clics inventés, un bouton serait activé deux fois. On retire donc la manette
 	# des actions « ui_ » : elle passe uniquement par ce fichier.
@@ -108,8 +109,11 @@ func _ready() -> void:
 ## Godot lui envoie les événements de la manette directement, et ils n'arrivaient jamais
 ## jusqu'ici — A ne fermait pas la fenêtre. L'état des boutons, lui, est toujours à jour.
 func _input(event: InputEvent) -> void:
+	_noter_entree(event)
 	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		get_viewport().set_input_as_handled()
+	elif tactile_systeme() and (event is InputEventScreenTouch or event is InputEventScreenDrag):
+		pass                               # Godot change lui-même le doigt en souris
 	elif event is InputEventScreenTouch:
 		_toucher(event)
 		get_viewport().set_input_as_handled()
@@ -119,6 +123,45 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.device != APPAREIL_INVENTE and mode_manette:
 		mode_manette = false               # la vraie souris reprend la main
 		_dessin.queue_redraw()
+
+
+## L'ÉCRAN TACTILE, deux façons (menu Vue) :
+## - « jeu » (d'ordinaire) : ce fichier change le doigt en souris, avec l'appui long pour
+##   le clic droit ;
+## - « système » : Godot fait la conversion lui-même (toucher = clic, glisser = glisser),
+##   sans appui long. Un recours si le doigt ne répond pas sur une machine (Steam Deck…).
+static func tactile_systeme() -> bool:
+	return bool(ThemeJeu.reglage("tactile_systeme", false))
+
+
+static func basculer_tactile() -> bool:
+	var oui := not tactile_systeme()
+	ThemeJeu.enregistrer_reglage("tactile_systeme", oui)
+	Input.emulate_mouse_from_touch = oui
+	return oui
+
+
+## Pour comprendre l'écran tactile sur une autre machine (le Steam Deck…) : les 40
+## premiers touchers et clics de la partie sont notés dans le journal (logs/godot.log),
+## avec leur sorte et leur appareil. On voit ainsi si le système envoie de vrais touchers,
+## ou s'il les change déjà en souris.
+var _entrees_notees := 0
+
+
+func _noter_entree(e: InputEvent) -> void:
+	if _entrees_notees >= 40:
+		return
+	if e is InputEventScreenTouch:
+		print("[tactile] toucher %s doigt %d en %s" % ["posé" if e.pressed else "levé", e.index, e.position])
+	elif e is InputEventMouseButton and e.device != APPAREIL_INVENTE:
+		print("[tactile] souris bouton %d %s en %s (appareil %d)" % [e.button_index,
+				"appuyé" if e.pressed else "relâché", e.position, e.device])
+	else:
+		return
+	_entrees_notees += 1
+	if _entrees_notees == 1:
+		print("[tactile] système d'affichage : %s, écran tactile annoncé : %s" % [
+				DisplayServer.get_name(), DisplayServer.is_touchscreen_available()])
 
 
 func _bouton(bouton: int, presse: bool) -> void:

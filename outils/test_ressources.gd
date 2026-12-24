@@ -54,6 +54,8 @@ func _ready() -> void:
 	var nouvelles := 0
 	var anciennes := 0
 	var cote_a_cote := 0
+	var minerai_a_plat := 0
+	var minerai_en_relief := 0
 	for graine in [11, 22, 33, 44, 55]:
 		carte.placer_ressources(graine)
 		nouvelles += _compter(carte).x
@@ -61,12 +63,29 @@ func _ready() -> void:
 			for x in carte.largeur:
 				if carte.ressource_en(x, y) > 0 and carte._ressource_autour(x, y, 1):
 					cote_a_cote += 1
+				if carte.ressource_en(x, y) > 0 and Regles.RESSOURCES[carte.ressource_en(x, y)]["bien"] == "Minerai":
+					if carte.relief_en(x, y) == 0:
+						minerai_a_plat += 1
+					else:
+						minerai_en_relief += 1
 		_ancienne_regle(carte, graine)
 		anciennes += _compter(carte).x
 	print("  ressources précieuses (5 cartes) : %d avant, %d maintenant" % [anciennes, nouvelles])
 	verifier("au moins moitié plus de ressources précieuses", nouvelles >= anciennes * 3 / 2,
 			"%d contre %d" % [nouvelles, anciennes])
 	verifier("jamais deux ressources côte à côte", cote_a_cote == 0, str(cote_a_cote))
+	verifier("les filons de minerai : seulement en collines et montagnes", minerai_a_plat == 0 and minerai_en_relief > 0,
+			"%d à plat, %d en relief" % [minerai_a_plat, minerai_en_relief])
+	# Une vieille sauvegarde avec un filon en plaine : il disparaît au chargement.
+	var plat := Vector2i(-1, -1)
+	for y in range(1, carte.hauteur - 1):
+		for x in carte.largeur:
+			if plat == Vector2i(-1, -1) and not carte.est_eau(x, y) and carte.relief_en(x, y) == 0:
+				plat = Vector2i(x, y)
+	carte.ressource[carte.indice(plat.x, plat.y)] = Regles.RESSOURCES.find(
+			Regles.RESSOURCES.filter(func(r: Dictionary) -> bool: return r.get("bien", "") == "Minerai")[0])
+	carte.nettoyer_ressources()
+	verifier("un ancien filon en plaine disparaît au chargement", carte.ressource_en(plat.x, plat.y) == 0)
 
 	# --- la surprise du défrichage, sur un herbage boisé (le tabac y pousse)
 	var ici := Vector2i(-1, -1)

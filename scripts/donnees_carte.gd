@@ -347,6 +347,11 @@ func ressources_possibles(x: int, y: int, precieuses_seulement := false) -> Arra
 			# ou des montagnes boisées, où l'on ne voit pas d'arbres).
 			if bien in ["Bois", "Fourrures"] and relief_en(x, y) > 0:
 				continue
+			# Un filon de minerai : seulement dans les collines et les montagnes, comme dans
+			# l'original (un désert, une toundra ou un marais donnent un peu de minerai,
+			# mais on n'y trouve pas de filon).
+			if bien == "Minerai" and relief_en(x, y) == 0:
+				continue
 			if rendement.has(bien):
 				possibles.append(k)
 	return possibles
@@ -409,7 +414,12 @@ func decouvrir_ressource(x: int, y: int, tirage: float, choix: float) -> int:
 func nettoyer_ressources() -> void:
 	for i in ressource.size():
 		var r := ressource[i]
-		if r > 0 and relief[i] > 0 and Regles.RESSOURCES[r]["bien"] in ["Bois", "Fourrures"]:
+		if r <= 0:
+			continue
+		var bien: String = Regles.RESSOURCES[r]["bien"]
+		if relief[i] > 0 and bien in ["Bois", "Fourrures"]:
+			ressource[i] = 0
+		elif relief[i] == 0 and bien == "Minerai":    # (0.26.0 : un filon hors du relief)
 			ressource[i] = 0
 
 
