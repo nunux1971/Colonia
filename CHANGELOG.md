@@ -12,6 +12,22 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.28.1 — 25 décembre 2026 — le trésor arrivé en Europe
+
+### Corrections
+- Quand un galion débarque un trésor en Europe, une fenêtre le dit clairement : le trésor
+  est arrivé sain et sauf, avec sa valeur, l'impôt du roi, ce que l'on gagne et le
+  nouveau total du trésor. Avant, une seule ligne parmi les nouvelles du tour le disait,
+  et on ne la voyait pas. La fenêtre passe par-dessus l'écran du port, qui s'ouvre en
+  même temps.
+- Quand le roi emporte le trésor depuis une colonie, une fenêtre fait aussi le compte :
+  la part du roi, ce que l'on gagne et le nouveau total.
+- Le convoi du trésor vendu en Europe restait dans la liste des unités, déjà détruit.
+  Cela pouvait provoquer des erreurs plus tard dans la partie. Il en est maintenant
+  retiré.
+
+Nouveau test : outils/test_tresor_europe.tscn.
+
 ## 0.28.0 — 25 décembre 2026 — un écran titre vivant, et les options
 
 ### L'écran titre

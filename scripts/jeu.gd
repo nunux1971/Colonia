@@ -1151,12 +1151,39 @@ func _proposer_transport_tresor(u: Unite, c: Colonie) -> void:
 		europe.tresor += u.valeur - part
 		Sons.jouer("or")
 		afficher_message("Le trésor part pour l'Europe : %d pièces d'or rejoignent notre trésor." % (u.valeur - part))
+		_annoncer("Le roi emporte le trésor", ("Les navires du roi emportent le trésor en Europe.\n\n" +
+				"Valeur du trésor : %d pièces d'or\n" +
+				"Part du roi : − %d\n" +
+				"Pour nous : + %d pièces d'or\n\n" +
+				"Notre trésor : %d pièces d'or.") % [u.valeur, part, u.valeur - part, europe.tresor], "Merci, Sire.")
 		retirer_unite(u)
 		mettre_a_jour_infos())
 	fenetre.confirmed.connect(fenetre.queue_free)
 	fenetre.canceled.connect(fenetre.queue_free)
 	add_child(fenetre)
 	fenetre.popup_centered()
+
+
+## L'annonce d'un trésor arrivé en Europe (0.28.0) : sa valeur, la part du roi, ce que
+## l'on gagne, et le nouveau total du trésor.
+## La fenêtre s'ouvre tout de suite (et non sur la carte, plus tard) : l'écran du port
+## d'Europe s'ouvre aussi à l'arrivée du navire, et elle passe par-dessus.
+func _annoncer_tresor_vendu(navire: Unite, valeur: int, impot: int, net: int) -> void:
+	Sons.jouer("or")
+	var f := AcceptDialog.new()
+	f.title = "Le trésor est arrivé à %s !" % Europe.port()
+	f.dialog_text = ("%s a débarqué le trésor à %s, sain et sauf.\n\n" +
+			"Valeur du trésor : %d pièces d'or\n" +
+			"Impôt du roi (%d %%) : − %d\n" +
+			"Pour nous : + %d pièces d'or\n\n" +
+			"Notre trésor : %d pièces d'or.") % [navire.nom(), Europe.port(), valeur, impot, valeur - net, net,
+			europe.tresor]
+	f.ok_button_text = "Magnifique !"
+	f.confirmed.connect(f.queue_free)
+	f.canceled.connect(f.queue_free)
+	add_child(f)
+	f.popup_centered()
+	mettre_a_jour_infos()
 
 
 ## Une unité attaque la case « cible » (voir combat.gd).
@@ -2838,6 +2865,14 @@ func fin_du_tour() -> void:
 			nouvelles.append(routes_commerciales.escale_europe(navire))
 	for texte in traversees["messages"]:
 		nouvelles.append(texte)
+	# (0.28.0) Un trésor vendu en Europe : une fenêtre le dit clairement (avant, une ligne
+	# parmi les nouvelles du tour, qu'on ne voyait pas). Le convoi quitte la partie.
+	for t in traversees["tresors"]:
+		var convoi: Unite = t[4]
+		unites.erase(convoi)
+		if is_instance_valid(convoi):
+			convoi.queue_free()
+		_annoncer_tresor_vendu(t[0], t[1], t[2], t[3])
 	# Les nations rivales jouent.
 	for texte in rivaux.tour():
 		nouvelles.append(texte)

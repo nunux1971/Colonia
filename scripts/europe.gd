@@ -387,6 +387,9 @@ func avancer_voyages() -> Dictionary:
 	var arrives_amerique: Array[Unite] = []
 	var arrives_europe: Array[Unite] = []
 	var messages: Array[String] = []
+	# Les trésors vendus : [navire, valeur, impôt en %, gain net, l'unité du convoi].
+	# (Le jeu annonce chaque vente dans une fenêtre, et retire l'unité de sa liste.)
+	var tresors: Array = []
 	for v in voyages.duplicate():
 		v["tours"] -= 1
 		if v["tours"] > 0:
@@ -403,9 +406,11 @@ func avancer_voyages() -> Dictionary:
 					var net: int = p.valeur - p.valeur * impot / 100
 					tresor += net
 					navire.cargaison.erase(p)
-					p.queue_free()
-					messages.append("Le trésor rapporte %d pièces d'or (impôt %d %%)." % [net, impot])
+					p.transporteur = null
+					tresors.append([navire, p.valeur, impot, net, p])
+					messages.append("Le trésor de %d pièces arrive à %s : il rapporte %d pièces d'or (impôt du roi : %d %%)." % [
+							p.valeur, port(), net, impot])
 		else:
 			arrives_amerique.append(navire)
 			messages.append("%s est de retour dans le Nouveau Monde." % navire.nom())
-	return {"amerique": arrives_amerique, "europe": arrives_europe, "messages": messages}
+	return {"amerique": arrives_amerique, "europe": arrives_europe, "messages": messages, "tresors": tresors}
