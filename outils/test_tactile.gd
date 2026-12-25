@@ -26,6 +26,20 @@ func _images(n: int) -> void:
 		await get_tree().process_frame
 
 
+## Comme _toucher, mais avec le numéro de doigt « index » (sur le Steam Deck, chaque
+## toucher a un numéro de plus : 1, 2, 3…).
+func _toucher_numero(ecran: Vector2, index: int) -> void:
+	var fenetre := get_viewport().get_final_transform() * ecran
+	for presse in [true, false]:
+		var e := InputEventScreenTouch.new()
+		e.index = index
+		e.position = fenetre
+		e.pressed = presse
+		Input.parse_input_event(e)
+		await _images(2)
+	await _images(1)
+
+
 ## Un doigt posé puis levé en « ecran » (coordonnées de l'écran principal, avant mise à
 ## l'échelle), comme l'envoie le système.
 func _toucher(ecran: Vector2, duree := 0.0) -> void:
@@ -91,6 +105,31 @@ func _tests() -> void:
 	await _images(2)
 	await _toucher(zone.get_global_rect().get_center(), Manette.APPUI_LONG + 0.2)
 	verifier("un appui long fait un clic droit", droits[0] == 1, "%d clic(s) droit(s)" % droits[0])
+
+	# 3 bis. (0.28.2) Les touchers numérotés 5, 6, 7… (le Steam Deck) : chacun appuie.
+	var appuis3 := [0]
+	var bouton3 := Button.new()
+	bouton3.text = "Essai 3"
+	bouton3.position = Vector2(500, 100)
+	bouton3.size = Vector2(120, 40)
+	bouton3.pressed.connect(func() -> void: appuis3[0] += 1)
+	add_child(bouton3)
+	await _images(2)
+	for n in [5, 6, 7]:
+		await _toucher_numero(bouton3.get_global_rect().get_center(), n)
+	verifier("des doigts numérotés 5, 6, 7 : trois appuis", appuis3[0] == 3, "%d appui(s)" % appuis3[0])
+	# Un deuxième doigt posé pendant le premier ne compte pas.
+	var centre3 := get_viewport().get_final_transform() * bouton3.get_global_rect().get_center()
+	var ailleurs := get_viewport().get_final_transform() * Vector2(20, 20)
+	for ev in [[8, centre3, true], [9, ailleurs, true], [9, ailleurs, false], [8, centre3, false]]:
+		var t := InputEventScreenTouch.new()
+		t.index = ev[0]
+		t.position = ev[1]
+		t.pressed = ev[2]
+		Input.parse_input_event(t)
+		await _images(2)
+	verifier("un deuxième doigt pendant le premier est ignoré", appuis3[0] == 4, "%d appui(s)" % appuis3[0])
+	bouton3.queue_free()
 
 	# 4. Le tactile « géré par le système » (menu Vue) : un toucher appuie UNE fois
 	#    (pas deux : le jeu ne double pas la conversion de Godot). Le réglage est remis.

@@ -12,6 +12,18 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.28.2 — 25 décembre 2026 — le tactile du Steam Deck
+
+### Corrections
+- L'écran tactile du Steam Deck ne répondait pas du tout. Le journal tiré du Deck a
+  montré pourquoi : les touchers arrivent bien, mais chacun avec un numéro de doigt de
+  plus (1, 2, 3…), alors que le jeu n'écoutait que le doigt n° 0.
+- Le jeu suit maintenant le premier doigt posé, quel que soit son numéro. Un deuxième
+  doigt posé en même temps est toujours ignoré. Si le départ d'un doigt a été manqué,
+  un nouveau toucher reprend la main au bout de 5 secondes.
+- (Le réglage « Écran tactile : géré par le système » ne pouvait pas aider sur le Deck :
+  Godot ne convertit lui aussi que le doigt n° 0.)
+
 ## 0.28.1 — 25 décembre 2026 — le trésor arrivé en Europe
 
 ### Corrections

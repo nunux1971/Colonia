@@ -645,14 +645,23 @@ func _maintenant() -> float:
 ## (Godot sait transformer seul le toucher en souris, mais sans appui long : cette
 ## conversion est coupée dans project.godot, et faite ici.)
 func _toucher(e: InputEventScreenTouch) -> void:
-	if e.index != 0:
-		return                             # un seul doigt compte
+	# Un seul doigt compte : le PREMIER posé. (0.28.2) On ne peut pas se fier à son numéro :
+	# sur le Steam Deck, chaque nouveau toucher reçoit un numéro de plus (1, 2, 3…), et le
+	# jeu, qui n'écoutait que le doigt n° 0, ignorait tout.
+	if e.pressed:
+		# Un deuxième doigt pendant que le premier est posé : ignoré. (Sauf si le premier est
+		# posé depuis plus de 5 secondes sans bouger : on a sans doute manqué son départ.)
+		if not _doigt.is_empty() and e.index != _doigt["index"] \
+				and (_doigt["glisse"] or Time.get_ticks_msec() - _doigt["debut"] < 5000):
+			return
+	elif _doigt.is_empty() or e.index != _doigt["index"]:
+		return
 	var ici := _vers_fenetre(e.position)
 	if mode_manette:
 		mode_manette = false
 		_dessin.queue_redraw()
 	if e.pressed:
-		_doigt = {"depart": ici, "debut": Time.get_ticks_msec(), "glisse": false, "long": false}
+		_doigt = {"depart": ici, "debut": Time.get_ticks_msec(), "glisse": false, "long": false, "index": e.index}
 		_curseur = ici
 		Input.warp_mouse(ici)
 		var m := InputEventMouseMotion.new()
@@ -672,7 +681,7 @@ func _toucher(e: InputEventScreenTouch) -> void:
 
 
 func _glisser_doigt(e: InputEventScreenDrag) -> void:
-	if e.index != 0 or _doigt.is_empty() or _doigt["long"]:
+	if _doigt.is_empty() or e.index != _doigt["index"] or _doigt["long"]:
 		return
 	var ici := _vers_fenetre(e.position)
 	if not _doigt["glisse"]:
