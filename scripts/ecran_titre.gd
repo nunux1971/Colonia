@@ -79,6 +79,8 @@ func _ready() -> void:
 	fond.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	fond.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(fond)
+	# (0.28.0) Par-dessus, l'illustration s'anime : étoiles, nuages, mouettes, reflets.
+	add_child(TitreAnime.new())
 
 	# Le titre en haut ; le menu en bas à droite, sur la mer (le galion reste visible à
 	# gauche). L'écran de choix de la partie, plus large, prend toute la largeur.
@@ -107,6 +109,7 @@ func _ready() -> void:
 	version.offset_top = -44
 	version.offset_bottom = -12
 	add_child(version)
+	_chronique()
 	_menu = _construire_menu()
 	_menu.size_flags_horizontal = Control.SIZE_SHRINK_END
 	pile.add_child(_menu)
@@ -115,6 +118,11 @@ func _ready() -> void:
 	_choix.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pile.add_child(_choix)
 	_construire_choix()
+	# Le titre et le menu apparaissent en fondu.
+	_menu.modulate.a = 0.0
+	var fondu := create_tween()
+	fondu.tween_interval(0.3)
+	fondu.tween_property(_menu, "modulate:a", 1.0, 0.8)
 
 
 # ================================================================== le titre
@@ -130,6 +138,7 @@ func _titre() -> Control:
 	logo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	logo.custom_minimum_size = logo.texture.get_size() * 2
 	logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	logo.material = _materiau_logo()
 	bloc.add_child(logo)
 	var sous_titre := Label.new()
 	sous_titre.text = "Le Nouveau Monde  ·  1492"
@@ -143,32 +152,127 @@ func _titre() -> Control:
 	return bloc
 
 
+## Le logo flotte doucement, et un reflet de lumière le traverse de temps en temps
+## (0.28.0). Un petit programme pour la carte graphique (shader), écrit ici.
+func _materiau_logo() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = """
+shader_type canvas_item;
+uniform vec2 taille = vec2(426.0, 81.0);
+void vertex() {
+	VERTEX.y += round(sin(TIME * 1.1) * 3.0);
+}
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	vec2 px = floor(UV * taille) / taille;          // sur la grille des pixels du logo
+	float bande = px.x - px.y * 0.35;
+	float pos = mod(TIME * 0.16, 1.0) * 2.6 - 0.8;   // un passage toutes les 6 secondes
+	float reflet = step(abs(bande - pos), 0.035);
+	COLOR = vec4(c.rgb + vec3(0.32, 0.28, 0.18) * reflet * c.a, c.a);
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	return m
+
+
+## En bas, au centre : une ligne de chronique (une date de la conquête du Nouveau Monde)
+## qui change toutes les huit secondes, en fondu.
+const CHRONIQUE := [
+	"1492 — Christophe Colomb atteint les Antilles.",
+	"1497 — Jean Cabot longe les côtes de Terre-Neuve.",
+	"1534 — Jacques Cartier explore le golfe du Saint-Laurent.",
+	"1565 — Les Espagnols fondent Saint-Augustin, en Floride.",
+	"1607 — Fondation de Jamestown, en Virginie.",
+	"1608 — Samuel de Champlain fonde Québec.",
+	"1620 — Le Mayflower accoste à Plymouth.",
+	"1682 — Cavelier de La Salle descend le Mississippi jusqu'à son embouchure.",
+	"1776 — Les treize colonies déclarent leur indépendance.",
+]
+
+
+func _chronique() -> void:
+	var ligne := Label.new()
+	ligne.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ligne.add_theme_color_override("font_color", ThemeJeu.CREME)
+	ligne.add_theme_color_override("font_shadow_color", Color(0.1, 0.05, 0.02))
+	ligne.add_theme_constant_override("shadow_offset_x", 2)
+	ligne.add_theme_constant_override("shadow_offset_y", 2)
+	ligne.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	ligne.offset_left = -500
+	ligne.offset_right = 500
+	ligne.offset_top = -44
+	ligne.offset_bottom = -12
+	ligne.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(ligne)
+	var i := [randi() % CHRONIQUE.size()]
+	ligne.text = CHRONIQUE[i[0]]
+	ligne.modulate.a = 0.0
+	var t := create_tween().set_loops()
+	t.tween_property(ligne, "modulate:a", 0.9, 1.2)
+	t.tween_interval(6.0)
+	t.tween_property(ligne, "modulate:a", 0.0, 1.2)
+	t.tween_callback(func() -> void:
+		i[0] = (i[0] + 1) % CHRONIQUE.size()
+		ligne.text = CHRONIQUE[i[0]])
+
+
 # ================================================================== le menu
 
+## Le menu (0.28.0, plus soigné) : « Nouvelle partie » et ses quatre façons de
+## commencer, puis la suite (charger, panthéon, options, quitter), séparées par un filet.
 func _construire_menu() -> Control:
 	var cadre := PanelContainer.new()
 	cadre.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cadre.add_theme_stylebox_override("panel", ThemeJeu.style_cadre_dore())   # le cadre doré
 	var pile := VBoxContainer.new()
-	pile.add_theme_constant_override("separation", 10)
-	pile.custom_minimum_size = Vector2(420, 0)
+	pile.add_theme_constant_override("separation", 8)
+	pile.custom_minimum_size = Vector2(460, 0)
 	cadre.add_child(pile)
+	pile.add_child(_entete("Nouvelle partie"))
 	# Une nouveauté : la partie d'initiation, pour apprendre en jouant.
 	var apprendre := _bouton("Apprendre à jouer (partie d'initiation)", _commencer_initiation)
 	apprendre.tooltip_text = ("Une petite carte, le niveau Initiation, les conseils et les objectifs guidés.\n"
 			+ "Votre navire emporte tout de suite un soldat, un pionnier, un fermier et un éclaireur.")
 	pile.add_child(apprendre)
 	# Comme dans l'original : trois façons de commencer.
-	pile.add_child(_bouton("Commencer dans un Nouveau Monde inconnu", _commencer_parcours.bind(2, false)))
-	pile.add_child(_bouton("Commencer en Amérique", _commencer_parcours.bind(0, false)))
+	pile.add_child(_bouton("Un Nouveau Monde inconnu", _commencer_parcours.bind(2, false)))
+	pile.add_child(_bouton("L'Amérique", _commencer_parcours.bind(0, false)))
 	pile.add_child(_bouton("Personnaliser le Nouveau Monde", _commencer_parcours.bind(1, true)))
+	pile.add_child(_filet())
 	var charger := _bouton("Charger une partie", _charger)
 	charger.disabled = not Sauvegarde.existe_une()
 	pile.add_child(charger)
 	pile.add_child(_bouton("Panthéon des gouverneurs", func() -> void: Pantheon.ouvrir(self)))
-	pile.add_child(_bouton("Plein écran / fenêtre  (F11)", ThemeJeu.basculer_plein_ecran))
+	var options := _bouton("Options", func() -> void: FenetreOptions.ouvrir(self))
+	options.tooltip_text = "Résolution, plein écran, images par seconde, taille de l'interface, effets d'image, vue 2.5D…"
+	pile.add_child(options)
 	pile.add_child(_bouton("Quitter", get_tree().quit))
 	return cadre
+
+
+## Un titre de section dans le menu, à l'encre sur le parchemin du cadre.
+func _entete(texte: String) -> Label:
+	var l := Label.new()
+	l.text = texte
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ThemeJeu.en_titre(l)
+	l.add_theme_color_override("font_color", ThemeJeu.ENCRE)
+	return l
+
+
+## Un filet doré entre deux groupes de boutons.
+func _filet() -> Control:
+	var f := ColorRect.new()
+	f.color = Color(0.62, 0.46, 0.2, 0.8)
+	f.custom_minimum_size = Vector2(0, 2)
+	var marge := MarginContainer.new()
+	marge.add_theme_constant_override("margin_left", 40)
+	marge.add_theme_constant_override("margin_right", 40)
+	marge.add_theme_constant_override("margin_top", 4)
+	marge.add_theme_constant_override("margin_bottom", 4)
+	marge.add_child(f)
+	return marge
 
 
 func _bouton(texte: String, action: Callable) -> Button:

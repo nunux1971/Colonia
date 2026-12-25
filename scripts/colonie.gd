@@ -44,6 +44,9 @@ var douane_garder := 50
 ## Le bâtiment en GRÈVE ce tour ("" = aucun) : une colonie très mécontente (satisfaction −3)
 ## s'arrête parfois de travailler. Voir Gouvernement.
 var greve := ""
+## Les ateliers qui manquaient de matière première au dernier tour (clé → vrai) : on
+## n'annonce une pénurie qu'au tour où elle COMMENCE (0.28.0), pas à chaque tour.
+var _penuries := {}
 
 ## Équipement d'une unité : déposé au stock quand elle entre, repris quand on l'équipe aux portes.
 const EQUIPEMENT_SOLDAT := 50       # mousquets : colon → soldat
@@ -332,6 +335,16 @@ func actualiser_alertes(carte: DonneesCarte, aux_portes: int) -> void:
 			alertes.append(["Marteaux", "Chantier bloqué : il faut %d habitants pour %s." % [p["pop"], p["nom"]]])
 		elif net["Marteaux"] <= 0:
 			alertes.append(["Marteaux", "Chantier à l'arrêt : personne ne fait de marteaux (bois + charpentier)."])
+	elif not projets_possibles(carte).is_empty():
+		alertes.append(["Marteaux", "Aucune construction en cours : choisissez-en une dans l'écran de la colonie."])
+	# Un atelier qui manque de matière première (le charpentier sans bois…).
+	for cle in r["batiments"]:
+		var entree: String = Regles.BATIMENTS[cle]["entree"]
+		var b: Array = r["batiments"][cle]
+		if entree != "" and not dans_batiment(cle).is_empty() and b[0] < b[1]:
+			alertes.append([entree, "%s : il manque %s (%d au lieu de %d)." % [nom_batiment(cle),
+					_du(entree), b[0], b[1]]])
+			break
 	if aux_portes > 0:
 		alertes.append(["portes", "%d unité%s attend%s vos ordres aux portes." % [aux_portes,
 				"s" if aux_portes > 1 else "", "ent" if aux_portes > 1 else ""]])
@@ -764,6 +777,7 @@ func tour(carte: DonneesCarte) -> Dictionary:
 		projet = possibles[0] if not possibles.is_empty() else ""
 	var naissances := 0
 	var r := rapport(carte)
+	evenements.append_array(_annoncer_penuries(r))
 	for bien in Regles.MARCHANDISES:
 		entrepot[bien] += r["net"][bien]
 	# Les filons d'argent s'épuisent à force d'être exploités.
@@ -840,12 +854,11 @@ func tour(carte: DonneesCarte) -> Dictionary:
 				else:
 					construits.append(projet)
 					evenements.append("%s a terminé : %s !" % [nom, p["nom"]])
-				# On passe au premier bâtiment qui reste à construire (sinon on continue).
-				var restants := projets_possibles(carte)
-				for cle in restants:
-					if not Regles.PROJETS[cle].has("unite"):
-						projet = cle
-						break
+				# (0.28.0) Le chantier S'ARRÊTE : c'est au joueur de choisir la suite. Avant,
+				# la colonie enchaînait d'elle-même sur un autre bâtiment.
+				projet = ""
+				if not projets_possibles(carte).is_empty():
+					evenements.append("%s ne construit plus rien : choisissez la prochaine construction dans l'écran de la colonie." % nom)
 
 	# Entrepôt plein : le surplus est perdu (sauf la nourriture).
 	var perdus: Array[String] = []
@@ -859,6 +872,62 @@ func tour(carte: DonneesCarte) -> Dictionary:
 	queue_redraw()
 	return {"evenements": evenements, "naissances": naissances, "croix": r["prod"]["Croix"],
 			"cloches": r["prod"]["Cloches"], "unite": unite_construite}
+
+
+## Les PÉNURIES (0.28.0) : un atelier où travaillent des colons, mais qui n'a pas assez de
+## matière première pour eux (un charpentier sans bois, un forgeron sans minerai…). On
+## l'annonce au tour où la pénurie commence, puis on se tait tant qu'elle dure.
+func _annoncer_penuries(r: Dictionary) -> Array[String]:
+	var annonces: Array[String] = []
+	var maintenant := {}
+	for cle in r["batiments"]:
+		var entree: String = Regles.BATIMENTS[cle]["entree"]
+		var b: Array = r["batiments"][cle]
+		if entree == "" or dans_batiment(cle).is_empty() or b[0] >= b[1]:
+			continue
+		maintenant[cle] = true
+		if not _penuries.has(cle):
+			var sortie := String(Regles.BATIMENTS[cle]["sortie"]).to_lower()
+			if b[0] == 0:
+				annonces.append("%s n'a plus %s : %s est à l'arrêt (plus %s)." % [nom, _de(entree),
+						_le(nom_batiment(cle)), _de(sortie)])
+			else:
+				annonces.append("%s manque %s : %s ne fait que %s au lieu de %d." % [nom, _de(entree),
+						_le(nom_batiment(cle)), _nombre(b[0], sortie), b[1]])
+	_penuries = maintenant
+	return annonces
+
+
+## « de bois », « d'outils » (en minuscules).
+static func _de(bien: String) -> String:
+	var mot := bien.to_lower()
+	return ("d'" if mot.left(1) in ["a", "e", "i", "o", "u", "h", "é"] else "de ") + mot
+
+
+## « du bois », « des outils », « des fourrures » (en minuscules).
+static func _du(bien: String) -> String:
+	var mot := bien.to_lower()
+	return ("des " if mot in ["fourrures", "outils", "mousquets", "cigares", "manteaux", "chevaux"] else "du ") + mot
+
+
+## Un bien au singulier quand il n'y en a qu'un (« 1 marteau », « 1 outil »).
+static func _nombre(n: int, bien: String) -> String:
+	var mot := bien.to_lower()
+	if n == 1 and (mot.ends_with("x") or mot.ends_with("s")) and mot != "bois":
+		mot = mot.left(mot.length() - 1)
+	return "%d %s" % [n, mot]
+
+
+## « la charpenterie », « l'atelier de tissage », « la forge » : le nom d'un bâtiment
+## avec son article. (Les noms de NIVEAUX : Charpenterie, Atelier de charpentier,
+## Scierie, Forge, Fonderie…) Masculins : atelier, comptoir, entrepôt ; sinon féminin.
+static func _le(nom_bat: String) -> String:
+	var mot := nom_bat.left(1).to_lower() + nom_bat.substr(1)
+	if mot.left(1) in ["a", "e", "i", "o", "u", "h", "é"]:
+		return "l'" + mot
+	if mot.begins_with("comptoir") or mot.begins_with("magasin"):
+		return "le " + mot
+	return "la " + mot
 
 
 ## Ce qu'un maître d'école enseigne, comme dans l'original : un petit criminel devient

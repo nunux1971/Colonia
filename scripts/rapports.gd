@@ -99,8 +99,12 @@ func terrain() -> void:
 		lignes.append("Forêt (bois et fourrures ; un pionnier peut la défricher, et y découvrir parfois du tabac, du coton, de la canne ou un filon).")
 	var r := c.ressource_en(case.x, case.y)
 	if r > 0:
-		lignes.append("Ressource : %s (production de %s doublée)." % [Regles.RESSOURCES[r]["nom"],
-				String(Regles.RESSOURCES[r]["bien"]).to_lower()])
+		if c.ressource_sous_foret(case.x, case.y):
+			lignes.append("Ressource : %s, cachée sous la forêt : un pionnier doit défricher pour la cultiver (puis production de %s doublée)." % [
+					Regles.RESSOURCES[r]["nom"], String(Regles.RESSOURCES[r]["bien"]).to_lower()])
+		else:
+			lignes.append("Ressource : %s (production de %s doublée)." % [Regles.RESSOURCES[r]["nom"],
+					String(Regles.RESSOURCES[r]["bien"]).to_lower()])
 	match c.fleuve_en(case.x, case.y):
 		1: lignes.append("Rivière : déplacement trois fois plus rapide le long de l'eau ; +1 nourriture et +1 aux autres productions.")
 		2: lignes.append("Grand fleuve : déplacement trois fois plus rapide le long de l'eau ; +2 nourriture et +1 aux autres productions.")

@@ -134,7 +134,7 @@ static func tactile_systeme() -> bool:
 	return bool(ThemeJeu.reglage("tactile_systeme", false))
 
 
-static func basculer_tactile() -> bool:
+func basculer_tactile() -> bool:
 	var oui := not tactile_systeme()
 	ThemeJeu.enregistrer_reglage("tactile_systeme", oui)
 	Input.emulate_mouse_from_touch = oui

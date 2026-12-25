@@ -55,6 +55,7 @@ func _ready() -> void:
 		["Statut européen (port de %s)" % Europe.port(), "E", KEY_E], ["Trouver une colonie…", "", "trouver"], [],
 		["Zoom avant", "Z", "zoom+"], ["Zoom arrière", "X", "zoom-"], [],
 		["Centrer sur l'unité active", "C", KEY_C], ["Aide (toutes les touches)", "H", KEY_H], [],
+		["Options d'affichage…", "", "options"],
 		["Effets d'image : complets / légers / aucun", "", "effets"],
 		["Écran tactile : géré par le jeu / par le système", "", "tactile"],
 		["Vue 2.5D oui / non (essai)", "", "vue_25d"],
@@ -172,6 +173,8 @@ func _executer(action: Variant) -> void:
 				jeu.basculer_vue_25d()
 			"qualite_25d":
 				jeu.changer_qualite_25d()
+			"options":
+				FenetreOptions.ouvrir(jeu, jeu)
 			"tactile":
 				jeu.afficher_message("Écran tactile : %s." % ("géré par le système (sans appui long)"
 						if Manette.basculer_tactile() else "géré par le jeu (appui long = clic droit)"))

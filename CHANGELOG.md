@@ -12,6 +12,100 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.28.0 — 25 décembre 2026 — un écran titre vivant, et les options
+
+### L'écran titre
+- L'illustration du galion au couchant s'anime, en gros pixels comme elle :
+  - des étoiles scintillent et des nuages passent ;
+  - des mouettes traversent le ciel ;
+  - le soleil palpite et ses reflets étincellent sur la mer ;
+  - des vaguelettes passent ;
+  - les bords sont légèrement assombris, et le menu se lit mieux.
+- Le logo flotte doucement, et un reflet de lumière le traverse de temps en temps.
+- Le menu est plus soigné, avec deux groupes séparés par un filet doré :
+  - « Nouvelle partie » et ses quatre façons de commencer ;
+  - charger, panthéon, Options et quitter.
+- Le menu apparaît en fondu.
+- En bas, une ligne de chronique change toutes les huit secondes : une date de la
+  conquête du Nouveau Monde (1492, Colomb ; 1608, Champlain fonde Québec…).
+
+### Les options
+- Nouveau bouton « Options » sur l'écran titre, aussi dans le menu Vue en partie
+  (« Options d'affichage… »). Chaque choix s'applique tout de suite et reste gardé.
+- Affichage :
+  - le mode : fenêtre, plein écran, ou plein écran exclusif ;
+  - la résolution de la fenêtre, parmi celles qui tiennent sur l'écran ;
+  - la synchronisation verticale ;
+  - les images par seconde au plus : 30, 60, 90, 120, 144 ou sans limite (30 ou 60
+    économisent la batterie du Steam Deck) ;
+  - la taille de l'interface, de 75 % à 150 %.
+- Graphismes :
+  - les effets d'image ;
+  - la vue 2.5D, et sa qualité ;
+  - la nouvelle échelle de rendu de la vue 2.5D (100, 75 ou 50 %, pour les petites
+    machines) ;
+  - le grand texte.
+- F11 passe toujours du plein écran à la fenêtre. La fenêtre reprend alors la
+  résolution choisie.
+
+Nouveau test : outils/test_options.tscn (il remet les réglages du joueur comme avant).
+
+### Corrections
+- L'unité active est toujours au-dessus des autres unités de sa case. Une unité restée
+  « devant » d'une ancienne sélection (un navire revenu d'Europe, une unité capturée)
+  ne passe plus par-dessus.
+- L'unité active ne disparaît plus une fois sur deux en clignotant, ce qui laissait voir
+  surtout l'unité du dessous. Elle reste visible, s'éclaire au rythme du clignotement, et
+  porte un anneau doré à ses pieds.
+
+
+### Les sentinelles montent à bord
+- Comme dans l'original : dans une de vos colonies, une unité en sentinelle monte d'elle-
+  même à bord d'un navire au port qui a de la place. Cela arrive :
+  - quand le navire entre au port ;
+  - quand on met l'unité en sentinelle (touche S, menu de l'unité, ou dans l'écran de
+    la colonie) alors qu'un navire y est déjà ;
+  - à chaque fin de tour, si un navire attend au port.
+- Un trésor ne monte que sur un galion. Un navire plein n'embarque personne. Une unité
+  fortifiée (F) reste à terre : c'est elle qui garde la colonie.
+
+Nouveaux tests : outils/test_unite_active.tscn, outils/test_sentinelles_bord.tscn.
+
+## 0.27.0 — 25 décembre 2026 — de la canne à sucre, des chantiers qui s'arrêtent
+
+### Les ressources des cartes
+- La canne à sucre était bien trop rare : 3 ou 4 par carte, souvent loin. Les cultures
+  sauvages (canne, tabac, coton) ne poussent que sur une terre dégagée de leur terrain,
+  et la plupart de ces terres sont boisées au départ.
+- Une terre dégagée qui peut porter une culture en reçoit maintenant une une fois sur
+  quatre (au lieu d'une sur dix).
+- Une culture peut aussi se cacher SOUS LA FORÊT d'une terre plate de son terrain : de
+  la canne dans une savane ou un marécage boisés, du tabac dans un herbage, du coton dans
+  une plaine ou une prairie. Elle ne donne rien tant que c'est boisé. Le panneau et
+  l'écran de la colonie le disent (« sous la forêt : à défricher »). Une fois la forêt
+  défrichée par un pionnier, elle double la production, et un message l'annonce.
+- En moyenne, une carte a maintenant une dizaine de cannes à sucre au lieu de 3 ou 4.
+  La forêt garde surtout son gibier et ses chênes.
+- La canne pousse sur la savane et le marécage, donc plutôt au sud. Cela ne vaut que pour
+  les nouvelles parties : une sauvegarde garde ses ressources.
+
+### Les colonies
+- Une construction terminée ARRÊTE le chantier : la colonie n'enchaîne plus d'elle-même
+  sur un autre bâtiment, ni sur une autre unité. Le message de fin de tour le dit
+  (« Port-Royal ne construit plus rien : choisissez la prochaine construction »), et une
+  alerte reste sur la carte tant que rien n'est choisi. Dans l'écran de la colonie,
+  l'onglet Construction propose « Choisir une construction ». Les marteaux produits
+  entre-temps sont gardés en réserve.
+- Un atelier qui manque de matière première l'annonce en fin de tour : un charpentier
+  sans bois, un forgeron sans minerai, un distillateur sans sucre…
+  - « Port-Royal n'a plus de bois : la maison du charpentier est à l'arrêt (plus de
+    marteaux). »
+  - « Port-Royal manque de bois : la scierie ne fait que 2 marteaux au lieu de 6. »
+- Ce message ne vient qu'au tour où la pénurie commence, pas à chaque tour. Pendant la
+  pénurie, une alerte reste sur la carte.
+
+Nouveau test : outils/test_chantier_penurie.tscn.
+
 ## 0.26.0 — 24 décembre 2026 — l'écran tactile
 
 ### L'écran tactile (Steam Deck…)

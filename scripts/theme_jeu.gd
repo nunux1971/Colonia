@@ -138,17 +138,16 @@ static func appliquer_plein_ecran(oui: bool) -> void:
 static func basculer_plein_ecran() -> void:
 	if Engine.is_embedded_in_editor():
 		return
-	var oui := not plein_ecran()
-	appliquer_plein_ecran(oui)
-	enregistrer_reglage("plein_ecran", oui)
+	# (0.28.0) Passe par les options : la fenêtre reprend la résolution choisie.
+	Options.appliquer_mode("fenetre" if plein_ecran() else "plein_ecran")
 
 
 ## À appeler une fois, au démarrage, avant de construire l'interface.
 static func appliquer() -> void:
-	# Le plein écran, selon le réglage du joueur (oui par défaut). Lancé depuis l'éditeur
-	# dans la fenêtre intégrée de Godot, le jeu reste dans cette fenêtre.
-	if reglage("plein_ecran", true) != plein_ecran():
-		appliquer_plein_ecran(reglage("plein_ecran", true))
+	# Le mode de la fenêtre (plein écran par défaut), la résolution, la synchronisation
+	# verticale, la limite d'images et la taille de l'interface : voir options.gd. Lancé
+	# depuis l'éditeur dans la fenêtre intégrée de Godot, le jeu reste dans cette fenêtre.
+	Options.appliquer()
 	# Le titre de la fenêtre : quand on lance le jeu depuis l'éditeur, Godot y ajoute
 	# « (DEBUG) ». En le redonnant nous-mêmes, on remplace le titre entier.
 	DisplayServer.window_set_title(ProjectSettings.get_setting("application/config/name", "Colonia"))

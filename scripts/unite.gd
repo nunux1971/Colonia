@@ -447,7 +447,10 @@ func debarquer(passager: Unite, case_cible: Vector2i) -> void:
 	queue_redraw()
 
 
-## Le clignotement : toutes les 0,3 s environ, l'unité sélectionnée apparaît / disparaît.
+## Le clignotement : toutes les 0,3 s environ, l'unité sélectionnée s'éclaire. (Avant la
+## 0.28.0, elle DISPARAISSAIT une fois sur deux, comme dans l'original : sur une case à
+## plusieurs unités, on voyait alors surtout celle du dessous. Elle reste maintenant
+## toujours visible, au-dessus, avec un anneau doré à ses pieds.)
 func _process(_delta: float) -> void:
 	# Les navires se balancent doucement sur la houle (chacun à son rythme).
 	# Pendant un déplacement à terre : on alterne les deux images de la marche.
@@ -479,8 +482,8 @@ func _process(_delta: float) -> void:
 ## _draw est appelé par Godot quand on a demandé queue_redraw().
 ## Les coordonnées sont relatives à l'unité : (0, 0) = coin haut-gauche de sa case.
 func _draw() -> void:
-	if not _visible_clignotement:
-		return
+	# Le temps « éclairé » du clignotement de l'unité active.
+	var eclat := Color(1.45, 1.38, 1.15) if selectionnee and not _visible_clignotement else Color.WHITE
 	# draw_set_transform : tout ce qu'on dessine ensuite est décalé (ici, de la houle).
 	if _houle != 0:
 		draw_set_transform(Vector2(0, _houle))
@@ -491,17 +494,22 @@ func _draw() -> void:
 		draw_set_transform(Vector2(16, 29), 0.0, Vector2(1.0, 0.28))
 		draw_circle(Vector2.ZERO, 12.0, Color(0, 0, 0, 0.25))
 		draw_set_transform(Vector2.ZERO)
+	if selectionnee:
+		# L'anneau doré de l'unité active, à ses pieds (il palpite avec le clignotement).
+		draw_set_transform(Vector2(16, 28 if not est_navire() else 27), 0.0, Vector2(1.0, 0.32))
+		draw_arc(Vector2.ZERO, 14.0, 0.0, TAU, 28, Color(1.0, 0.85, 0.3, 0.95 if _visible_clignotement else 0.55), 3.0)
+		draw_set_transform(Vector2(0, _houle))
 	if _pas == 0:
-		draw_texture_rect_region(dessin.atlas, Rect2(0, 0, TAILLE, TAILLE), dessin.region)
+		draw_texture_rect_region(dessin.atlas, Rect2(0, 0, TAILLE, TAILLE), dessin.region, eclat)
 	else:
 		# L'image du pas : le haut du corps (lignes 0 à 21) est soulevé d'un pixel, les
 		# jambes (ou les sabots, les roues) restent au sol : elles paraissent allongées.
 		var coupe := 22.0
 		var source := dessin.region
 		draw_texture_rect_region(dessin.atlas, Rect2(0, -1, TAILLE, coupe),
-				Rect2(source.position, Vector2(TAILLE, coupe)))
+				Rect2(source.position, Vector2(TAILLE, coupe)), eclat)
 		draw_texture_rect_region(dessin.atlas, Rect2(0, coupe - 1, TAILLE, TAILLE - coupe + 1),
-				Rect2(source.position + Vector2(0, coupe - 1), Vector2(TAILLE, TAILLE - coupe + 1)))
+				Rect2(source.position + Vector2(0, coupe - 1), Vector2(TAILLE, TAILLE - coupe + 1)), eclat)
 	if MATS.has(type):
 		# Le pavillon de la nation flotte en haut du mât (noir pour le corsaire).
 		var pavillon := Color(0.08, 0.08, 0.08) if type == "corsaire" else couleur_nation

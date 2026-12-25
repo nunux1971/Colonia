@@ -765,6 +765,8 @@ func appliquer_qualite(niveau: String) -> void:
 	# d'escaliers qui scintillent ; avec l'alpha-to-coverage des shaders, le contour découpé
 	# des dessins est lissé aussi. (Pas de FXAA ni de TAA : ils flouteraient le pixel art.)
 	_vue_3d.msaa_3d = Viewport.MSAA_4X if haute else (Viewport.MSAA_DISABLED if basse else Viewport.MSAA_2X)
+	# L'échelle de rendu (0.28.0, menu Options) : moins de pixels 3D à calculer.
+	_vue_3d.scaling_3d_scale = Options.echelle_3d()
 
 
 ## Menu Vue : haute → moyenne → basse → haute… (gardé dans les réglages). Renvoie le

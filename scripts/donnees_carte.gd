@@ -362,6 +362,14 @@ func ressources_possibles(x: int, y: int, precieuses_seulement := false) -> Arra
 ## en a davantage, surtout des précieuses (tabac, coton, canne, minerai, argent) : une case
 ## qui peut en porter une en reçoit une une fois sur dix, et quand le choix existe, les
 ## précieuses passent trois fois sur quatre devant les chênes et le gibier.
+## 0.27.0 : les CULTURES sauvages (canne à sucre, tabac, coton) ne poussent que sur une
+## terre dégagée de leur terrain, et ces terres sont rares (la plupart sont boisées) : on
+## n'en voyait que 3 ou 4 de canne par carte, souvent loin. Une terre dégagée qui peut
+## porter une culture en reçoit maintenant une une fois sur quatre. Et une culture peut
+## aussi se cacher SOUS LA FORÊT d'une terre plate de son terrain (de la canne dans une
+## savane boisée…) : elle compte une fois la forêt défrichée.
+const CHANCE_CULTURE := 0.25
+
 func placer_ressources(graine: int) -> void:
 	ressource.resize(largeur * hauteur)
 	ressource.fill(0)
@@ -373,16 +381,46 @@ func placer_ressources(graine: int) -> void:
 			if possibles.is_empty():
 				continue
 			var precieuses: Array[int] = []
+			var culture := false
 			for k in possibles:
 				if Regles.RESSOURCES[k]["bien"] in BIENS_PRECIEUX:
 					precieuses.append(k)
-			if hasard.randf() > (0.10 if not precieuses.is_empty() else 0.07):
+				if Regles.RESSOURCES[k]["bien"] in Regles.CULTURES:
+					culture = true
+			# La culture cachée sous la forêt : une possibilité de plus, à égalité avec les
+			# chênes et le gibier (pas devant eux : la forêt garde surtout son gibier).
+			var cachee := culture_sous_foret(x, y)
+			if cachee > 0:
+				possibles.append(cachee)
+			var chance := CHANCE_CULTURE if culture else (0.10 if not precieuses.is_empty() else 0.07)
+			if hasard.randf() > chance:
 				continue
 			# Pas deux ressources côte à côte.
 			if _ressource_autour(x, y, 1):
 				continue
 			var choix := precieuses if not precieuses.is_empty() and hasard.randf() < 0.75 else possibles
 			ressource[indice(x, y)] = choix[hasard.randi_range(0, choix.size() - 1)]
+
+
+## La culture sauvage qui peut se cacher sous la forêt de (x, y) : celle de son terrain,
+## sur une terre plate et boisée (canne à sucre dans une savane ou un marécage boisés,
+## tabac dans un herbage, coton dans une plaine ou une prairie). 0 s'il n'y en a pas.
+func culture_sous_foret(x: int, y: int) -> int:
+	if not foret_en(x, y) or relief_en(x, y) > 0:
+		return 0
+	var bien: String = Regles.TERRAINS.get(terrain_en(x, y), {}).get("bien", "")
+	if not bien in Regles.CULTURES:
+		return 0
+	for k in range(1, Regles.RESSOURCES.size()):
+		if Regles.RESSOURCES[k].get("bien", "") == bien:
+			return k
+	return 0
+
+
+## Une culture qui attend sous les arbres : elle ne donne rien tant qu'on n'a pas défriché.
+func ressource_sous_foret(x: int, y: int) -> bool:
+	var r := ressource_en(x, y)
+	return r > 0 and foret_en(x, y) and Regles.RESSOURCES[r]["bien"] in Regles.CULTURES
 
 
 ## Une ressource à « rayon » cases ou moins de (x, y) ?

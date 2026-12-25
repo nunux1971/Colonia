@@ -260,6 +260,7 @@ func _ready() -> void:
 		afficher_message("%s attend vos ordres." % u.nom())
 	ecran_colonie.acheter_chantier = acheter_chantier
 	ecran_colonie.vente_douane = vente_douane
+	ecran_colonie.sentinelle_posee = embarquer_sentinelles_en
 	ecran_europe = EcranEurope.new()
 	couche.add_child(ecran_europe)
 	ecran_europe.ferme.connect(_sur_ecran_ferme)
@@ -747,9 +748,14 @@ func unite_rivale_en(case: Vector2i) -> Unite:
 
 
 func selectionner(u: Unite) -> void:
-	if unite_active:
+	if unite_active and is_instance_valid(unite_active):
 		unite_active.selectionnee = false
-		unite_active.z_index = 0
+	# Toutes les unités repassent au niveau 0 (0.28.0) : une unité restée « devant » (un
+	# navire revenu d'Europe, une unité capturée… qui n'avaient pas été désélectionnés
+	# par ici) passait devant l'unité active, sur la même case.
+	for n in conteneur_unites.get_children():
+		if n is Unite:
+			(n as Unite).z_index = 0
 	unite_active = u
 	if u:
 		if u.type in ["pionnier", "eclaireur", "chariot", "artillerie", "tresor"]:
@@ -851,6 +857,46 @@ func est_menace(u: Unite) -> bool:
 	if u.proprietaire == "roi" or u.type == "corsaire":
 		return true
 	return rivaux.etat.has(u.proprietaire) and rivaux.etat[u.proprietaire]["posture"] == "guerre"
+
+
+## L'EMBARQUEMENT DES SENTINELLES (0.28.0), comme dans l'original : dans une de nos
+## colonies, une unité en sentinelle monte d'elle-même à bord d'un navire au port qui a
+## de la place (un trésor : seulement sur un galion). Appelé quand un navire entre au
+## port, quand on met une unité en sentinelle, et à chaque fin de tour. Renvoie le
+## message (vide si personne n'est monté) ; « annoncer » : l'afficher aussi.
+func embarquer_sentinelles_en(case: Vector2i, annoncer := true) -> String:
+	var colonie := colonie_en(case)
+	if colonie == null or colonie.proprietaire != "":
+		return ""
+	var navires: Array[Unite] = []
+	for n in unites:
+		if n.est_navire() and n.case == case and not n.est_a_bord() and not n.vers_europe:
+			navires.append(n)
+	if navires.is_empty():
+		return ""
+	var montes: Array[String] = []
+	var bord := ""
+	for u in unites.duplicate():
+		if u.est_navire() or u.est_a_bord() or not u.sentinelle or u.case != case:
+			continue
+		for n in navires:
+			if n.places_libres() > 0 and (u.type != "tresor" or n.type == "galion"):
+				u.sentinelle = false
+				n.embarquer(u)
+				montes.append(u.nom())
+				bord = n.nom().to_lower()
+				break
+	if montes.is_empty():
+		return ""
+	if unite_active and unite_active.est_a_bord():
+		selectionner(unite_suivante())
+	actualiser_visibilite()
+	var texte := "%s : %s monte%s à bord (%s)." % [colonie.nom, ", ".join(montes),
+			"nt" if montes.size() > 1 else "", bord if navires.size() == 1 else "navires au port"]
+	if annoncer:
+		afficher_message(texte)
+	mettre_a_jour_infos()
+	return texte
 
 
 ## Les sentinelles se réveillent si une menace est à côté (à 2 cases pour un navire, qui
@@ -1036,12 +1082,17 @@ func deplacer_unite(u: Unite, direction: Vector2i, manuel: bool) -> bool:
 			u.debarquer(p, cible)
 		# Une fois descendus à l'écran, ils se rangent dans la colonie (cachés sur la carte).
 		u.quand_arrive(actualiser_visibilite)
+		var message := ""
 		if passagers.is_empty():
-			afficher_message("%s entre dans le port de %s. Ouvrez la colonie pour charger ou décharger."
-					% [u.nom(), port.nom])
+			message = "%s entre dans le port de %s. Ouvrez la colonie pour charger ou décharger." % [u.nom(), port.nom]
 		else:
-			afficher_message("%s entre dans le port de %s : %d passager%s débarque%s." % [u.nom(), port.nom,
-					passagers.size(), "s" if passagers.size() > 1 else "", "nt" if passagers.size() > 1 else ""])
+			message = "%s entre dans le port de %s : %d passager%s débarque%s." % [u.nom(), port.nom,
+					passagers.size(), "s" if passagers.size() > 1 else "", "nt" if passagers.size() > 1 else ""]
+		# (0.28.0) Les sentinelles de la colonie montent à bord d'elles-mêmes.
+		var montes := embarquer_sentinelles_en(cible, false)
+		if montes != "":
+			message += " " + montes
+		afficher_message(message)
 	if u.type == "tresor" and colonie_en(cible):
 		# La question attend que le convoi soit entré dans la colonie à l'écran.
 		var arrivee := colonie_en(cible)
@@ -2586,6 +2637,7 @@ func avancer_travail(u: Unite) -> String:
 			# La quantité dépend de la forêt : 10 fois ce qu'elle donnerait par tour à un
 			# bûcheron (au moins 20) ; on la calcule AVANT d'abattre les arbres.
 			var bois := maxi(20, 10 * int(Regles.rendement_case(carte, x, y).get("Bois", 0)))
+			var cachee := carte.ressource_sous_foret(x, y)
 			carte.retirer_foret(x, y)
 			message = "Forêt défrichée."
 			# Une surprise (0.19.0) : la terre dégagée révèle parfois une ressource précieuse.
@@ -2594,6 +2646,11 @@ func avancer_travail(u: Unite) -> String:
 			if trouvee > 0:
 				surprise = " Surprise : sous les arbres, on découvre %s !" % Regles.RESSOURCES[trouvee].get("un", "une ressource")
 				Sons.jouer("fanfare", -6.0)
+			elif cachee:
+				# (0.27.0) La culture qui attendait sous les arbres est enfin cultivable.
+				var un: String = Regles.RESSOURCES[carte.ressource_en(x, y)].get("un", "la ressource")
+				surprise = " %s peut maintenant être cultivé%s !" % [un.left(1).to_upper() + un.substr(1),
+						"e" if un.begins_with("de la") else ""]
 			var proche: Colonie = null
 			for c in colonies:
 				var d := maxi(absi(c.case.x - x), absi(c.case.y - y))
@@ -2818,6 +2875,11 @@ func fin_du_tour() -> void:
 	# Les sentinelles qui voient un ennemi approcher se réveillent.
 	for texte in _reveiller_sentinelles():
 		nouvelles.append(texte)
+	# Les sentinelles d'une colonie où un navire attend au port montent à bord.
+	for c in colonies:
+		var montes := embarquer_sentinelles_en(c.case, false)
+		if montes != "":
+			nouvelles.append(montes)
 	# Les unités qui ont un « aller à » poursuivent leur route.
 	# (duplicate : un navire qui part pour l'Europe quitte la liste pendant qu'on la parcourt.)
 	for u in unites.duplicate():
@@ -3435,6 +3497,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			unite_active.mouvements_restants = 0
 			unite_active.queue_redraw()
 			afficher_message("%s monte la garde (sentinelle)." % unite_active.nom())
+			embarquer_sentinelles_en(unite_active.case)
 			selectionner(unite_suivante())
 		elif event.keycode in [KEY_P, KEY_L]:
 			commencer_travail(false)
@@ -3675,7 +3738,8 @@ func ouvrir_menu_ordres(case: Vector2i) -> void:
 				u.annuler_ordres()
 				u.sentinelle = true
 				u.queue_redraw()
-				_apres_ordre(u, "%s monte la garde (sentinelle)." % u.nom()))
+				_apres_ordre(u, "%s monte la garde (sentinelle)." % u.nom())
+				embarquer_sentinelles_en(u.case))
 		if u.type == "eclaireur" and not u.explorer:
 			ajouter.call("Explorer automatiquement", func() -> void:
 				u.annuler_ordres()

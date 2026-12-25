@@ -109,6 +109,10 @@ outils/                  générateurs Python des graphismes et des sons, et les
   test_vue_25d.tscn        la vue 2.5D du jeu : allumer, éteindre, viser la bonne case
   test_objectif_onglet.tscn  réduire / rouvrir l'objectif (Tab), le fanion en vue 2.5D
   test_tactile.tscn        l'écran tactile : toucher, appui long, réglage « système »
+  test_chantier_penurie.tscn  le chantier qui s'arrête, les pénuries annoncées une fois
+  test_options.tscn        l'écran titre animé, la fenêtre des options
+  test_unite_active.tscn   l'unité active toujours au-dessus des autres de sa case
+  test_sentinelles_bord.tscn  les sentinelles d'une colonie montent à bord des navires au port
   test_tresor_capture.tscn un convoi de trésor capturé pendant une question
   apercu_fleuves.tscn      trois cartes entières en PNG
   simulation_a…d.tscn      un joueur automatique joue une partie entière (1492-1850) et

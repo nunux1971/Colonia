@@ -286,7 +286,8 @@ func survoler(case: Vector2i) -> void:
 		lignes.append("Aménagée : " + ", ".join(amenagements))
 	var r := carte.ressource_en(case.x, case.y)
 	if r > 0:
-		lignes.append("Ressource : %s" % Regles.RESSOURCES[r]["nom"])
+		lignes.append("Ressource : %s%s" % [Regles.RESSOURCES[r]["nom"],
+				" (sous la forêt : à défricher)" if carte.ressource_sous_foret(case.x, case.y) else ""])
 	var rendement := Regles.rendement_case(carte, case.x, case.y)
 	var produits := PackedStringArray()
 	for bien in rendement:

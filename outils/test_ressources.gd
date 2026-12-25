@@ -56,6 +56,7 @@ func _ready() -> void:
 	var cote_a_cote := 0
 	var minerai_a_plat := 0
 	var minerai_en_relief := 0
+	var cannes := 0
 	for graine in [11, 22, 33, 44, 55]:
 		carte.placer_ressources(graine)
 		nouvelles += _compter(carte).x
@@ -63,6 +64,8 @@ func _ready() -> void:
 			for x in carte.largeur:
 				if carte.ressource_en(x, y) > 0 and carte._ressource_autour(x, y, 1):
 					cote_a_cote += 1
+				if carte.ressource_en(x, y) > 0 and Regles.RESSOURCES[carte.ressource_en(x, y)]["bien"] == "Sucre":
+					cannes += 1
 				if carte.ressource_en(x, y) > 0 and Regles.RESSOURCES[carte.ressource_en(x, y)]["bien"] == "Minerai":
 					if carte.relief_en(x, y) == 0:
 						minerai_a_plat += 1
@@ -74,6 +77,25 @@ func _ready() -> void:
 	verifier("au moins moitié plus de ressources précieuses", nouvelles >= anciennes * 3 / 2,
 			"%d contre %d" % [nouvelles, anciennes])
 	verifier("jamais deux ressources côte à côte", cote_a_cote == 0, str(cote_a_cote))
+	# 0.27.0 : la canne à sucre était bien trop rare (3 ou 4 par carte).
+	print("  canne à sucre (5 cartes) : %d" % cannes)
+	verifier("de la canne à sucre sur chaque carte (au moins 8 en moyenne)", cannes >= 8 * 5, "%d sur 5 cartes" % cannes)
+	# Une culture sous la forêt n'est cultivable qu'une fois la forêt défrichée.
+	carte.placer_ressources(11)              # (la boucle a fini sur l'ancienne règle)
+	var sous_bois := Vector2i(-1, -1)
+	for y in range(1, carte.hauteur - 1):
+		for x in carte.largeur:
+			if sous_bois == Vector2i(-1, -1) and carte.ressource_sous_foret(x, y):
+				sous_bois = Vector2i(x, y)
+	verifier("des cultures cachées sous la forêt", sous_bois != Vector2i(-1, -1))
+	if sous_bois != Vector2i(-1, -1):
+		var bien: String = Regles.RESSOURCES[carte.ressource_en(sous_bois.x, sous_bois.y)]["bien"]
+		verifier("… qui ne donnent rien tant que c'est boisé",
+				not Regles.rendement_case(carte, sous_bois.x, sous_bois.y).has(bien))
+		carte.retirer_foret(sous_bois.x, sous_bois.y)
+		verifier("… et donnent double une fois défrichées", not carte.ressource_sous_foret(sous_bois.x, sous_bois.y)
+				and int(Regles.rendement_case(carte, sous_bois.x, sous_bois.y).get(bien, 0)) >= 4,
+				str(Regles.rendement_case(carte, sous_bois.x, sous_bois.y)))
 	verifier("les filons de minerai : seulement en collines et montagnes", minerai_a_plat == 0 and minerai_en_relief > 0,
 			"%d à plat, %d en relief" % [minerai_a_plat, minerai_en_relief])
 	# Une vieille sauvegarde avec un filon en plaine : il disparaît au chargement.

@@ -54,6 +54,9 @@ var activer_unite := Callable()
 var acheter_chantier := Callable()
 ## Jeu.vente_douane(bien, n, vendre) : la somme d'une vente par la douane (et la vente).
 var vente_douane := Callable()
+## Une unité mise en sentinelle aux portes : le jeu la fait monter à bord d'un navire au
+## port, s'il y en a un avec de la place (Jeu.embarquer_sentinelles_en).
+var sentinelle_posee := Callable()
 ## L'onglet affiché dans le cadre du bas à droite, comme les trois boutons de l'original :
 ## "production" (la maison), "unites" (le mousquet), "construction" (le marteau).
 var _onglet := "production"
@@ -428,7 +431,10 @@ func _menu_ordres(u: Unite) -> void:
 		ajouter.call("Sentinelle", func() -> void:
 			u.annuler_ordres()
 			u.sentinelle = true
-			_apres("%s monte la garde (sentinelle)." % u.nom()))
+			var montes := ""
+			if sentinelle_posee.is_valid():
+				montes = sentinelle_posee.call(u.case, false)
+			_apres(montes if montes != "" else "%s monte la garde (sentinelle)." % u.nom()))
 	if u.fortifie or u.sentinelle or not u.chemin.is_empty() or u.travail != "" or u.vers_europe:
 		ajouter.call("Annuler les ordres", func() -> void:
 			u.annuler_ordres()
@@ -965,7 +971,9 @@ func _case(d: Vector2i, r: Dictionary) -> Control:
 	if carte.foret_en(c.x, c.y):
 		zone.tooltip_text += "\nForêt : du bois et des fourrures. Un pionnier peut la défricher pour cultiver."
 	if carte.ressource_en(c.x, c.y) > 0:
-		zone.tooltip_text += "\nRessource : %s (production doublée)." % Regles.RESSOURCES[carte.ressource_en(c.x, c.y)]["nom"]
+		zone.tooltip_text += ("\nRessource : %s (sous la forêt : un pionnier doit défricher pour la cultiver)."
+				if carte.ressource_sous_foret(c.x, c.y) else "\nRessource : %s (production doublée).") \
+				% Regles.RESSOURCES[carte.ressource_en(c.x, c.y)]["nom"]
 		if Regles.RESSOURCES[carte.ressource_en(c.x, c.y)]["bien"] == "Argent":
 			zone.tooltip_text += "\nLe filon s'épuise : encore %d tours d'exploitation." % carte.reserve_filon(c.x, c.y)
 	if d != Vector2i.ZERO and colonie.habitant_sur(d) == null:
@@ -1743,7 +1751,21 @@ func _vue_construction(r: Dictionary) -> Control:
 	var possibles := colonie.projets_possibles(carte)
 	if colonie.projet == "" or not Regles.PROJETS.has(colonie.projet):
 		pile.add_child(_titre_onglet("Construction"))
-		pile.add_child(_texte_onglet("Tout est construit !", Color.WHITE))
+		if possibles.is_empty():
+			pile.add_child(_texte_onglet("Tout est construit !", Color.WHITE))
+			return pile
+		# (0.28.0) Après une construction, le chantier s'arrête : on choisit la suite ici.
+		pile.add_child(_texte_onglet("Aucune construction en cours (%d marteaux en réserve)." % colonie.marteaux,
+				Color(1, 0.85, 0.3)))
+		var choisir := MenuButton.new()
+		choisir.text = "Choisir une construction"
+		choisir.flat = false
+		for i in possibles.size():
+			choisir.get_popup().add_item(Regles.PROJETS[possibles[i]]["nom"], i)
+		choisir.get_popup().id_pressed.connect(func(i: int) -> void:
+			colonie.projet = possibles[i]
+			_apres("Nouveau chantier : %s." % Regles.PROJETS[possibles[i]]["nom"]))
+		pile.add_child(choisir)
 		return pile
 	var p: Dictionary = Regles.PROJETS[colonie.projet]
 	pile.add_child(_titre_onglet("En construction : %s" % p["nom"]))
