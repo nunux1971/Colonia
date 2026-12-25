@@ -138,6 +138,10 @@ class RenduSansDecors extends RenduCarte:
 func activer() -> void:
 	if not construite:
 		_construire()
+	# Une fenêtre qui change de taille change aussi la finesse de la vue 3D (voir
+	# appliquer_qualite).
+	if not get_tree().root.size_changed.is_connected(_taille_changee):
+		get_tree().root.size_changed.connect(_taille_changee)
 	active = true
 	jeu.carte_sprite.texture = _texture_sans_decors
 	_couche.visible = true
@@ -765,8 +769,16 @@ func appliquer_qualite(niveau: String) -> void:
 	# d'escaliers qui scintillent ; avec l'alpha-to-coverage des shaders, le contour découpé
 	# des dessins est lissé aussi. (Pas de FXAA ni de TAA : ils flouteraient le pixel art.)
 	_vue_3d.msaa_3d = Viewport.MSAA_4X if haute else (Viewport.MSAA_DISABLED if basse else Viewport.MSAA_2X)
-	# L'échelle de rendu (0.28.0, menu Options) : moins de pixels 3D à calculer.
-	_vue_3d.scaling_3d_scale = Options.echelle_3d()
+	# L'échelle de rendu (0.28.0, menu Options) : moins de pixels 3D à calculer. Et (0.29.0)
+	# sur un grand écran, la vue 3D est calculée à la VRAIE résolution de l'écran (×2 en 4K),
+	# et non à celle du jeu (1600 × 1000 points) puis agrandie : bien plus fine. (Au plus ×2 ;
+	# en qualité basse, on reste à la résolution du jeu.)
+	var plafond := 1.0 if basse else 2.0
+	_vue_3d.scaling_3d_scale = clampf(Options.echelle_3d() * maxf(1.0, Options.echelle_effective()), 0.25, plafond)
+
+
+func _taille_changee() -> void:
+	appliquer_qualite(qualite)
 
 
 ## Menu Vue : haute → moyenne → basse → haute… (gardé dans les réglages). Renvoie le

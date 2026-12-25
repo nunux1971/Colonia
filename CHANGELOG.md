@@ -12,6 +12,32 @@ l'écran de titre et dans l'aide (H). À chaque version publiée, on ajoute une 
 
 ---
 
+## 0.29.0 — 25 décembre 2026 — les grands écrans (1440p, 4K)
+
+### L'échelle de l'écran
+- Le jeu est dessiné pour 1600 × 1000 points. Sur un grand écran, chaque point devient
+  plusieurs pixels : en 4K, Godot agrandissait ×2,16, ce qui donnait des pixels
+  inégaux, un dessin et une police moins nets.
+- Le réglage « Taille de l'interface » devient « Échelle de l'écran » (menu Options) :
+  - **Automatique** (par défaut) : le plus grand multiple ENTIER qui tient dès que
+    l'écran le permet. En 4K, c'est ×2 : chaque point fait exactement 2 × 2 pixels, et
+    les pixels et la police sont parfaitement nets. On voit aussi un peu plus de carte.
+    Sur un écran juste un peu plus grand que le jeu (1440p, 1080p), on remplit l'écran
+    comme avant. Sur un écran plus petit (Steam Deck), on réduit pour que tout tienne.
+  - **Remplir l'écran** : toute la place, avec un agrandissement exact (×1,44 en
+    2560 × 1440, ×2,16 en 4K). C'est un peu moins net.
+  - **×1, ×2… pixels nets** : un multiple entier au choix, tant que le jeu y tient. Un
+    petit multiple montre plus de carte.
+- L'échelle est recalculée quand la fenêtre change de taille.
+- L'ancien réglage pouvait agrandir l'interface au point qu'elle ne tienne plus à
+  l'écran. Ce n'est plus possible.
+
+### La vue 2.5D sur grand écran
+- La vue 3D est maintenant calculée à la vraie résolution de l'écran, jusqu'à ×2 (en 4K :
+  3840 × 2160), et non plus à celle du jeu puis agrandie : relief, figurines et ombres
+  sont bien plus fins. L'échelle de rendu des options s'applique par-dessus. En qualité
+  basse, on reste à la résolution du jeu, pour les petites machines.
+
 ## 0.28.2 — 25 décembre 2026 — le tactile du Steam Deck
 
 ### Corrections

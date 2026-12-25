@@ -55,14 +55,18 @@ static func ouvrir(parent: Node, jeu: Jeu = null) -> AcceptDialog:
 			maxi(0, Options.IMAGES.find(Options.images_max())),
 			func(i: int) -> void: Options.appliquer_images_max(Options.IMAGES[i]),
 			"30 ou 60 : la batterie dure plus longtemps (Steam Deck, portable).")
-	_ligne(grille, "Taille de l'interface",
-			Options.ECHELLES.map(func(e: float) -> String: return "%d %%" % roundi(e * 100)),
-			maxi(0, Options.ECHELLES.find(Options.echelle_interface())),
+	var echelles := Options.echelles_possibles()
+	_ligne(grille, "Échelle de l'écran", echelles.map(func(e: Array) -> String: return e[1]),
+			maxi(0, echelles.map(func(e: Array) -> String: return e[0]).find(Options.echelle_ecran())),
 			func(i: int) -> void:
-				Options.appliquer_echelle_interface(Options.ECHELLES[i])
+				Options.appliquer_echelle_ecran(echelles[i][0])
+				if jeu and jeu.vue_25d:
+					jeu.vue_25d.appliquer_qualite(jeu.vue_25d.qualite)
 				f.reset_size.call_deferred()
 				f.move_to_center.call_deferred(),
-			"Agrandit ou réduit tout ce qui est dessiné : plus grand sur un petit écran, plus petit sur un très grand.")
+			"Le jeu est dessiné pour 1600 × 1000 points. Sur un grand écran (2560 × 1440, 4K…), chaque point devient\n"
+			+ "plusieurs pixels : un multiple entier (×2 en 4K) donne les pixels les plus nets ; « Remplir l'écran »\n"
+			+ "prend toute la place, un peu moins net. Un petit multiple montre plus de carte.")
 
 	# ---------------------------------------------------------------- graphismes
 	var grille2 := _section(pile, "Graphismes")

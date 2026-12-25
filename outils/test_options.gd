@@ -7,11 +7,11 @@
 ## Lancer la scène outils/test_options.tscn (F6).
 extends Node
 
-const CLES := ["mode_ecran", "plein_ecran", "resolution", "vsync", "images_max", "echelle_interface",
+const CLES := ["mode_ecran", "plein_ecran", "resolution", "vsync", "images_max", "echelle_ecran",
 		"echelle_3d", "effets", "vue_25d", "qualite_25d"]
 ## Les valeurs par défaut, pour remettre un réglage que le joueur n'avait pas encore.
 const DEFAUTS := {"mode_ecran": "", "plein_ecran": true, "resolution": [1600, 1000], "vsync": true,
-		"images_max": 0, "echelle_interface": 1.0, "echelle_3d": 1.0, "effets": "complets",
+		"images_max": 0, "echelle_ecran": "auto", "echelle_3d": 1.0, "effets": "complets",
 		"vue_25d": false, "qualite_25d": "haute"}
 var echecs := 0
 var _sauvegarde := {}
@@ -36,7 +36,7 @@ func _ready() -> void:
 	for cle in CLES:
 		ThemeJeu.enregistrer_reglage(cle, _sauvegarde[cle])
 	Engine.max_fps = int(ThemeJeu.reglage("images_max", 0))
-	get_tree().root.content_scale_factor = float(ThemeJeu.reglage("echelle_interface", 1.0))
+	Options.appliquer_echelle_ecran(str(ThemeJeu.reglage("echelle_ecran", "auto")))
 	print("=== %s ===" % ("TOUT EST BON" if echecs == 0 else "%d ÉCHEC(S)" % echecs))
 	get_tree().quit()
 
@@ -91,9 +91,18 @@ func _titre() -> void:
 		# 0 mode, 1 résolution, 2 vsync, 3 images, 4 interface, 5 effets, 6 vue, 7 qualité, 8 échelle 3D, 9 grand texte
 		_choisir(listes[3], Options.IMAGES.find(60))
 		verifier("60 images par seconde au plus", Engine.max_fps == 60 and Options.images_max() == 60)
-		_choisir(listes[4], Options.ECHELLES.find(1.25))
-		verifier("l'interface à 125 %", is_equal_approx(get_tree().root.content_scale_factor, 1.25)
-				and is_equal_approx(Options.echelle_interface(), 1.25))
+		_choisir(listes[4], 1)
+		verifier("l'échelle « remplir l'écran » (gardée)", Options.echelle_ecran() == "ajustee")
+		# Le calcul de l'échelle, pour des écrans qu'on n'a pas ici :
+		# 4K → ajustement 2,16 ; 2560 × 1440 → 1,44 ; Steam Deck (1280 × 800) → 0,8.
+		verifier("4K, automatique : ×2, pixels nets", is_equal_approx(Options.calculer_echelle("auto", 2.16), 2.0))
+		verifier("4K, remplir : ×2,16", is_equal_approx(Options.calculer_echelle("ajustee", 2.16), 2.16))
+		verifier("4K, ×1 : on voit plus de carte", is_equal_approx(Options.calculer_echelle("1", 2.16), 1.0))
+		verifier("2560 × 1440, automatique : remplir (×1,44)", is_equal_approx(Options.calculer_echelle("auto", 1.44), 1.44))
+		verifier("2560 × 1440, ×1 net", is_equal_approx(Options.calculer_echelle("1", 1.44), 1.0))
+		verifier("jamais plus grand que l'écran (×3 demandé en 4K → ×2)", is_equal_approx(Options.calculer_echelle("3", 2.16), 2.0))
+		verifier("Steam Deck : on réduit pour que tout tienne (×0,8)", is_equal_approx(Options.calculer_echelle("auto", 0.8), 0.8)
+				and is_equal_approx(Options.calculer_echelle("2", 0.8), 0.8))
 		_choisir(listes[2], 1)
 		verifier("sans synchronisation verticale (gardé)", not Options.vsync())
 		_choisir(listes[5], 1)

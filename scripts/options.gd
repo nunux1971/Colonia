@@ -17,9 +17,16 @@ const RESOLUTIONS := [Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(1366, 7
 		Vector2i(2560, 1600), Vector2i(3840, 2160)]
 ## Limite d'images par seconde (0 = sans limite).
 const IMAGES := [30, 60, 90, 120, 144, 0]
-## Taille de l'interface : agrandit ou réduit TOUT ce qui est dessiné (utile sur le petit
-## écran du Steam Deck, ou sur un très grand écran).
-const ECHELLES := [0.75, 0.9, 1.0, 1.25, 1.5]
+## L'ÉCHELLE DE L'ÉCRAN (0.29.0). Le jeu est dessiné pour 1600 × 1000 points ; sur un
+## écran plus grand, chaque point devient plusieurs pixels. Pour un dessin en gros pixels
+## (pixel art) et une police tracée sur une grille de 9, le plus net est un multiple ENTIER
+## (×2 : chaque point fait exactement 2 × 2 pixels). Les choix :
+##   "auto"    : le plus grand multiple entier qui tient (×2 en 4K), sauf si l'écran est
+##               juste un peu plus grand que 1600 × 1000 (1440p, 1080p) : on remplit alors
+##               l'écran ; et en dessous (Steam Deck), on réduit pour que tout tienne ;
+##   "ajustee" : remplir l'écran exactement (×1,44 en 2560 × 1440 : un peu moins net) ;
+##   "1", "2"… : un multiple entier, tant que le jeu y tient (on voit alors plus de carte).
+const BASE := Vector2(1600, 1000)
 ## Échelle de rendu de la vue 2.5D : moins de pixels à calculer, pour les petites machines.
 const ECHELLES_3D := [1.0, 0.75, 0.5]
 
@@ -48,8 +55,43 @@ static func images_max() -> int:
 	return int(ThemeJeu.reglage("images_max", 0))
 
 
-static func echelle_interface() -> float:
-	return float(ThemeJeu.reglage("echelle_interface", 1.0))
+static func echelle_ecran() -> String:
+	return str(ThemeJeu.reglage("echelle_ecran", "auto"))
+
+
+## De combien il faudrait agrandir 1600 × 1000 pour remplir la fenêtre (sans rien couper).
+static func ajustement() -> float:
+	var arbre := Engine.get_main_loop() as SceneTree
+	var taille := Vector2(arbre.root.size) if arbre else BASE
+	return maxf(0.1, minf(taille.x / BASE.x, taille.y / BASE.y))
+
+
+## L'agrandissement réel, pour un choix d'échelle (par défaut, le choix gardé).
+static func echelle_effective(choix := "") -> float:
+	return calculer_echelle(choix if choix != "" else echelle_ecran(), ajustement())
+
+
+## Le calcul lui-même, pour un choix et un « ajustement » donnés (testé à part).
+static func calculer_echelle(choix: String, ajuste: float) -> float:
+	if choix == "ajustee" or ajuste < 1.0:
+		return ajuste
+	if choix == "auto":
+		return floorf(ajuste) if ajuste >= 2.0 else ajuste
+	return minf(float(choix), floorf(ajuste)) if choix.is_valid_int() else ajuste
+
+
+## Les choix possibles sur cet écran : [clé, nom].
+static func echelles_possibles() -> Array:
+	var ajuste := ajustement()
+	var liste := [["auto", "Automatique (×%s)" % _nombre(echelle_effective("auto"))]]
+	liste.append(["ajustee", "Remplir l'écran (×%s)" % _nombre(ajuste)])
+	for k in range(1, int(floorf(ajuste)) + 1):
+		liste.append([str(k), "×%d, pixels nets" % k + (" (plus de carte visible)" if k < floorf(ajuste) else "")])
+	return liste
+
+
+static func _nombre(x: float) -> String:
+	return str(snappedf(x, 0.01)).replace(".", ",")
 
 
 static func echelle_3d() -> float:
@@ -82,7 +124,11 @@ static func appliquer() -> void:
 	appliquer_mode(mode_ecran())
 	appliquer_vsync(vsync())
 	appliquer_images_max(images_max())
-	appliquer_echelle_interface(echelle_interface())
+	appliquer_echelle_ecran(echelle_ecran())
+	# Quand la fenêtre change de taille (plein écran, résolution…), on recalcule.
+	var arbre := Engine.get_main_loop() as SceneTree
+	if arbre and not arbre.root.size_changed.is_connected(_taille_changee):
+		arbre.root.size_changed.connect(_taille_changee)
 
 
 static func appliquer_mode(mode: String) -> void:
@@ -124,11 +170,26 @@ static func appliquer_images_max(n: int) -> void:
 	Engine.max_fps = n
 
 
-static func appliquer_echelle_interface(e: float) -> void:
-	ThemeJeu.enregistrer_reglage("echelle_interface", e)
+static func appliquer_echelle_ecran(choix: String) -> void:
+	ThemeJeu.enregistrer_reglage("echelle_ecran", choix)
+	_reechelonner()
+
+
+static func _taille_changee() -> void:
+	_reechelonner()
+
+
+## Godot remplit déjà la fenêtre (agrandissement « ajustement ») ; le facteur de contenu
+## corrige pour obtenir l'agrandissement voulu.
+static func _reechelonner() -> void:
 	var arbre := Engine.get_main_loop() as SceneTree
-	if arbre:
-		arbre.root.content_scale_factor = e
+	if arbre == null:
+		return
+	var ajuste := ajustement()
+	var voulu := echelle_effective()
+	var facteur := voulu / ajuste if ajuste >= 1.0 else 1.0
+	if not is_equal_approx(arbre.root.content_scale_factor, facteur):
+		arbre.root.content_scale_factor = facteur
 
 
 static func appliquer_echelle_3d(e: float) -> void:
